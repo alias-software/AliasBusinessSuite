@@ -1,0 +1,59 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.p8
+*.jks
+*.keystore
+*.pubxml.user
+*.publishsettings
+.npmrc.local
+**/secrets/
+**/signing-keys/
+appsettings.Production.json
+appsettings.*.local.json
+
+# --- Claude Code local (personal) settings ---
+.claude/settings.local.json
+.claude/worktrees/
+
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+coverage*/
+artifacts/
+
+# --- Node / web ---
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+.pnpm-store/
+playwright-report/
+test-results/
+blob-report/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# --- Local data ---
+*.log
+*.dump
+*.backup
+
+# --- Playwright MCP output ---
+.playwright-mcp/

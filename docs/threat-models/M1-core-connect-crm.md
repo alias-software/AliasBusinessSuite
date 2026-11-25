@@ -1,0 +1,65 @@
+# Threat model — M1 vertical slice (Core identity/company/audit, Connect mock, CRM accounts)
+
+- Date: 2026-11-25 — Status: draft for review by `security-reviewer` and the product owner
+- Method: data-flow diagram + STRIDE per element; OWASP ASVS used as checklist (target ASVS level 2 for production products).
+
+## 1. Scope and assets
+| Asset | Classification | Notes |
+|---|---|---|
+| CRM account data (company names, contacts' names, emails, phones) | **Personal data** under Moroccan Law 09-08 when it identifies natural persons | M1 uses synthetic data only |
+| User credentials (password hashes), session cookies | Secret | |
+| Company memberships / roles | Integrity-critical | defines isolation |
+| Audit events | Integrity-critical, contains personal data | append-only |
+| ERP connection credentials (mock in M1; real later) | Secret | never logged |
+| Licence signing private key (M2) | Crown-jewel secret | offline, never in repo/CI |
+| Source code, CI secrets, Claude Code session | Confidential | AI tooling is part of the attack surface |
+
+## 2. Data flow and trust boundaries
+```
+[Browser SPA] --HTTPS, cookie+antiforgery--> |TB1| [CRM Host: API + static SPA]
+[CRM Host] --TLS, runtime DB role--> |TB2| [PostgreSQL: core, crm, connect schemas]
+[CRM Host → Connect runtime] --adapter call--> |TB3| [Mock ERP (M1) / Sage sandbox (later)]
+[Developer + Claude Code agents] --> |TB4| [Repo, CI, local DB, Docker]
+```
+
+## 3. STRIDE analysis
+
+| # | Element / boundary | Threat | Mitigation (M1 unless noted) | Verified by |
+|---|---|---|---|---|
+| S1 | TB1 login | Credential stuffing / brute force | Identity lockout, rate limiting per IP+account, generic error messages; MFA for admins (M2) | AT-M1-01, security review |
+| S2 | TB1 session | Session hijack / fixation | HttpOnly+Secure+SameSite=Strict cookie, regenerate on login, sliding+absolute expiry, logout invalidates (security stamp) | AT-M1-01 |
+| T1 | TB1 state change | CSRF | Antiforgery token on all non-GET; SameSite=Strict | AT-M1-09 |
+| T2 | API input | SQL injection | EF Core parameterized queries; raw SQL forbidden by Semgrep rule except reviewed migrations | Semgrep, review |
+| T3 | SPA output | XSS | React escaping; no `dangerouslySetInnerHTML`; strict CSP (`default-src 'self'`), no inline scripts | Semgrep, CSP header test |
+| I1 | API → DB | **Cross-company data access (IDOR)** | Server-side company context validated against membership; EF global filters; company from context not body; 404 for foreign ids; **RLS mandatory before customer deployment (PP-01)** | AT-M1-05/06, architecture test |
+| T8 | API → DB | Cross-company **write** (update/delete of a foreign object, child row pointing to another company's parent, moving a row between companies) | SaveChanges company guard on Added/Modified/Deleted; composite `(company_id, id)` foreign keys; `company_id` immutable (EF guard + DB trigger) | AT-M1-16 |
+| E5 | Session | Stale session or permissions after password change, user disabled, membership/role removed | Security stamp validated every request; admin revoke-sessions; permissions loaded per request from DB, not from cookie claims | AT-M1-17 |
+| S4 | Data Protection keys | Key loss logs everyone out / key theft allows cookie forgery | Key ring persisted in DB (M1); **encrypted at rest + rotation/backup tested (PP-03)** | AT-M1-21, PP-03 |
+| E6 | DB roles | App compromise used to alter schema or erase audit | Separate migrator / app / audit-reader roles; app not owner, INSERT-only on audit; audit trigger blocks UPDATE/DELETE/TRUNCATE; host refuses to run as owner | AT-M1-18 |
+| I7 | Audit API | Reading another company's audit trail | Audit API company-scoped + `core.audit.read` per company; audit reads audited | AT-M1-18 |
+| T7 | API idempotency | Replaying a key with a different body, or cross-user replay leaking another user's response | Key scoped by principal + company + operation, request fingerprint; mismatch → 422 | AT-M1-20 |
+| I2 | Errors/logs | Leaking PII, secrets, stack traces | Problem details without internals; log redaction for credentials, cookies, auth headers; PII minimisation in logs | AT-M1-11 (redaction), review |
+| I3 | Enumeration | Account/user existence leak | Same response for unknown user vs bad password; 404 not 403 for foreign objects | AT-M1-01/06 |
+| E1 | Authorization | Missing policy on new endpoint | Fallback policy requires permission; architecture test fails build on endpoint without policy | AT-M1-02 |
+| E2 | Membership | Forged `X-Alias-Company` header | Header only selects among the user's memberships; non-member → 403 + audited | AT-M1-06 |
+| R1 | Audit | Repudiation / audit tampering | Append-only table, runtime role without UPDATE/DELETE, denied attempts audited, correlation ids | AT-M1-08 |
+| D1 | API | Resource exhaustion | Max page size, request size limits, rate limits on auth and sync endpoints, timeouts | integration tests |
+| S3/T4 | TB3 Connect | Malicious/compromised ERP data | Treat ERP data as untrusted input: validate + length limits before upsert; no HTML rendering of ERP fields | AT-M1-11, review |
+| I4 | TB3 Connect | Credential leakage via job history | Secrets from configuration/secret store; redaction in logs, errors and run records | AT-M1-11 |
+| E3 | TB3 Connect (later) | SSRF via configurable endpoint URLs | Allow-list per connection, block private/link-local/metadata ranges unless explicitly configured sandbox, no redirect following | Connect ADR, tests (Jan) |
+| T5 | TB3 Connect | Duplicate/replayed or concurrent sync corrupting data; lost records after a crash | Link key `(company_id, connection_id, object_type, external_id)`; one active run per connection/object (lease + partial unique index); watermark advanced only after commit with overlap reads; interrupted-run recovery; field ownership prevents overwriting ALIAS-owned data; durable jobs + DLQ before deployment (PP-05) | AT-M1-11, AT-M1-19 |
+| T6 | TB4 supply chain | Malicious/vulnerable dependency | Lockfiles, license + vulnerability gates, Trivy, minimal deps, pinned tool images | CI |
+| I5 | TB4 secrets | Secrets committed | gitleaks in CI, Claude `guard-files` hook, `.gitignore`, user-secrets for dev | CI, hook tests |
+| E4 | TB4 AI agents | Agent runs destructive/outward commands, or follows injected instructions from external content | Project hooks (deny/ask), no bypass-permissions mode, reviewers without write tools, no production credentials anywhere on the dev box for agents, web content treated as untrusted | hook self-test, settings |
+| I6 | TB4 AI agents | Real customer data reaching AI tools | Synthetic data only; no production DB MCP; demo data separate | policy, review |
+
+## 4. Moroccan personal data (Law 09-08 / CNDP) — items for legal review (D-12)
+- Prior declaration or authorisation to the CNDP for processing performed by ALIAS (as processor for cloud customers, and possibly as controller for its own customer data).
+- Transfer of personal data outside Morocco (cloud region choice, sub-processors, Anthropic tooling is **not** given real data) — generally needs CNDP authorisation or an adequacy basis.
+- Data-subject rights: access, rectification, opposition → product features: export per person, correction, deletion/anonymisation that also covers audit `changes` content.
+- Retention periods per data category; security measures documentation; breach handling.
+This threat model is engineering input, **not legal advice**.
+
+## 5. Residual risks after M1 → pre-production gates
+M1 runs with synthetic data only. Each residual risk below is a mandatory gate before any real customer data or deployment (register: docs/REVIEW-GATES.md §7):
+- PP-01 no RLS yet (EF filters + guards + composite FKs only) · PP-02 no admin MFA · PP-03 Data Protection keys not encrypted at rest · PP-04 no upgrade/restore tests · PP-05 no durable jobs/scheduling/DLQ · PP-06 no audit retention/anonymisation · PP-07 no breached-password check · PP-08 legal (Law 09-08/CNDP) and licence review pending (target 31 Jan 2027) · PP-09 AI review is not an independent human audit: independent review + authorized DAST required · licence verification (ADR-0010) not yet implemented.

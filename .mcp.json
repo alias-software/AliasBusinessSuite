@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@0.0.85",
+        "--browser",
+        "msedge",
+        "--headless",
+        "--isolated",
+        "--allowed-origins",
+        "http://localhost:*;http://127.0.0.1:*;https://localhost:*;https://127.0.0.1:*",
+        "--output-dir",
+        ".playwright-mcp"
+      ]
+    }
+  }
+}

@@ -1,0 +1,4 @@
+# Initial prompt
+Read CLAUDE.md and all linked foundation documents, then products/CORE.md, CONNECT.md and CRM.md. Inspect the environment without changing global settings. Produce a gap analysis, proposed repository structure, architecture decision records, dependency/license inventory, threat model, and a two-week milestone plan with acceptance tests. Identify unresolved decisions and ask for approval before implementation. After approval build only the first vertical slice: authenticated company-scoped CRM customer creation and retrieval with audit trail, tests and a demo using synthetic data. Add a mock ERP connector, not real production access. Update STATUS.md with commands, results, known issues and next steps. Do not start other products yet.
+
+Before implementation, create the project-scoped Claude subagents described in CLAUDE.md, verify their tool permissions, and propose the review and CI gates. Use Claude Code exclusively.

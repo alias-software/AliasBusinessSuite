@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// PreToolUse hook (Bash) attached to read-only agents (code-reviewer, security-reviewer, docs-writer, performance).
+// Allow-list based: anything not recognised as read-only is DENIED. Fails closed on parse problems.
+const raw = await new Promise((resolve) => {
+  let d = "";
+  process.stdin.on("data", (c) => (d += c));
+  process.stdin.on("end", () => resolve(d));
+});
+
+function decide(decision, reason) {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: decision, permissionDecisionReason: `[alias readonly-shell] ${reason}` },
+  }));
+  process.exit(0);
+}
+const deny = (r) => decide("deny", `${r}. This agent is read-only: use Read/Grep/Glob, or read-only git/test/scan commands. Ask the lead to make changes.`);
+
+// Mode "auto" (registered in .claude/settings.json as a backstop): enforce only for read-only agent types,
+// identified by the `agent_type` field Claude Code passes to hooks for subagent tool calls.
+const RO_AGENTS = new Set(["code-reviewer", "security-reviewer", "docs-writer", "performance"]);
+const autoMode = process.argv[2] === "auto";
+let input;
+try { input = JSON.parse(raw || "{}"); } catch { if (autoMode) process.exit(0); deny("unreadable hook input"); }
+if (autoMode && !RO_AGENTS.has(String(input?.agent_type ?? ""))) process.exit(0);
+const cmd = String(input?.tool_input?.command ?? "").trim();
+if (!cmd) process.exit(0);
+
+// 1. Tokenise into segments on unquoted | || && ; & and newlines; detect unquoted redirections and substitutions.
+const segments = [];
+let cur = [], word = "", q = null, i = 0, hadWord = false;
+const pushWord = () => { if (hadWord) { cur.push(word); } word = ""; hadWord = false; };
+const pushSeg = () => { pushWord(); if (cur.length) segments.push(cur); cur = []; };
+while (i < cmd.length) {
+  const c = cmd[i];
+  if (q) {
+    if (c === q) { q = null; i++; continue; }
+    if (q === '"' && (c === "`" || (c === "$" && cmd[i + 1] === "("))) deny("command substitution is not allowed");
+    if (q === '"' && c === "\\" && i + 1 < cmd.length) { word += cmd[i + 1]; i += 2; continue; }
+    word += c; i++; continue;
+  }
+  if (c === "'" || c === '"') { q = c; hadWord = true; i++; continue; }
+  if (c === "`" || (c === "$" && cmd[i + 1] === "(")) deny("command substitution is not allowed");
+  if ((c === "<" || c === ">") && cmd[i + 1] === "(") deny("process substitution is not allowed");
+  if (c === "\\" && i + 1 < cmd.length) { word += cmd[i + 1]; hadWord = true; i += 2; continue; }
+  if (c === "\n" || c === ";") { pushSeg(); i++; continue; }
+  if (c === "|" || c === "&") {
+    // allow the fd-duplication forms 2>&1 / >&2 handled below; here & or | separates commands
+    pushSeg(); i += cmd[i + 1] === c ? 2 : 1; continue;
+  }
+  if (c === ">" || c === "<") {
+    // Only harmless redirections: 2>&1, >&2, >/dev/null, 2>/dev/null, <file (input)
+    const rest = cmd.slice(i);
+    const prev = word; // e.g. "2"
+    let m;
+    if (c === "<") { pushWord(); i++; continue; }
+    if ((m = rest.match(/^>&[12]/))) { word = prev.replace(/[12]$/, ""); hadWord = word.length > 0; i += m[0].length; continue; }
+    if ((m = rest.match(/^>>?\s*\/dev\/null\b/))) { word = prev.replace(/[12]$/, ""); hadWord = word.length > 0; i += m[0].length; continue; }
+    deny("output redirection to a file is not allowed");
+  }
+  if (c === " " || c === "\t") { pushWord(); i++; continue; }
+  word += c; hadWord = true; i++;
+}
+if (q) deny("unbalanced quotes");
+pushSeg();
+if (!segments.length) process.exit(0);
+
+// 2. Per-command rules
+const base = (w) => w.replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.exe$/, "");
+const SIMPLE = new Set(["cd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "egrep", "fgrep", "uniq", "cut", "tr", "diff", "cmp", "file", "stat", "pwd", "echo", "printf", "which", "tree", "du", "df", "basename", "dirname", "realpath", "jq", "true", "false", "test", "date", "env", "whoami", "sha256sum", "md5sum", "nl", "column", "comm", "less", "more"]);
+const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "ls-tree", "rev-parse", "grep", "describe", "shortlog", "cat-file", "merge-base", "rev-list", "name-rev", "for-each-ref", "check-ignore", "reflog"]);
+
+function checkSegment(words) {
+  let w = words.slice();
+  while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w.shift(); // VAR=x prefixes
+  if (!w.length) return;
+  const name = base(w[0]);
+  const args = w.slice(1);
+  const has = (re) => args.some((a) => re.test(a));
+
+  if (SIMPLE.has(name)) {
+    if (name === "env" && args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a) && !a.startsWith("-"))) deny("env cannot run other commands here");
+    return;
+  }
+  if (name === "sort") { if (has(/^-o|^--output/)) deny("sort -o writes a file"); return; }
+  if (name === "sed") { if (!args.includes("-n") || has(/^-i|^--in-place/) || has(/(^|[;}\s])w\s|\/w\s/)) deny("only 'sed -n' without in-place or write commands is allowed"); return; }
+  if (name === "find") { if (has(/^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/)) deny("find with -delete/-exec/-fprint is not allowed"); return; }
+
+  if (name === "git") {
+    let k = 0;
+    while (k < args.length && args[k].startsWith("-")) {
+      if (args[k] === "-C") { k += 2; continue; }
+      if (args[k] === "--no-pager" || args[k] === "--no-optional-locks") { k++; continue; }
+      deny(`git global option '${args[k]}' is not allowed`);
+    }
+    const sub = args[k];
+    const rest = args.slice(k + 1);
+    if (rest.some((a) => /^--output|^--ext-diff$|^--textconv$/.test(a))) deny("git output-to-file / external diff options are not allowed");
+    if (GIT_READ.has(sub)) {
+      if (sub === "reflog" && rest[0] && !["show", "list"].includes(rest[0]) && !rest[0].startsWith("-")) deny("only 'git reflog show' is allowed");
+      return;
+    }
+    if (sub === "branch" && rest.every((a) => /^(--show-current|--list|-a|-r|-v|-vv|--all|--remotes|--contains|--merged|--no-merged)$/.test(a) || !a.startsWith("-") && rest.includes("--list"))) return;
+    if (sub === "worktree" && rest[0] === "list") return;
+    if (sub === "stash" && rest[0] === "list") return;
+    if (sub === "remote" && (rest.length === 0 || rest.every((a) => a === "-v"))) return;
+    if (sub === "tag" && (rest.length === 0 || rest.every((a) => /^(-l|--list)$/.test(a) || !a.startsWith("-") && rest.includes("-l")))) return;
+    if (sub === "config" && rest.length && rest.every((a) => /^(--get|--get-all|--list|-l|--show-origin|--local|--global)$/.test(a) || !a.startsWith("-")) && rest.some((a) => /^(--get|--get-all|--list|-l)$/.test(a))) return;
+    deny(`'git ${sub ?? ""}' is not a read-only git command`);
+  }
+
+  if (name === "dotnet") {
+    const s = args[0];
+    if (["build", "test", "restore", "--info", "--version", "--list-sdks", "--list-runtimes"].includes(s)) return;
+    if (s === "list" && args.includes("package")) return;
+    if (s === "format" && args.includes("--verify-no-changes")) return;
+    deny(`'dotnet ${s ?? ""}' is not allowed for read-only agents`);
+  }
+  if (name === "pnpm" || name === "npm") {
+    const s = args[0];
+    if (["lint", "typecheck", "test", "build", "audit", "ls", "list", "why", "outdated", "licenses", "view", "--version"].includes(s)) return;
+    if (s === "run" && ["lint", "typecheck", "test", "build"].includes(args[1])) return;
+    if (s === "exec" && args[1] === "playwright" && args[2] === "test") return;
+    deny(`'${name} ${s ?? ""}' is not allowed for read-only agents`);
+  }
+  if (name === "npx" && args[0] === "playwright" && args[1] === "test") return;
+  if (name === "node" && args.length === 1 && /(^|[\\/])\.claude[\\/]hooks[\\/]test-hooks\.mjs$/.test(args[0])) return;
+  if (["gitleaks", "semgrep", "trivy"].includes(name)) {
+    if (has(/^(-o|--output|--report-path|-r|--sarif-output|--json-output)/)) deny("scanner output-to-file options are not allowed; print to stdout");
+    return;
+  }
+  if (name === "docker") {
+    const s = args[0];
+    if (["info", "ps", "images", "version"].includes(s)) return;
+    if (s === "run") {
+      if (!args.includes("--rm")) deny("docker run must use --rm");
+      const img = args.find((a, idx) => idx > 0 && !a.startsWith("-") && !/^-/.test(args[idx - 1] ?? "") ) ?? "";
+      const mounts = args.flatMap((a, idx) => (a === "-v" || a === "--volume" ? [args[idx + 1] ?? ""] : a.startsWith("--volume=") ? [a.slice(9)] : a.startsWith("-v=") ? [a.slice(3)] : []));
+      if (mounts.some((m) => !/:ro$/.test(m))) deny("docker volume mounts must be read-only (:ro)");
+      if (args.some((a) => a === "--privileged" || a.startsWith("--mount"))) deny("privileged containers and --mount are not allowed");
+      if (!args.some((a) => /^(zricethezav\/gitleaks|ghcr\.io\/gitleaks\/gitleaks|semgrep\/semgrep|returntocorp\/semgrep|aquasec\/trivy)(:|@|$)/.test(a))) deny("docker run is limited to the pinned gitleaks/semgrep/trivy scanner images");
+      void img;
+      return;
+    }
+    deny(`'docker ${s ?? ""}' is not allowed for read-only agents`);
+  }
+  deny(`'${name}' is not on the read-only allow-list`);
+}
+
+for (const seg of segments) checkSegment(seg);
+process.exit(0);
