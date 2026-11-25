@@ -59,12 +59,12 @@ Also available at user level: superpowers (brainstorming, writing-plans, TDD, su
 |---|---|---|
 | `session-context.mjs` | SessionStart | injects the top of STATUS.md so every session resumes from the handover |
 | `guard-files.mjs` | PreToolUse Edit/Write/MultiEdit/NotebookEdit | **blocks** writes to secret/key files, secret-looking content (private keys, common token formats, literal connection-string passwords other than obvious local-dev placeholders) and edits to **committed** migrations |
-| `guard-commands.mjs` | PreToolUse Bash/PowerShell | **denies** bypass-permissions, `--no-verify`, piping downloads into a shell, root/home recursive delete; **asks** the human for push/force-push, reset --hard, git clean, destructive SQL, DB drop, package publishing, global installs, destructive docker commands, production-looking DB hosts |
+| `guard-commands.mjs` | PreToolUse Bash/PowerShell | **denies** bypass-permissions, `--no-verify`, piping downloads into a shell, root/home recursive delete, disk formatting, **merging PRs** (`gh pr merge`, merge API — owner only, D-08); **asks** for GitHub repo/settings/release/secret changes and non-GET `gh api` calls; **asks** the human for push/force-push, reset --hard, git clean, destructive SQL, DB drop, package publishing, global installs, destructive docker commands, production-looking DB hosts |
 | `readonly-shell.mjs auto` | PreToolUse Bash/PowerShell | read-only allow-list for reviewer/docs/performance agents (see above) |
 | `path-scope.mjs auto` | PreToolUse Edit/Write/MultiEdit/NotebookEdit | write-scope per agent type (see above) |
 | `guard-context7.mjs` | PreToolUse `mcp__.*context7.*` | Context7 may receive only short library names/ids/topics: denies code-like text, multi-line text, > 200 chars, credentials, emails, 15-digit identifiers |
 
-Self-test: `node .claude/hooks/test-hooks.mjs` (114 cases; 114 passed on 2026-11-25). Limitations: hooks inspect Edit/Write tool input, so files written through shell commands are covered only by gitleaks in CI; guard-commands matches anywhere in the command text, so long prose prompts for `claude -p` should be passed via a file on stdin; pipeline-style deletes are not caught (accepted, see STATUS.md N1/N2).
+Self-test: `node .claude/hooks/test-hooks.mjs` (122 cases; 122 passed on 2026-11-25). Limitations: hooks inspect Edit/Write tool input, so files written through shell commands are covered only by gitleaks in CI; guard-commands matches anywhere in the command text, so long prose prompts for `claude -p` should be passed via a file on stdin; pipeline-style deletes are not caught (accepted, see STATUS.md N1/N2).
 
 ### Settings — `.claude/settings.json`
 - `disableBypassPermissionsMode: "disable"` for this project.
@@ -86,7 +86,7 @@ Version rule: exact versions, at least two weeks old on the install date (newer 
 | `csharp-ls` | 0.28.0 | **global** dotnet tool | NuGet, razzmatazz/csharp-language-server; MIT | `--version` 0.28.0; LSP `initialize` answered (24 capabilities) |
 | `context7` plugin (hosted MCP) | no version (hosted service at mcp.context7.com) | project | Anthropic marketplace entry, Upstash service; config only, no code | installed; **needs one-time sign-in via `/mcp`**; guarded by `guard-context7.mjs` |
 | Playwright MCP | `@playwright/mcp@0.0.85` (reports Playwright 1.66.0-alpha-2026-11-09) | project `.mcp.json` | npm, microsoft/playwright-mcp; Apache-2.0 | started over stdio, `initialize` + `tools/list` OK (25 tools); uses installed **Edge**, `--headless --isolated`, `--allowed-origins` localhost/127.0.0.1 only; output in `.playwright-mcp/` (git-ignored). **Needs one-time project approval** in an interactive session. Page navigation tested in M1 against the local app |
-| GitHub CLI `gh` | 2.103.3 (2026-10-26) | user (winget `--scope user`; added to user PATH by winget) | github.com/cli/cli; MIT | `gh --version` 2.103.3; **not authenticated yet** (owner step) |
+| GitHub CLI `gh` | 2.103.3 (2026-10-26) | user (winget `--scope user`; added to user PATH by winget) | github.com/cli/cli; MIT | `gh --version` 2.103.3; owner logged in (GlitchMyWay); repo `alias-software/AliasBusinessSuite` created, `main` pushed; git credential helper set in repo-local config only |
 | `github` plugin (MCP) | — | — | Anthropic marketplace, GitHub-hosted MCP | **deferred**: requires a fine-grained PAT in `GITHUB_PERSONAL_ACCESS_TOKEN`; `gh` covers PRs/branch protection meanwhile. Install after the owner creates the token |
 
 Not installed by design: `code-review`, `feature-dev`, `pr-review-toolkit` plugins (overlap with built-in `/code-review` and the project agents), `serena` (overlaps LSP), any database MCP, Chrome DevTools MCP (revisit for performance work).

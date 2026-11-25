@@ -49,6 +49,17 @@ _None._ Format: id, gate, scope, reason, approver, expiry.
 - If the GitHub plan does not support branch protection on private repositories, keep manual merge control by the owner until an upgrade is approved (no paid plan without approval).
 - Actions pinned by full commit SHA; workflow `permissions:` least privilege (default `contents: read`); Dependabot for NuGet, npm and GitHub Actions; Actions minutes monitored to avoid unexpected cost.
 - Never push credentials, licence private keys or customer data. No push until the owner has authenticated and the repository exists.
+
+### Actual GitHub configuration (2026-11-25)
+| Setting | State |
+|---|---|
+| Repository | https://github.com/alias-software/AliasBusinessSuite — **private**, organization `alias-software` (GitHub **Free** plan), default branch `main` |
+| Merge methods | squash only; merge commits and rebase merges disabled; auto-merge disabled; head branches deleted after merge; wiki/projects off |
+| Dependabot | vulnerability alerts **on**; security update PRs **on**; version updates (`.github/dependabot.yml`) added with the CI workflow on M1 day 1 |
+| Actions | enabled; `GITHUB_TOKEN` default **read-only**, cannot approve PRs; **full-SHA pinning required** by repository policy |
+| Branch protection / rulesets | **Not available** on GitHub Free for private repositories (API: "Upgrade to GitHub Pro or make this repository public"). Fallback per D-08: **manual merge control** — all changes via PR; only the product owner merges; Claude agents are **denied** `gh pr merge` and merge API calls by `guard-commands.mjs`, and every push and every GitHub settings change requires the owner's confirmation. Upgrade to GitHub Team only with owner approval. |
+| Secret scanning / push protection | Not available for private repos without GitHub Advanced Security (paid). Covered by gitleaks (local hook + CI gate). |
+| Authentication | owner's `gh` login (account GlitchMyWay, scopes gist, read:org, repo, workflow); git uses `gh auth git-credential` configured **in this repository's local git config only** |
 - Work branches: `m1/<task-id>-<slug>`; parallel work in `git worktree`s under `../AliasBusinessSuite.worktrees/`; max 2 concurrent build-heavy worktrees on this machine.
 - Migrations: only the `database` agent's branch adds migrations in a milestone; others rebase onto it.
 
