@@ -100,7 +100,14 @@ function checkSegment(words) {
     }
     const sub = args[k];
     const rest = args.slice(k + 1);
-    if (rest.some((a) => /^--output|^--ext-diff$|^--textconv$|^--open-files-in-pager|^-O/.test(a))) deny("git output-to-file / external diff / pager options are not allowed");
+    // git accepts unambiguous abbreviations of long options and clustered short flags, so deny every
+    // abbreviation (>= 3 chars) of a dangerous long option and any short cluster containing O (pager/orderfile).
+    const DANGEROUS_LONG = ["output", "output-directory", "ext-diff", "textconv", "open-files-in-pager", "exec", "upload-pack", "receive-pack", "paginate"];
+    for (const a of rest) {
+      const m = a.match(/^--([^=]+)/);
+      if (m && m[1].length >= 3 && DANGEROUS_LONG.some((d) => d.startsWith(m[1]))) deny(`git option '--${m[1]}' is not allowed (output-to-file, external program or pager)`);
+      if (/^-[^-]*O/.test(a)) deny("git short option -O (pager/orderfile) is not allowed");
+    }
     if (GIT_READ.has(sub)) {
       if (sub === "reflog" && rest[0] && !["show", "list"].includes(rest[0]) && !rest[0].startsWith("-")) deny("only 'git reflog show' is allowed");
       return;
@@ -157,11 +164,12 @@ function checkSegment(words) {
       if (positional.length !== 1) deny("gh api needs exactly one endpoint");
       const ep = positional[0];
       if (/^\/?graphql\b/i.test(ep)) deny("gh api graphql is not allowed");
+      if (/(^|\/)\.\.?(\/|$|\?)/.test(ep) || /%2e|%2f|%5c|\\/i.test(ep)) deny("gh api endpoint must not contain dot segments or encoded separators");
       if (ep.includes("://") || ep.startsWith("//") || !/^\/?(repos|orgs|users|search|rate_limit|meta)(\/[\w.\-\/{}?=&%:@+]*)?$/.test(ep)) deny("gh api is limited to relative GitHub REST paths (repos/, orgs/, users/, search/, rate_limit, meta)");
       return;
     }
     if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) {
-      if (args.some((a) => /^--web(=|$)/.test(a) || /^-[A-Za-z]*w[A-Za-z]*$/.test(a))) deny("opening a browser is not allowed");
+      if (args.some((a) => /^--web(=|$)/.test(a) || /^-[A-Za-z]*w[A-Za-z]*(=.*)?$/.test(a))) deny("opening a browser is not allowed");
       if (args.some((a) => /^--hostname(=|$)/.test(a))) deny("gh --hostname is not allowed");
       return;
     }
