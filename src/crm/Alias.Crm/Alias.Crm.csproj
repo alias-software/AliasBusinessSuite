@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Alias.Core.Domain\Alias.Core.Domain.csproj" />
+    <ProjectReference Include="..\..\core\Alias.Core.Companies\Alias.Core.Companies.csproj" />
+    <ProjectReference Include="..\..\core\Alias.Core.Identity\Alias.Core.Identity.csproj" />
+    <ProjectReference Include="..\..\core\Alias.Core.Audit\Alias.Core.Audit.csproj" />
+    <ProjectReference Include="..\..\connect\Alias.Connect.Abstractions\Alias.Connect.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

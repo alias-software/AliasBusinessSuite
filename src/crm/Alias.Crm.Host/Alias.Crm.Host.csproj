@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Alias.Crm\Alias.Crm.csproj" />
+    <ProjectReference Include="..\..\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

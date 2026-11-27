@@ -1,0 +1,13 @@
+# Prettier formats the web workspace and its root configuration only.
+# Documentation, specifications, Claude configuration and .NET sources have their own conventions
+# (.NET is checked by `dotnet format`).
+docs/
+products/
+.claude/
+src/
+tests/
+artifacts/
+*.md
+pnpm-lock.yaml
+**/dist/
+**/coverage/

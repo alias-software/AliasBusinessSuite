@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/connect/">
+    <Project Path="src/connect/Alias.Connect.Abstractions/Alias.Connect.Abstractions.csproj" />
+    <Project Path="src/connect/Alias.Connect.Mock/Alias.Connect.Mock.csproj" />
+    <Project Path="src/connect/Alias.Connect.Runtime/Alias.Connect.Runtime.csproj" />
+  </Folder>
+  <Folder Name="/src/core/">
+    <Project Path="src/core/Alias.Core.AspNetCore/Alias.Core.AspNetCore.csproj" />
+    <Project Path="src/core/Alias.Core.Audit/Alias.Core.Audit.csproj" />
+    <Project Path="src/core/Alias.Core.Companies/Alias.Core.Companies.csproj" />
+    <Project Path="src/core/Alias.Core.Domain/Alias.Core.Domain.csproj" />
+    <Project Path="src/core/Alias.Core.Identity/Alias.Core.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/crm/">
+    <Project Path="src/crm/Alias.Crm.Host/Alias.Crm.Host.csproj" />
+    <Project Path="src/crm/Alias.Crm/Alias.Crm.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Alias.Architecture.Tests/Alias.Architecture.Tests.csproj" />
+    <Project Path="tests/Alias.Core.Tests/Alias.Core.Tests.csproj" />
+    <Project Path="tests/Alias.Crm.IntegrationTests/Alias.Crm.IntegrationTests.csproj" />
+    <Project Path="tests/Alias.Crm.Tests/Alias.Crm.Tests.csproj" />
+  </Folder>
+</Solution>
