@@ -135,11 +135,28 @@ function checkSegment(words) {
     const [s1, s2] = args;
     // Read-only GitHub queries only: `gh api` as GET (no method override, no fields, no input), and view/list/diff/checks.
     if (s1 === "api") {
-      if (args.some((a) => /^(-X|--method|-f|-F|--field|--raw-field|--input)(=|$)/.test(a) || /^-[XfF]./.test(a))) deny("gh api is limited to GET requests without fields");
+      // Strict allow-list: one REST endpoint (not graphql) plus output-shaping flags only. Any other flag —
+      // including short-flag clusters such as -iX — is denied, so no method override, fields or input can slip in.
+      const rest = args.slice(1);
+      const positional = [];
+      for (let k = 0; k < rest.length; k++) {
+        const a = rest[k];
+        if (/^(--jq|-q|--template|-t|--cache)$/.test(a)) { k++; continue; }           // flag + value
+        if (/^(--jq|--template|--cache)=/.test(a)) continue;
+        if (/^(--paginate|--slurp|--include|-i|--silent|--verbose)$/.test(a)) continue;
+        if (a === "-H" || a === "--header") { const v = rest[k + 1] ?? ""; if (!/^Accept:/i.test(v)) deny("gh api headers are limited to Accept"); k++; continue; }
+        if (a.startsWith("-")) deny(`gh api option '${a}' is not allowed (GET-only allow-list)`);
+        positional.push(a);
+      }
+      if (positional.length !== 1) deny("gh api needs exactly one endpoint");
+      if (/^\/?graphql\b/i.test(positional[0])) deny("gh api graphql is not allowed");
       return;
     }
-    if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) return;
-    if (s1 === "auth" && s2 === "status") return;
+    if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) {
+      if (args.some((a) => /^--web$|^-w$/.test(a))) deny("opening a browser is not allowed");
+      return;
+    }
+    if (s1 === "auth" && s2 === "status" && args.length === 2) return; // bare form only: never --show-token / -t
     if (s1 === "--version" || s1 === "version") return;
     deny(`'gh ${s1 ?? ""} ${s2 ?? ""}' is not a read-only GitHub command`);
   }
