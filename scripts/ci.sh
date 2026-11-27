@@ -16,7 +16,9 @@ export MSYS_NO_PATHCONV=1
 SOLUTION="AliasBusinessSuite.slnx"
 ARTIFACTS="$ROOT/artifacts"
 TRIVY_CACHE_VOLUME="alias-trivy-cache"
-SEMGREP_CONFIGS=(--config p/csharp --config p/typescript --config p/react --config p/secrets --config .semgrep/alias.yml)
+# Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
+# .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
+SEMGREP_REGISTRY_PACKS=(p/csharp p/typescript p/react p/secrets)
 
 image() { grep -E "^$1=" "$ROOT/scripts/tool-images.env" | head -n 1 | cut -d= -f2- | tr -d '\r'; }
 GITLEAKS_IMAGE="$(image GITLEAKS_IMAGE)"
@@ -70,9 +72,10 @@ toolchain() {
   want="$(node -p "require('./package.json').packageManager.split('@')[1]" 2>/dev/null)"
   have_v="$(pnpm --version 2>/dev/null)"
   echo "pnpm   required ${want:-?}, found ${have_v:-none}"; [ -n "$want" ] && [ "$have_v" = "$want" ] || rc=1
-  # dotnet itself enforces global.json (fails if no matching SDK is installed).
+  # Exact SDK pin from global.json (stricter than its latestPatch roll-forward, so local and CI match).
+  want="$(node -p "require('./global.json').sdk.version" 2>/dev/null)"
   have_v="$(dotnet --version 2>/dev/null)" || have_v=""
-  echo "dotnet SDK per global.json: ${have_v:-none}"; [ -n "$have_v" ] || rc=1
+  echo "dotnet required ${want:-?}, found ${have_v:-none}"; [ -n "$want" ] && [ "$have_v" = "$want" ] || rc=1
   return $rc
 }
 
@@ -83,22 +86,45 @@ gitleaks_scan() {
 semgrep_rule_tests() {
   # semgrep --test needs the rules and fixtures in a non-hidden directory; copy them inside the container.
   docker run --rm --network none -v "$ROOT_MOUNT:/src:ro" "$SEMGREP_IMAGE" sh -c \
-    'mkdir -p /tmp/rules && cp /src/.semgrep/alias.* /tmp/rules/ && cd /tmp/rules && semgrep --test --metrics=off --disable-version-check .'
+    'mkdir -p /tmp/rules && cp /src/.semgrep/alias.* /tmp/rules/ && cd /tmp/rules && semgrep --test --strict --metrics=off --disable-version-check .'
 }
 
-semgrep_scan() {
+semgrep_scan_registry() {
+  # One container: download + hash the packs, compare with the baseline, run the scan (--strict --error,
+  # default nosemgrep handling for registry rules). Inventory JSON -> artifacts/semgrep-rules.json; log on stderr.
   docker run --rm -v "$ROOT_MOUNT:/src:ro" -w /src "$SEMGREP_IMAGE" \
-    semgrep scan --metrics=off --disable-version-check --error "${SEMGREP_CONFIGS[@]}" .
+    python3 /src/scripts/semgrep-registry.py --baseline /src/.semgrep/registry-baseline.txt \
+    "${SEMGREP_REGISTRY_PACKS[@]}" > "$ARTIFACTS/semgrep-rules.json"
+}
+
+semgrep_scan_alias() {
+  # ALIAS rules cannot be silenced with "nosemgrep" comments (review finding S-02); runs offline.
+  docker run --rm --network none -v "$ROOT_MOUNT:/src:ro" -w /src "$SEMGREP_IMAGE" \
+    semgrep scan --metrics=off --disable-version-check --strict --error --disable-nosem --config .semgrep/alias.yml .
 }
 
 # Common Trivy invocation. /src/.git is masked by an empty tmpfs: Trivy does not need git metadata and
 # its git "dirty" check is very slow on Windows bind mounts. bin/ and obj/ are derived build output whose
 # packages come from the scanned lock files; node_modules stays visible because licences are read there.
+# The vulnerability DB cache is the Docker volume alias-trivy-cache, or the host directory TRIVY_CACHE_DIR
+# when set (CI caches that directory between runs; the container then runs as the calling user so the
+# cached files stay readable by the runner).
+trivy_cache_args() {
+  if [ -n "${TRIVY_CACHE_DIR:-}" ]; then
+    mkdir -p "$TRIVY_CACHE_DIR"
+    printf '%s\n' -v "$(host_path "$TRIVY_CACHE_DIR"):/cache"
+    if [ "$(uname -s)" = "Linux" ]; then printf '%s\n' --user "$(id -u):$(id -g)"; fi
+  else
+    printf '%s\n' -v "$TRIVY_CACHE_VOLUME:/cache"
+  fi
+}
+
 trivy() {
+  local cache_args=()
+  mapfile -t cache_args < <(trivy_cache_args)
   docker run --rm -v "$ROOT_MOUNT:/src:ro" --mount type=tmpfs,destination=/src/.git \
     -v "$(host_path "$NUGET_DIR"):/nuget:ro" -e NUGET_PACKAGES=/nuget \
-    -v "$TRIVY_CACHE_VOLUME:/cache" \
-    "$TRIVY_IMAGE" "$@"
+    "${cache_args[@]}" "$TRIVY_IMAGE" "$@"
 }
 TRIVY_FS=(fs --cache-dir /cache --disable-telemetry --skip-version-check --config /src/trivy.yaml
   --include-dev-deps --skip-dirs '**/bin' --skip-dirs '**/obj' --skip-dirs artifacts --quiet)
@@ -182,13 +208,15 @@ done
 if have docker && docker info >/dev/null 2>&1; then
   gate "gitleaks (history + working tree)" gitleaks_scan
   gate "semgrep rule tests" semgrep_rule_tests
-  gate "semgrep scan" semgrep_scan
+  gate "semgrep scan (registry packs)" semgrep_scan_registry
+  gate "semgrep scan (ALIAS rules, nosem off)" semgrep_scan_alias
   gate "trivy vulnerabilities (HIGH,CRITICAL)" trivy_vulnerabilities
   gate "trivy licences" trivy_licenses
   gate "sbom (CycloneDX)" sbom
 else
-  for g in "gitleaks (history + working tree)" "semgrep rule tests" "semgrep scan" \
-           "trivy vulnerabilities (HIGH,CRITICAL)" "trivy licences" "sbom (CycloneDX)"; do
+  for g in "gitleaks (history + working tree)" "semgrep rule tests" "semgrep scan (registry packs)" \
+           "semgrep scan (ALIAS rules, nosem off)" "trivy vulnerabilities (HIGH,CRITICAL)" \
+           "trivy licences" "sbom (CycloneDX)"; do
     not_run "$g" "Docker engine unavailable"
   done
 fi

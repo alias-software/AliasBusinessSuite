@@ -48,8 +48,69 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
 
+      - name: List gate-configuration changes for the reviewer (job summary)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then range="origin/${BASE_REF}...HEAD"; else range="${BEFORE_SHA}..HEAD"; fi
+          {
+            echo "## Gate configuration files changed (${range})"
+            if changed=$(git diff --name-only "$range" -- '.semgrep*' trivy.yaml 'scripts/ci.*' \
+                  scripts/gitleaks-scan.sh scripts/semgrep-registry.py scripts/tool-images.env '.github/**' Directory.Build.props \
+                  .editorconfig pnpm-workspace.yaml eslint.config.js global.json \
+                  'tests/Alias.Architecture.Tests/**' 2>/dev/null); then
+              if [ -n "$changed" ]; then
+                echo "**Review these before merging** (they define or configure the gates):"
+                printf -- '- `%s`\n' $changed
+              else
+                echo "None."
+              fi
+            else
+              echo "Could not compute the diff for ${range}; review gate files manually."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compute Trivy DB cache key (daily)
+        id: trivy-cache-key
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Trivy vulnerability database
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/trivy-cache
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-key.outputs.day }}
+          restore-keys: |
+            trivy-db-${{ runner.os }}-
+
       - name: Run all gates
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
         run: bash scripts/ci.sh
+
+      - name: Semgrep registry rule inventory (job summary, EX-02)
+        if: ${{ !cancelled() }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "artifacts/semgrep-rules.json";
+            const out = [];
+            if (!fs.existsSync(file) || fs.statSync(file).size === 0) {
+              out.push("## Semgrep registry rules", "", "No inventory was produced (the gate failed before writing it).");
+            } else {
+              const r = JSON.parse(fs.readFileSync(file, "utf8"));
+              const b = r.baseline || { missing: [], new: [], modified: [], count: 0 };
+              out.push("## Semgrep registry rules (EX-02)", "",
+                `Scan date (UTC): ${r.scanDateUtc}; Semgrep ${r.semgrepVersion ?? "?"}`,
+                `Loaded rules: ${r.loadedRuleCount} (sorted-ID SHA-256 \`${r.loadedRuleIdsSha256}\`); executed: ${r.executedRuleCount}`,
+                `Baseline: ${b.count}; missing (fails): ${b.missing.length}; new: ${b.new.length}; modified: ${b.modified.length}`, "",
+                "| Pack | Rules | Config SHA-256 |", "|---|---|---|",
+                ...r.packs.map(p => `| ${p.pack} | ${p.ruleCount} | \`${p.configSha256}\` |`));
+              for (const k of ["missing", "new", "modified"]) for (const id of b[k]) out.push(`- ${k}: \`${id}\``);
+              for (const e of r.errors || []) out.push(`- ERROR: ${e}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");'
 
       - name: Upload SBOM and scan reports
         if: ${{ !cancelled() }}
@@ -59,5 +120,6 @@ jobs:
           path: |
             artifacts/sbom.cdx.json
             artifacts/trivy-vuln.json
+            artifacts/semgrep-rules.json
           if-no-files-found: warn
           retention-days: 14

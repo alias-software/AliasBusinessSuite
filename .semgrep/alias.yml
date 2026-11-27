@@ -11,18 +11,29 @@ rules:
     metadata:
       category: security
       cwe: "CWE-89: SQL Injection"
-    patterns:
-      - pattern-either:
-          - pattern: $DB.$RAW($"...", ...)
-          - pattern: $DB.$RAW($A + $B, ...)
-          - pattern: $DB.$RAW(string.Format(...), ...)
-          - pattern: $DB.$RAW(string.Concat(...), ...)
-          - pattern: $DB.$RAW(String.Format(...), ...)
-          - pattern: $DB.$RAW(String.Concat(...), ...)
-      # Restricts $RAW to the EF Core raw-SQL methods.
-      - metavariable-regex:
-          metavariable: $RAW
-          regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+    # Taint mode: catches SQL built inline *and* SQL built earlier in a variable (findings S-03/L-03).
+    # Sources: any string built by interpolation, concatenation (including +=), string.Format/Concat/Join.
+    # Sink: only the SQL text argument of the EF Core *Raw APIs (parameter values after it are fine).
+    mode: taint
+    pattern-sources:
+      - pattern: $"..."
+      - pattern: $A + $B
+      - pattern: string.Format(...)
+      - pattern: String.Format(...)
+      - pattern: string.Concat(...)
+      - pattern: String.Concat(...)
+      - pattern: string.Join(...)
+      - pattern: String.Join(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.$RAW($SQL, ...)
+              - pattern: $DB.$RAW<$T>($SQL, ...)
+          # Restricts $RAW to the EF Core raw-SQL methods.
+          - metavariable-regex:
+              metavariable: $RAW
+              regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+          - focus-metavariable: $SQL
 
   - id: alias-react-dangerously-set-inner-html
     languages: [typescript, javascript]

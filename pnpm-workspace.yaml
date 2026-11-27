@@ -25,4 +25,7 @@ catalog:
 minimumReleaseAge: 20160
 
 engineStrict: true
+# Fail the install if any dependency wants to run a build script that is not explicitly allowed.
+# Allow-list intentionally empty: no current dependency needs a build script (pnpm install shows none).
+strictDepBuilds: true
 savePrefix: ""
