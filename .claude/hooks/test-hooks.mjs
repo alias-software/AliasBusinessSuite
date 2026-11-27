@@ -126,6 +126,7 @@ const cases = [
   ["RO ls-remote file: denied", "readonly-shell.mjs", B("git ls-remote file:///c/Users"), { out: '"deny"' }],
   ["RO ls-remote local path denied", "readonly-shell.mjs", B("git ls-remote ../other-repo"), { out: '"deny"' }],
   ["RO ls-remote ssh denied", "readonly-shell.mjs", B("git ls-remote git@github.com:a/b.git"), { out: '"deny"' }],
+  ["RO ls-remote peeled tag ref allowed", "readonly-shell.mjs", B("git ls-remote https://github.com/pnpm/action-setup 'refs/tags/v6.1.1^{}'"), { out: "" }],
   ["RO ls-remote --tags https allowed", "readonly-shell.mjs", B("git ls-remote --tags https://github.com/actions/checkout"), { out: "" }],
   ["RO gh api -X POST denied", "readonly-shell.mjs", B("gh api -X POST repos/a/b/issues -f title=x"), { out: '"deny"' }],
   ["RO gh api -f field denied", "readonly-shell.mjs", B("gh api repos/a/b/issues -f title=x"), { out: '"deny"' }],

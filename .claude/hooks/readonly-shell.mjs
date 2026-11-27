@@ -118,7 +118,7 @@ function checkSegment(words) {
     // remotes can execute commands or read outside the repo.
     if (sub === "ls-remote") {
       const ok = rest.length > 0 && rest.some((a) => /^https:\/\/[^\s]+$/.test(a)) &&
-        rest.every((a) => /^(--tags|--heads|--refs|-t|-h|-q|--quiet|--exit-code)$/.test(a) || /^https:\/\/[^\s]+$/.test(a) || /^refs\/[\w./-]+$/.test(a));
+        rest.every((a) => /^(--tags|--heads|--refs|-t|-h|-q|--quiet|--exit-code)$/.test(a) || /^https:\/\/[^\s]+$/.test(a) || /^refs\/[\w./-]+(\^\{\})?$/.test(a));
       if (ok) return;
       deny("git ls-remote is limited to https remotes and safe flags");
     }
