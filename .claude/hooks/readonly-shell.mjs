@@ -100,12 +100,12 @@ function checkSegment(words) {
     }
     const sub = args[k];
     const rest = args.slice(k + 1);
-    // git accepts unambiguous abbreviations of long options and clustered short flags, so deny every
-    // abbreviation (>= 3 chars) of a dangerous long option and any short cluster containing O (pager/orderfile).
+    // git accepts any unambiguous prefix of a long option (e.g. --op) and clustered short flags, so deny every
+    // prefix of a dangerous long option, whatever its length, and any short cluster containing O (pager/orderfile).
     const DANGEROUS_LONG = ["output", "output-directory", "ext-diff", "textconv", "open-files-in-pager", "exec", "upload-pack", "receive-pack", "paginate"];
     for (const a of rest) {
       const m = a.match(/^--([^=]+)/);
-      if (m && m[1].length >= 3 && DANGEROUS_LONG.some((d) => d.startsWith(m[1]))) deny(`git option '--${m[1]}' is not allowed (output-to-file, external program or pager)`);
+      if (m && DANGEROUS_LONG.some((d) => d.startsWith(m[1]))) deny(`git option '--${m[1]}' is not allowed (output-to-file, external program or pager)`);
       if (/^-[^-]*O/.test(a)) deny("git short option -O (pager/orderfile) is not allowed");
     }
     if (GIT_READ.has(sub)) {

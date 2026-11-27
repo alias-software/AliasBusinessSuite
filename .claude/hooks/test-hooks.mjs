@@ -155,6 +155,8 @@ const cases = [
   ["RO git grep --open-files abbrev denied", "readonly-shell.mjs", B("git grep --open-files=evil foo"), { out: '"deny"' }],
   ["RO git grep -iO cluster denied", "readonly-shell.mjs", B("git grep -iOevil foo"), { out: '"deny"' }],
   ["RO git diff --out abbrev denied", "readonly-shell.mjs", B("git diff --outp=p.diff"), { out: '"deny"' }],
+  ["RO git grep --op (2-char prefix) denied", "readonly-shell.mjs", B("git grep --op=evil foo"), { out: '"deny"' }],
+  ["RO git grep --o (1-char prefix) denied", "readonly-shell.mjs", B("git grep --o=evil foo"), { out: '"deny"' }],
   ["RO git log --oneline still allowed", "readonly-shell.mjs", B("git log --oneline --stat -5"), { out: "" }],
   ["RO git diff --name-only allowed", "readonly-shell.mjs", B("git diff --name-only --exit-code main...HEAD"), { out: "" }],
   ["RO gh api dot-dot denied", "readonly-shell.mjs", B("gh api repos/../user/emails"), { out: '"deny"' }],
