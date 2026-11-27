@@ -14,7 +14,7 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "react": "catalog:"
+    "react": "^19.3.0"
   },
   "devDependencies": {
     "@types/react": "catalog:",

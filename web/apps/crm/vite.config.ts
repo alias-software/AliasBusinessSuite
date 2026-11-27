@@ -5,7 +5,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     outDir: "dist",
-    sourcemap: true,
+    // Maps are generated for internal debugging only: no sourceMappingURL in the bundles (never served).
+    sourcemap: "hidden",
   },
   server: {
     host: "localhost",

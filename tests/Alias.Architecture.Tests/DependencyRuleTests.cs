@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+
 namespace Alias.Architecture.Tests;
 
 /// <summary>Enforces the module boundaries of ADR-0002 on the real build output.</summary>
@@ -24,6 +26,35 @@ public sealed class DependencyRuleTests
     {
         // Guards against a vacuous pass: the rules below are only meaningful if every project is in the graph.
         Assert.Equal(ExpectedProjects.Order(StringComparer.Ordinal), Graph.Value.Projects.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void SolutionSourceProjectsMatchExpectedProjects()
+    {
+        // A new src/ project that this test assembly does not reference would escape the graph checks;
+        // the solution file is the authoritative project list.
+        var solution = FindSolutionFile();
+        var sourceProjects = XDocument.Load(solution).Descendants("Project")
+            .Select(project => (string?)project.Attribute("Path") ?? string.Empty)
+            .Where(path => path.Replace('\\', '/').StartsWith("src/", StringComparison.Ordinal))
+            .Select(Path.GetFileNameWithoutExtension)
+            .Order(StringComparer.Ordinal);
+
+        Assert.Equal(ExpectedProjects.Order(StringComparer.Ordinal), sourceProjects);
+    }
+
+    private static string FindSolutionFile()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            var candidate = Path.Combine(directory.FullName, "AliasBusinessSuite.slnx");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException("AliasBusinessSuite.slnx not found above " + AppContext.BaseDirectory);
     }
 
     [Theory]
