@@ -3,12 +3,12 @@
 ## Current state
 - **Status:** Planning, documentation and tooling setup complete. **Architecture accepted** (ADR-0001…0009, with D-01 corrections), **M1 approved** (D-02). No application code written; no application tests run.
 - **Current milestone:** M1 — CRM vertical slice ([docs/milestones/M1-crm-vertical-slice.md](docs/milestones/M1-crm-vertical-slice.md)), 2026-11-30 → 2026-12-11, 21 acceptance tests (AT-M1-01…21).
-- **Branch:** `main` (renamed from unborn `master`; first commit = foundation).
+- **Repository:** https://github.com/alias-software/AliasBusinessSuite (private, org `alias-software`, GitHub Free). `main` pushed (aa5e8c3). All further changes via branch + PR; **only the owner merges** (branch protection unavailable on Free — manual merge control; agents are denied PR merges).
 - **Coding:** **not started — waits for the owner's start signal** (Control Room `meta/go`, or explicit instruction in chat).
-- **Next task:** owner one-time steps (approve Playwright MCP, sign in to Context7, `gh auth login`, create the private GitHub repo), then the start signal → M1 day 1 (scaffold + local CI gates) by the `devops` agent.
-- **Blockers:** start signal. GitHub remote not created yet (no push until it exists).
+- **Next task:** owner merges the GitHub-setup PR and answers D-15; then the start signal → M1 day 1 (scaffold, CI workflow with SHA-pinned actions, Dependabot version updates, local CI gates) by the `devops` agent.
+- **Blockers:** start signal.
 - **Control Room (shared tracker with the product owner):** https://claude.ai/artifact/V1FjeP84Fam9eNGax2tcA2 — source `docs/tracker/control-room.html`. Its database holds approvals/answers (`items`), the start signal (`meta/go`), plan (`tasks`, `roadmap`), review `findings` and `messages`. **At the start of every session, read `items`, `meta/go` and `messages` with the ArtifactData tool**, set `ackAt`/`ackNote` on items you have read, reply in `messages`, and keep `tasks`/`findings`/`meta/state` in sync with this file. Coding starts only when `meta/go.go == true` (or the owner says so in chat).
-- **Session-start checks (next session):** security-guidance hooks loaded (it installs the Agent SDK via pip on first start); frontend-design skill listed; Playwright MCP approved; `node .claude/hooks/test-hooks.mjs` passes.
+- **Session-start checks:** Playwright MCP and Context7 tools are available (owner completed the /mcp step on 2026-11-25); frontend-design skill listed; confirm security-guidance hooks run; `node .claude/hooks/test-hooks.mjs` passes. Note: the ArtifactData tool was not available in the session after the restart — if it is missing, ask the owner to re-enable it so the Control Room can be read.
 
 ## Where things are
 | What | File |
@@ -34,6 +34,13 @@
 - Weekly capacity review (D-06): one human owner, 15–20 h/week.
 
 ## Handovers (newest first)
+
+### 2026-11-25 (c) — GitHub setup (D-08) — branch `m0/github-setup`
+- Completed: owner created org `alias-software`; Claude created private repo `alias-software/AliasBusinessSuite`, set a repo-local git credential helper (`gh auth git-credential`), added `origin`, pushed `main` (aa5e8c3; owner confirmed the push prompt). Applied settings: squash-only merges, no auto-merge, delete branches on merge, wiki/projects off, Dependabot alerts + security updates on, workflow token read-only and cannot approve PRs, full-SHA action pinning required.
+- Commands and actual results: `gh api orgs/alias-software` → plan `free`; `gh repo view` → PRIVATE, empty; `git push -u origin main` → `* [new branch] main -> main`; GET branch protection and GET rulesets → **403 "Upgrade to GitHub Pro or make this repository public"**; `security_and_analysis` → not available; `node .claude/hooks/test-hooks.mjs` → **122 passed, 0 failed** (8 new GitHub cases).
+- Decisions: manual merge control (D-08 fallback); guard-commands denies PR merges by agents and asks for GitHub settings/release/secret changes and non-GET API calls. Dependabot version-update config and the CI workflow come with M1 day 1 (they need the scaffold).
+- Known limitation (again observed): guard-commands matches text anywhere in a command line, so it blocked a documentation script that merely mentioned the merge command; such scripts are run from a file.
+- Next task: owner reviews and merges the PR for this branch.
 
 ### 2026-11-25 (b) — M0 documentation and setup — `main`
 - Completed:
