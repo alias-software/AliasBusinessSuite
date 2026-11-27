@@ -1,0 +1,63 @@
+# Deterministic gates (docs/REVIEW-GATES.md §1). The job runs scripts/ci.sh, the same script developers run
+# locally (scripts/ci.ps1 is its PowerShell twin), so CI and local evidence are comparable.
+# Actions are pinned by full commit SHA (repository policy); Dependabot proposes updates.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: deterministic gates
+    # Pinned runner image (no "latest" label). Single job, no matrix: GitHub Free minutes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Check out (full history for the gitleaks history scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up .NET SDK (exact version; keep in sync with global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.401
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Set up pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Run all gates
+        run: bash scripts/ci.sh
+
+      - name: Upload SBOM and scan reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-and-reports
+          path: |
+            artifacts/sbom.cdx.json
+            artifacts/trivy-vuln.json
+          if-no-files-found: warn
+          retention-days: 14

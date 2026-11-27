@@ -1,0 +1,56 @@
+# ALIAS custom Semgrep rules (docs/REVIEW-GATES.md §1, threat model T2/T3, ADR-0004).
+# Rule tests: fixtures .semgrep/alias.cs and .semgrep/alias.tsx (run with `semgrep --test .semgrep/`).
+rules:
+  - id: alias-ef-raw-sql-built-from-strings
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      Raw SQL built by interpolation, concatenation or formatting is passed to an EF Core *Raw API
+      (SQL injection, threat model T2). Use LINQ, FromSql/ExecuteSql/SqlQuery with an interpolated
+      FormattableString (parameterised by EF), or pass values as DbParameter arguments.
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$RAW($"...", ...)
+          - pattern: $DB.$RAW($A + $B, ...)
+          - pattern: $DB.$RAW(string.Format(...), ...)
+          - pattern: $DB.$RAW(string.Concat(...), ...)
+          - pattern: $DB.$RAW(String.Format(...), ...)
+          - pattern: $DB.$RAW(String.Concat(...), ...)
+      # Restricts $RAW to the EF Core raw-SQL methods.
+      - metavariable-regex:
+          metavariable: $RAW
+          regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+
+  - id: alias-react-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML is forbidden (XSS, threat model T3). Render text through React, or
+      obtain a security review and a documented exception.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL dangerouslySetInnerHTML={...}>...</$EL>
+      - pattern: "{dangerouslySetInnerHTML: ...}"
+      - pattern: "React.createElement($EL, {..., dangerouslySetInnerHTML: ..., ...}, ...)"
+
+  - id: alias-ignore-query-filters-outside-allow-list
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      IgnoreQueryFilters bypasses the company (tenant) query filter (ADR-0004). It is allowed only in
+      reviewed tenancy infrastructure under src/core/Alias.Core.Companies/Persistence/. Adding a path to
+      the allow-list requires a security review.
+    metadata:
+      category: security
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+    pattern: $Q.IgnoreQueryFilters(...)
+    paths:
+      exclude:
+        # Explicit allow-list (security-reviewed tenancy infrastructure only).
+        - /src/core/Alias.Core.Companies/Persistence/
