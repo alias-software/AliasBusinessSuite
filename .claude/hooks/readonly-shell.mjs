@@ -71,7 +71,13 @@ const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", 
 
 function checkSegment(words) {
   let w = words.slice();
-  while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w.shift(); // VAR=x prefixes
+  // VAR=x prefixes: only harmless variables. PAGER/EDITOR/BROWSER/GIT_*/GH_*/NODE_OPTIONS/LD_* etc. can make an
+  // allowed command execute an arbitrary program.
+  const SAFE_ENV = /^(CI|NO_COLOR|FORCE_COLOR|TERM|LANG|LC_ALL|TZ)=/;
+  while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) {
+    if (!SAFE_ENV.test(w[0])) deny(`environment prefix '${w[0].split("=")[0]}' is not allowed`);
+    w.shift();
+  }
   if (!w.length) return;
   const name = base(w[0]);
   const args = w.slice(1);
@@ -94,7 +100,7 @@ function checkSegment(words) {
     }
     const sub = args[k];
     const rest = args.slice(k + 1);
-    if (rest.some((a) => /^--output|^--ext-diff$|^--textconv$/.test(a))) deny("git output-to-file / external diff options are not allowed");
+    if (rest.some((a) => /^--output|^--ext-diff$|^--textconv$|^--open-files-in-pager|^-O/.test(a))) deny("git output-to-file / external diff / pager options are not allowed");
     if (GIT_READ.has(sub)) {
       if (sub === "reflog" && rest[0] && !["show", "list"].includes(rest[0]) && !rest[0].startsWith("-")) deny("only 'git reflog show' is allowed");
       return;
@@ -149,11 +155,14 @@ function checkSegment(words) {
         positional.push(a);
       }
       if (positional.length !== 1) deny("gh api needs exactly one endpoint");
-      if (/^\/?graphql\b/i.test(positional[0])) deny("gh api graphql is not allowed");
+      const ep = positional[0];
+      if (/^\/?graphql\b/i.test(ep)) deny("gh api graphql is not allowed");
+      if (ep.includes("://") || ep.startsWith("//") || !/^\/?(repos|orgs|users|search|rate_limit|meta)(\/[\w.\-\/{}?=&%:@+]*)?$/.test(ep)) deny("gh api is limited to relative GitHub REST paths (repos/, orgs/, users/, search/, rate_limit, meta)");
       return;
     }
     if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) {
-      if (args.some((a) => /^--web$|^-w$/.test(a))) deny("opening a browser is not allowed");
+      if (args.some((a) => /^--web(=|$)/.test(a) || /^-[A-Za-z]*w[A-Za-z]*$/.test(a))) deny("opening a browser is not allowed");
+      if (args.some((a) => /^--hostname(=|$)/.test(a))) deny("gh --hostname is not allowed");
       return;
     }
     if (s1 === "auth" && s2 === "status" && args.length === 2) return; // bare form only: never --show-token / -t
