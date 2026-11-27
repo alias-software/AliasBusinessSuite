@@ -101,6 +101,7 @@ function checkSegment(words) {
     }
     if (sub === "branch" && rest.every((a) => /^(--show-current|--list|-a|-r|-v|-vv|--all|--remotes|--contains|--merged|--no-merged)$/.test(a) || !a.startsWith("-") && rest.includes("--list"))) return;
     if (sub === "worktree" && rest[0] === "list") return;
+    if (sub === "ls-remote") return;
     if (sub === "stash" && rest[0] === "list") return;
     if (sub === "remote" && (rest.length === 0 || rest.every((a) => a === "-v"))) return;
     if (sub === "tag" && (rest.length === 0 || rest.every((a) => /^(-l|--list)$/.test(a) || !a.startsWith("-") && rest.includes("-l")))) return;
@@ -123,6 +124,18 @@ function checkSegment(words) {
     deny(`'${name} ${s ?? ""}' is not allowed for read-only agents`);
   }
   if (name === "npx" && args[0] === "playwright" && args[1] === "test") return;
+  if (name === "gh") {
+    const [s1, s2] = args;
+    // Read-only GitHub queries only: `gh api` as GET (no method override, no fields, no input), and view/list/diff/checks.
+    if (s1 === "api") {
+      if (args.some((a) => /^(-X|--method|-f|-F|--field|--raw-field|--input)(=|$)/.test(a) || /^-[XfF]./.test(a))) deny("gh api is limited to GET requests without fields");
+      return;
+    }
+    if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) return;
+    if (s1 === "auth" && s2 === "status") return;
+    if (s1 === "--version" || s1 === "version") return;
+    deny(`'gh ${s1 ?? ""} ${s2 ?? ""}' is not a read-only GitHub command`);
+  }
   if (name === "node" && args.length === 1 && /(^|[\\/])\.claude[\\/]hooks[\\/]test-hooks\.mjs$/.test(args[0])) return;
   if (["gitleaks", "semgrep", "trivy"].includes(name)) {
     if (has(/^(-o|--output|--report-path|-r|--sarif-output|--json-output)/)) deny("scanner output-to-file options are not allowed; print to stdout");
