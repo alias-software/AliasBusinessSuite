@@ -42,27 +42,29 @@ Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL
 
 | Gate | Command (inside the scripts) |
 |---|---|
-| toolchain versions | `node --version` = `.node-version`; `pnpm --version` = `packageManager`; `dotnet --version` resolves `global.json` |
+| toolchain versions | exact match: `node --version` = `.node-version`, `pnpm --version` = `packageManager`, `dotnet --version` = `global.json` `sdk.version` (a newer patch SDK selected by roll-forward fails the gate) |
 | dotnet restore --locked-mode | `dotnet restore AliasBusinessSuite.slnx --locked-mode` (NuGet lock files committed; NuGet audit warnings are errors) |
 | dotnet format --verify-no-changes | `dotnet format AliasBusinessSuite.slnx --verify-no-changes --no-restore` |
 | dotnet build -c Release | analyzers `latest-recommended`, warnings as errors, code style enforced in build |
 | dotnet test -c Release | unit, architecture (ADR-0002 dependency rules) and in-process host integration tests |
-| pnpm install --frozen-lockfile | `minimumReleaseAge` (14 days) applies when the lockfile is re-resolved |
+| pnpm install --frozen-lockfile | `minimumReleaseAge` (14 days) applies when the lockfile is re-resolved; `strictDepBuilds: true` fails on any dependency build script (allow-list empty) |
 | web format:check / lint / typecheck / test / build | `prettier --check .`, `pnpm -r lint` (ESLint, `--max-warnings 0`), `pnpm -r typecheck` (TS strict), `pnpm -r test` (Vitest), `pnpm -r build` |
-| gitleaks (history + working tree) | `scripts/gitleaks-scan.sh` in the gitleaks container: `git log --all` history, then all tracked and untracked non-ignored files |
-| semgrep rule tests | `semgrep --test` on `.semgrep/alias.yml` with fixtures `.semgrep/alias.cs` / `.semgrep/alias.tsx` |
-| semgrep scan | `semgrep scan --error` with `p/csharp`, `p/typescript`, `p/react`, `p/secrets` and `.semgrep/alias.yml` |
+| gitleaks (history + working tree) | `scripts/gitleaks-scan.sh` in the gitleaks container: `git log --all` history, then all tracked and untracked non-ignored files. Suppressions are disabled: `--ignore-gitleaks-allow`, no `.gitleaksignore` loaded, and the gate fails if any `.gitleaks.toml` / `.gitleaks.yml` / `.gitleaksignore` exists |
+| semgrep rule tests | `semgrep --test --strict` on `.semgrep/alias.yml` with fixtures `.semgrep/alias.cs` / `.semgrep/alias.tsx` |
+| semgrep scan (registry packs) | `semgrep scan --strict --error` with `p/csharp`, `p/typescript`, `p/react`, `p/secrets` via `scripts/semgrep-registry.py` (approved exception EX-02): records every loaded rule ID + SHA-256 in `artifacts/semgrep-rules.json` and fails if a rule of `.semgrep/registry-baseline.txt` disappeared from the packs |
+| semgrep scan (ALIAS rules, nosem off) | `semgrep scan --strict --error --disable-nosem --config .semgrep/alias.yml` (offline; `nosemgrep` comments cannot silence ALIAS rules) |
 | trivy vulnerabilities (HIGH,CRITICAL) | `trivy fs --scanners vuln --include-dev-deps` (lock files) → `artifacts/trivy-vuln.json`; all findings printed, HIGH/CRITICAL fail |
 | trivy licences | `trivy fs --scanners license --severity UNKNOWN,HIGH,CRITICAL --exit-code 1` with the policy in `trivy.yaml` |
 | sbom (CycloneDX) | `trivy convert --format cyclonedx` → `artifacts/sbom.cdx.json` (git-ignored; uploaded as a CI artifact) |
 
-Docker details: the repository is mounted **read-only** (`/src:ro`); the NuGet global packages folder is mounted read-only so Trivy can read package licences; reports are written by redirecting container stdout into `artifacts/`. The Trivy vulnerability database is cached in the Docker volume `alias-trivy-cache` (delete it with `docker volume rm alias-trivy-cache` to force a fresh download). Semgrep registry packs and the Trivy database are downloaded at run time (network required).
+Docker details: the repository is mounted **read-only** (`/src:ro`); the NuGet global packages folder is mounted read-only so Trivy can read package licences; reports are written by redirecting container stdout into `artifacts/`. The Trivy vulnerability database is cached in the Docker volume `alias-trivy-cache` (delete it with `docker volume rm alias-trivy-cache` to force a fresh download); if `TRIVY_CACHE_DIR` is set, that host directory is used instead (CI does this so `actions/cache` can keep the DB between runs). Semgrep registry packs and the Trivy database are downloaded at run time (network required).
 
 ## 4. Updating pinned versions
 
 - NuGet: edit `Directory.Packages.props`, then `dotnet restore AliasBusinessSuite.slnx --force-evaluate` and commit the changed `packages.lock.json` files.
 - npm: edit the `catalog:` in `pnpm-workspace.yaml`, run `pnpm install`, commit `pnpm-lock.yaml`.
 - Scanner images: update tag **and** digest in `scripts/tool-images.env`.
+- Semgrep registry baseline (after reviewing removed/modified rules reported by the gate): `docker run --rm -v "<repo>:/src:ro" -w /src <SEMGREP_IMAGE> python3 /src/scripts/semgrep-registry.py --print-baseline p/csharp p/typescript p/react p/secrets > .semgrep/registry-baseline.txt`, then commit it in a PR.
 - GitHub Actions: update the full commit SHA and the `# vX.Y.Z` comment in `.github/workflows/ci.yml` (Dependabot proposes these).
 - .NET SDK: `global.json` and `dotnet-version` in `.github/workflows/ci.yml` together. Node: `.node-version` and `engines`.
 - Every change: version published at least two weeks earlier, licence checked against docs/DEPENDENCIES.md §5, entry updated in docs/DEPENDENCIES.md.

@@ -127,7 +127,7 @@ Transitive: 207 packages in the lockfile (all dev tooling). Trivy licence scan o
 | Tool | Image | Published | License | Notes |
 |---|---|---|---|---|
 | gitleaks | `zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0…abbb7f` | 2026-03-21 | MIT | history (`--all`) + working tree |
-| Semgrep CE | `semgrep/semgrep:1.185.0@sha256:67518c17…95a0d` | 2026-11-10 | engine LGPL-2.1; registry rules (`p/csharp`, `p/typescript`, `p/react`, `p/secrets`) under the Semgrep Rules License v1.0 (internal use; not for a competing product) | `--metrics=off`; registry packs are fetched at run time and are **not version-pinned** |
+| Semgrep CE | `semgrep/semgrep:1.185.0@sha256:67518c17…95a0d` | 2026-11-10 | engine LGPL-2.1; registry rules (`p/csharp`, `p/typescript`, `p/react`, `p/secrets`) under the Semgrep Rules License v1.0 (internal use; not for a competing product) | `--metrics=off`; `--strict`; registry packs are fetched at run time and are **not version-pinned** (approved standing exception EX-02: rule inventory + hashes in `artifacts/semgrep-rules.json`, baseline `.semgrep/registry-baseline.txt`); ALIAS rules run separately with `--disable-nosem` |
 | Trivy | `aquasec/trivy:0.76.2@sha256:8f6bb947…9768fb` | 2026-11-05 | Apache-2.0 | vuln (HIGH/CRITICAL fail), licence policy `trivy.yaml`, CycloneDX SBOM; `--disable-telemetry`; vulnerability DB downloaded at run time |
 
 ### 7.4 GitHub Actions (`.github/workflows/ci.yml`, pinned by full commit SHA)
@@ -139,6 +139,7 @@ Transitive: 207 packages in the lockfile (all dev tooling). Trivy licence scan o
 | pnpm/action-setup | v6.1.1 (annotated tag → commit) | 73e46992e05b19abd31f2f3c20e0e7370d762115 | 2026-11-03 | MIT |
 | actions/setup-node | v7.1.0 | 949feb2413d6458794dcd2491c4babbbce0c15c1 | 2026-10-08 | MIT |
 | actions/upload-artifact | v7.0.2 | cf430e030ddbb5b0abf93d22962f4752f3646cd9 | 2026-10-07 | MIT |
+| actions/cache | v6.1.0 (lightweight tag → commit) | 55cc8345863c7cc4c66a329aec7e433d2d1c52a9 | 2026-06-26 | MIT — caches the Trivy vulnerability DB (daily key) |
 
 Runner image: `ubuntu-24.04` (GitHub-hosted, included in GitHub Free minutes).
 
@@ -146,4 +147,4 @@ Runner image: `ubuntu-24.04` (GitHub-hosted, included in GitHub Free minutes).
 
 | Package | Version | Finding | Severity | Fix | Status |
 |---|---|---|---|---|---|
-| minimatch (via eslint 10.14.0, dev only) | 10.2.6 | CVE-2026-118764 — DoS via crafted glob pattern expansion | MEDIUM | 11.0.1 (major; eslint 10.14 requires `^10.2.6`) | open — dev-time tool, inputs are repository globs; revisit when an eslint release accepts minimatch 11 (owner/date to be set by the lead per docs/REVIEW-GATES.md §4) |
+| minimatch (via eslint 10.14.0, dev only) | 10.2.6 | CVE-2026-118764 — DoS via crafted glob pattern expansion | MEDIUM | 11.0.1 (major; eslint 10.14 requires `^10.2.6`) | **EX-03 approved 2026-11-27** (temporary acceptance, Control Room D-17; docs/REVIEW-GATES.md §5): Medium (subject to continued verification), ESLint development tooling only; owner security-reviewer, remediation devops; **expires 2026-12-31, no automatic extension**; target minimatch 11.0.1+; no forced override, no suppression, Trivy gate unchanged |
