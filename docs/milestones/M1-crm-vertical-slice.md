@@ -91,7 +91,15 @@ Active company: header `X-Alias-Company`, validated against memberships every re
 | 9 | Playwright suites (AT-12/13), responsive screenshots, compose demo, container scan | qa, devops | performance (list endpoint) |
 | 10 (Dec 11) | **Review gate #2** (full), fixes + re-review, STATUS.md handover, demo + representative screens for approval | all reviewers, docs-writer | human |
 
-**Schedule risk (honest view):** the D-01 corrections add roughly 1.5–2 days of work (AT-M1-16…21) to the same 10 days. Per D-02, no acceptance test may be cut without owner approval. If the plan slips, the lead raises it in the Control Room by day 5 with two options: extend M1 (up to 2 working days, to 15 Dec) or move named acceptance tests to M2 — the owner decides. The only change the lead may make alone is to order work differently within the milestone.
+**Schedule risk (honest view):** the D-01 corrections add roughly 1.5–2 days of work (AT-M1-16…21) to the same 10 days. Work actually started on Fri 27 Nov (3 days early).
+
+**Contingency (D-15, approved 2026-11-27 — applies without further approval):**
+- Primary completion target stays **Fri 11 Dec 2026**; progress reviewed on day 5.
+- If actual progress requires it, M1 may be extended by **up to two working days, hard stop Tue 15 Dec 2026**. Any extension beyond 15 Dec needs owner approval.
+- All 21 acceptance tests remain mandatory; none may be removed or moved to M2 without explicit owner approval. No reduction of security, code-quality or testing requirements. No scope expansion.
+- Independent tasks run on parallel subagents where practical.
+- Any delay is documented in STATUS.md with its cause and recovery plan.
+- The commercial launch target of 30 June 2027 is unchanged.
 
 ## 7. Prerequisites
 - Docker engine running from day 2 (Testcontainers, scanners). Otherwise integration tests are NOT RUN and M1 cannot close.
