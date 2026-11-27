@@ -101,7 +101,14 @@ function checkSegment(words) {
     }
     if (sub === "branch" && rest.every((a) => /^(--show-current|--list|-a|-r|-v|-vv|--all|--remotes|--contains|--merged|--no-merged)$/.test(a) || !a.startsWith("-") && rest.includes("--list"))) return;
     if (sub === "worktree" && rest[0] === "list") return;
-    if (sub === "ls-remote") return;
+    // ls-remote only with safe flags and https remotes: --upload-pack / -u and ext::, file:, ssh or local-path
+    // remotes can execute commands or read outside the repo.
+    if (sub === "ls-remote") {
+      const ok = rest.length > 0 && rest.some((a) => /^https:\/\/[^\s]+$/.test(a)) &&
+        rest.every((a) => /^(--tags|--heads|--refs|-t|-h|-q|--quiet|--exit-code)$/.test(a) || /^https:\/\/[^\s]+$/.test(a) || /^refs\/[\w./-]+$/.test(a));
+      if (ok) return;
+      deny("git ls-remote is limited to https remotes and safe flags");
+    }
     if (sub === "stash" && rest[0] === "list") return;
     if (sub === "remote" && (rest.length === 0 || rest.every((a) => a === "-v"))) return;
     if (sub === "tag" && (rest.length === 0 || rest.every((a) => /^(-l|--list)$/.test(a) || !a.startsWith("-") && rest.includes("-l")))) return;
