@@ -41,7 +41,13 @@ The implementing agent fixes; the same reviewer type re-reviews fixed findings. 
 - Release additionally requires the QUALITY.md release checklist (install, upgrade, rollback, backup/restore, signed licence, audit, monitoring, docs, runbook, pricing, pilot feedback).
 
 ## 5. Approved exceptions
-_None._ Format: id, gate, scope, reason, approver, expiry.
+_None approved._ Format: id, gate, scope, reason, approver, expiry.
+
+Proposed (awaiting product-owner approval; listed so the merge decision is explicit):
+
+| Id | Gate | Scope | Reason | Approver | Expiry |
+|---|---|---|---|---|---|
+| EX-01 (proposed 2026-11-27, T01) | .NET build — analyzer CA1716 (warnings as errors) | `.editorconfig`: `dotnet_code_quality.CA1716.analyzed_symbol_kinds = NamedType, Method, Property, Event, Parameter` — only the **Namespace** symbol kind is excluded; type and member names stay checked (verified with a probe type named `Imports`, which still fails the build) | `Alias` is a Visual Basic keyword, so CA1716 rejects every `Alias.*` namespace, while ADR-0002 (accepted) fixes the `Alias.*` naming; the suite ships no VB-facing API | pending (owner) | review when a public SDK for third parties is designed |
 
 ## 6. Branching and GitHub (D-08 approved 2026-11-25)
 - Host: **GitHub private repository `AliasBusinessSuite`**, preferably owned by the ALIAS GitHub organization; GitHub Actions for CI.

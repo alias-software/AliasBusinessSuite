@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Status 2026-11-25: application packages are a **proposal** (nothing installed in the repo yet); development tools in §1 and §6 are installed and verified. Licenses below are from current knowledge and must be re-verified against each project's official LICENSE at the moment it is added (the adding agent records the exact version + verified license here). No paid dependency is added without product-owner approval.
+Status 2026-11-27 (M1 T01 scaffold): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan; all versions were published on or before 2026-11-13. No paid dependency is added without product-owner approval.
 
 ## 1. Development tools (machine)
 
@@ -8,7 +8,7 @@ Status 2026-11-25: application packages are a **proposal** (nothing installed in
 |---|---|---|---|---|
 | .NET SDK | 10.0.401 | MIT | runtime only | |
 | Node.js | 24.14.0 | MIT | no | |
-| pnpm | 12.8.1 | MIT | no | |
+| pnpm | 12.8.1 (published 2026-09-28; pinned in `packageManager`) | MIT | no | |
 | PostgreSQL | 18 | PostgreSQL License (permissive) | yes (on-prem installs) | |
 | Git | 2.55.0 | GPL-2.0 | no | tool only |
 | Docker Desktop (WSL 2 backend) | 29.9.3, Compose v5.7.1 | Docker Subscription Service Agreement — **Docker Desktop Personal (free)**: owner confirmed ALIAS is under 250 employees and USD 10 M revenue (D-13, closed 2026-11-25) | no | no subscription without owner approval |
@@ -63,7 +63,7 @@ Status 2026-11-25: application packages are a **proposal** (nothing installed in
 | Trivy | dependency/container/IaC scan | Apache-2.0 | |
 | OWASP ZAP | DAST (authorized staging only) | Apache-2.0 | later milestone |
 | `dotnet list package --vulnerable`, `pnpm audit` | dependency vulnerabilities | built-in | |
-| License checker for NuGet/npm | license allow-list gate | to select (M1 day 1) | |
+| License checker for NuGet/npm | license allow-list gate | Trivy `--scanners license` with `trivy.yaml` (selected M1 day 1; no extra tool) | |
 | SBOM (CycloneDX) | transitive dependency inventory for D-12 | Trivy `--format cyclonedx` (Apache-2.0) | no extra tool; generated per build |
 
 ## 5. Avoid list (commercial or restrictive licenses — re-verify before any exception)
@@ -88,3 +88,62 @@ Status 2026-11-25: application packages are a **proposal** (nothing installed in
 | security-guidance 2.0.21, frontend-design 1.1.1, typescript-lsp 1.0.0, csharp-lsp 1.0.0 | project | anthropics/claude-plugins-official | Apache-2.0 | installed 2026-11-25 (D-03) |
 | context7 (hosted MCP) | project | Anthropic marketplace entry → Upstash hosted service | service terms (no code shipped) | installed; sign-in pending; guarded |
 | @playwright/mcp 0.0.85 | project `.mcp.json` (pinned) | npm, microsoft/playwright-mcp | Apache-2.0 | configured 2026-11-25; project approval pending |
+
+## 7. In the repository (M1 T01, 2026-11-27)
+
+None of the packages below ships to customers yet: the CRM host currently uses only the ASP.NET Core shared framework (MIT). All entries are build, test or CI tooling.
+
+### 7.1 NuGet (`Directory.Packages.props`, central package management; lock files committed)
+
+| Package | Version | Published | License | Purpose |
+|---|---|---|---|---|
+| xunit.v3 | 4.0.3 | 2026-11-09 | Apache-2.0 | test framework (Microsoft Testing Platform v2 runner; `global.json` `test.runner`) |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.12 | 2026-09-08 | MIT | `WebApplicationFactory` host tests; matches the installed ASP.NET Core 10.0.12 runtime |
+
+Transitive (from the lock files, 46 packages, test projects only): `xunit.v3.*` 4.0.3 and `xunit.analyzers` 2.3.0 (Apache-2.0); `Microsoft.Testing.Platform*` / `Microsoft.Testing.Extensions.*` 2.5.2 (MIT); `Microsoft.Extensions.*`, `Microsoft.AspNetCore.TestHost`, `System.Diagnostics.EventLog` 10.0.12 (MIT); `Microsoft.ApplicationInsights` 2.23.0 (MIT, pulled by the testing-platform telemetry extension — telemetry is disabled with `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` in the CI scripts); `Microsoft.Bcl.AsyncInterfaces` 6.0.0, `Microsoft.Win32.Registry` 5.0.0, `System.Security.AccessControl` 6.0.1 (MIT). Trivy licence scan: 48/48 licences resolved, all MIT or Apache-2.0. No package from the avoid list (§5).
+
+### 7.2 npm (`pnpm-workspace.yaml` `catalog:`; `pnpm-lock.yaml` lockfile v9.0; `minimumReleaseAge: 20160` = 14 days)
+
+| Package | Version | Published | License | Purpose |
+|---|---|---|---|---|
+| react, react-dom | 19.3.1 | 2026-10-14 | MIT | UI runtime |
+| @types/react, @types/react-dom | 19.3.0 | 2026-09-09 | MIT | types |
+| typescript | 6.0.3 | 2026-04-16 | Apache-2.0 | language (7.x not used: typescript-eslint 8.72 supports `<6.1.0`) |
+| vite | 8.3.8 | 2026-11-11 | MIT | build / dev server |
+| @vitejs/plugin-react | 6.3.0 | 2026-11-09 | MIT | React transform for Vite |
+| vitest | 5.1.0 | 2026-11-02 | MIT | unit tests |
+| eslint | 10.14.0 | 2026-10-30 | MIT | lint (10.15.0 rejected: published 2026-11-13 21:33 UTC, inside the 14-day `minimumReleaseAge` window at install time) |
+| @eslint/js | 10.0.1 | 2026-02-06 | MIT | ESLint recommended rules |
+| typescript-eslint | 8.72.2 | 2026-11-09 | MIT | TypeScript lint (strict + stylistic, type-checked) |
+| eslint-plugin-react-hooks | 7.1.1 | 2026-04-17 | MIT | hooks rules |
+| eslint-plugin-react-refresh | 0.5.7 | 2026-09-14 | MIT | Vite fast-refresh safety |
+| globals | 17.14.0 | 2026-11-01 | MIT | ESLint globals |
+| prettier | 3.10.1 | 2026-11-12 | MIT | formatting |
+
+Transitive: 207 packages in the lockfile (all dev tooling). Trivy licence scan of the 175 installed on Windows: MIT 137, Apache-2.0 16, ISC 10, BSD-2-Clause 6, BSD-3-Clause 2, **MPL-2.0 2** (`lightningcss` 1.33.0 + its platform binary, via vite — dev-only, allowed by docs/REVIEW-GATES.md §1), CC-BY-4.0 1 (`caniuse-lite` data), BlueOak-1.0.0 1 (`minimatch` 10.2.6, permissive). The other 32 lockfile entries are optional platform binaries / WASM fallbacks not installed on this OS (`@rolldown/binding-*`, `lightningcss-*`, `@emnapi/*`, `@napi-rs/wasm-runtime`, `@tybys/wasm-util`, `tslib`, `fsevents`), so Trivy has no licence data for them locally; on Linux CI the Linux binaries are installed and scanned instead. Full list with licences: `artifacts/sbom.cdx.json` (generated by the CI scripts).
+
+### 7.3 Security / CI tools (Docker images, `scripts/tool-images.env`, tag + digest)
+
+| Tool | Image | Published | License | Notes |
+|---|---|---|---|---|
+| gitleaks | `zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0…abbb7f` | 2026-03-21 | MIT | history (`--all`) + working tree |
+| Semgrep CE | `semgrep/semgrep:1.185.0@sha256:67518c17…95a0d` | 2026-11-10 | engine LGPL-2.1; registry rules (`p/csharp`, `p/typescript`, `p/react`, `p/secrets`) under the Semgrep Rules License v1.0 (internal use; not for a competing product) | `--metrics=off`; registry packs are fetched at run time and are **not version-pinned** |
+| Trivy | `aquasec/trivy:0.76.2@sha256:8f6bb947…9768fb` | 2026-11-05 | Apache-2.0 | vuln (HIGH/CRITICAL fail), licence policy `trivy.yaml`, CycloneDX SBOM; `--disable-telemetry`; vulnerability DB downloaded at run time |
+
+### 7.4 GitHub Actions (`.github/workflows/ci.yml`, pinned by full commit SHA)
+
+| Action | Version | Commit SHA | Published | License |
+|---|---|---|---|---|
+| actions/checkout | v7.0.1 | 3d3c42e5aac5ba805825da76410c181273ba90b1 | 2026-07-20 | MIT |
+| actions/setup-dotnet | v6.1.0 | 0f4a354dd5547a28c70b7853dbd95d5b67886e73 | 2026-11-03 | MIT |
+| pnpm/action-setup | v6.1.1 (annotated tag → commit) | 73e46992e05b19abd31f2f3c20e0e7370d762115 | 2026-11-03 | MIT |
+| actions/setup-node | v7.1.0 | 949feb2413d6458794dcd2491c4babbbce0c15c1 | 2026-10-08 | MIT |
+| actions/upload-artifact | v7.0.2 | cf430e030ddbb5b0abf93d22962f4752f3646cd9 | 2026-10-07 | MIT |
+
+Runner image: `ubuntu-24.04` (GitHub-hosted, included in GitHub Free minutes).
+
+### 7.5 Known vulnerability (below the gate threshold)
+
+| Package | Version | Finding | Severity | Fix | Status |
+|---|---|---|---|---|---|
+| minimatch (via eslint 10.14.0, dev only) | 10.2.6 | CVE-2026-118764 — DoS via crafted glob pattern expansion | MEDIUM | 11.0.1 (major; eslint 10.14 requires `^10.2.6`) | open — dev-time tool, inputs are repository globs; revisit when an eslint release accepts minimatch 11 (owner/date to be set by the lead per docs/REVIEW-GATES.md §4) |

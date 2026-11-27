@@ -1,0 +1,68 @@
+# Developer setup and local gates
+
+Applies from M1 T01 (scaffold). Windows 11 (PowerShell 7 or Git Bash) and Linux are supported. Nothing is installed globally by these steps; versions are pinned in the repository.
+
+## 1. Prerequisites (exact versions)
+
+| Tool | Pinned in | Version |
+|---|---|---|
+| .NET SDK | `global.json` (`rollForward: latestPatch`, 10.0.4xx band) | 10.0.401 |
+| Node.js | `.node-version`, `package.json` `engines` | 24.14.0 |
+| pnpm | `package.json` `packageManager` | 12.8.1 |
+| Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the security gates |
+| gitleaks / Semgrep CE / Trivy | `scripts/tool-images.env` (tag + digest) | v8.30.1 / 1.185.0 / 0.76.2 |
+
+If pnpm 12.8.1 is not installed, run it without a global install through the npm cache, e.g. `npx pnpm@12.8.1 install --frozen-lockfile` (not verified with Corepack on this machine).
+
+Telemetry is switched off by the CI scripts (`DOTNET_CLI_TELEMETRY_OPTOUT`, `TESTINGPLATFORM_TELEMETRY_OPTOUT`, `semgrep --metrics=off`, `trivy --disable-telemetry`). Set the two environment variables in your shell as well if you run `dotnet` directly.
+
+## 2. Build, test and run
+
+```powershell
+dotnet restore AliasBusinessSuite.slnx --locked-mode
+dotnet build AliasBusinessSuite.slnx -c Release --no-restore
+dotnet test --solution AliasBusinessSuite.slnx -c Release --no-build   # Microsoft Testing Platform (global.json "test.runner")
+dotnet run --project src/crm/Alias.Crm.Host                            # GET http://localhost:<port>/health/live -> 200 "Healthy"
+
+pnpm install --frozen-lockfile
+pnpm -r lint; pnpm -r typecheck; pnpm -r test; pnpm -r build
+pnpm --filter @alias/crm dev                                           # Vite dev server on localhost
+pnpm run format                                                         # Prettier (web workspace and root config)
+dotnet format AliasBusinessSuite.slnx                                   # .NET formatting / code style
+```
+
+## 3. Run every gate (same as CI)
+
+```powershell
+pwsh scripts/ci.ps1        # PowerShell
+bash scripts/ci.sh         # Git Bash or Linux; this is what .github/workflows/ci.yml runs
+```
+
+Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL (NOT RUN)` per gate and a summary table, and exit non-zero if any gate did not pass. A gate is never skipped silently: if Docker is not running, every security gate is reported as `FAIL (NOT RUN)`.
+
+| Gate | Command (inside the scripts) |
+|---|---|
+| toolchain versions | `node --version` = `.node-version`; `pnpm --version` = `packageManager`; `dotnet --version` resolves `global.json` |
+| dotnet restore --locked-mode | `dotnet restore AliasBusinessSuite.slnx --locked-mode` (NuGet lock files committed; NuGet audit warnings are errors) |
+| dotnet format --verify-no-changes | `dotnet format AliasBusinessSuite.slnx --verify-no-changes --no-restore` |
+| dotnet build -c Release | analyzers `latest-recommended`, warnings as errors, code style enforced in build |
+| dotnet test -c Release | unit, architecture (ADR-0002 dependency rules) and in-process host integration tests |
+| pnpm install --frozen-lockfile | `minimumReleaseAge` (14 days) applies when the lockfile is re-resolved |
+| web format:check / lint / typecheck / test / build | `prettier --check .`, `pnpm -r lint` (ESLint, `--max-warnings 0`), `pnpm -r typecheck` (TS strict), `pnpm -r test` (Vitest), `pnpm -r build` |
+| gitleaks (history + working tree) | `scripts/gitleaks-scan.sh` in the gitleaks container: `git log --all` history, then all tracked and untracked non-ignored files |
+| semgrep rule tests | `semgrep --test` on `.semgrep/alias.yml` with fixtures `.semgrep/alias.cs` / `.semgrep/alias.tsx` |
+| semgrep scan | `semgrep scan --error` with `p/csharp`, `p/typescript`, `p/react`, `p/secrets` and `.semgrep/alias.yml` |
+| trivy vulnerabilities (HIGH,CRITICAL) | `trivy fs --scanners vuln --include-dev-deps` (lock files) → `artifacts/trivy-vuln.json`; all findings printed, HIGH/CRITICAL fail |
+| trivy licences | `trivy fs --scanners license --severity UNKNOWN,HIGH,CRITICAL --exit-code 1` with the policy in `trivy.yaml` |
+| sbom (CycloneDX) | `trivy convert --format cyclonedx` → `artifacts/sbom.cdx.json` (git-ignored; uploaded as a CI artifact) |
+
+Docker details: the repository is mounted **read-only** (`/src:ro`); the NuGet global packages folder is mounted read-only so Trivy can read package licences; reports are written by redirecting container stdout into `artifacts/`. The Trivy vulnerability database is cached in the Docker volume `alias-trivy-cache` (delete it with `docker volume rm alias-trivy-cache` to force a fresh download). Semgrep registry packs and the Trivy database are downloaded at run time (network required).
+
+## 4. Updating pinned versions
+
+- NuGet: edit `Directory.Packages.props`, then `dotnet restore AliasBusinessSuite.slnx --force-evaluate` and commit the changed `packages.lock.json` files.
+- npm: edit the `catalog:` in `pnpm-workspace.yaml`, run `pnpm install`, commit `pnpm-lock.yaml`.
+- Scanner images: update tag **and** digest in `scripts/tool-images.env`.
+- GitHub Actions: update the full commit SHA and the `# vX.Y.Z` comment in `.github/workflows/ci.yml` (Dependabot proposes these).
+- .NET SDK: `global.json` and `dotnet-version` in `.github/workflows/ci.yml` together. Node: `.node-version` and `engines`.
+- Every change: version published at least two weeks earlier, licence checked against docs/DEPENDENCIES.md §5, entry updated in docs/DEPENDENCIES.md.
