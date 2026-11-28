@@ -35,6 +35,14 @@
 
 ## Handovers (newest first)
 
+### 2026-11-28 ~11:15 — PAUSED at 93% of the 5-hour limit (owner report) — `m1/02-schema` + worktree `m1/07a-web-foundation`
+- The usage guard did not trigger: the VS Code panel does not run the status line, so no usage snapshot exists. Owner had to flag it.
+- Both agents were stopped by the lead mid-work. Their work is UNCOMMITTED and UNREVIEWED:
+  - T02 (database agent, main tree, branch m1/02-schema): was writing CoreDbContext; packages not yet referenced (IDE shows missing EF/Identity references). Commits so far: 36bbf2e, 9da28ea (lead).
+  - T07a (frontend-ui agent, worktree .claude/worktrees/m1-07a): i18n gate passing; first commit not yet made.
+- Resume (after the reset): resume each agent with SendMessage asking it to run `git status`, continue from its brief, commit in small steps; the lead reviews before any PR.
+- Open fix: make the pause work in VS Code (see next task); until then the owner tells the lead when usage passes 80%.
+
 ### 2026-11-28 — T01 final security review and fixes — `m1/01-scaffold`
 - Final security-reviewer pass on `1115564..HEAD`: **no Critical/High**. Fixed by the lead: **F-01 (Medium)** reviewer read-only shell — allow-list shrunk (env, sed, rg, tree, uniq, sort, less/more, date removed; reviewers use Read/Grep tools) and a strict option-by-option `docker run` parse (image at the image position, attached `-v` forms, no `--entrypoint`/`--cap-add`/`--pid`/non-`none` network); **F-02 (Low)** status-line and interrupt scripts resolve `pwsh`/`git` from absolute PATH entries only (lstat-based so Store app aliases work); **F-03 (Low)** interruption notice sanitised, capped at 20 entries and labelled as data; **F-04 (Low)** exception-expiry gate: override refused whenever `CI` or `GITHUB_ACTIONS` is set, impossible dates rejected, Expiry column compared exactly (null ⇔ none/standing), `docs/REVIEW-GATES.md` added to the workflow gate-file summary. F-06 (Info) accepted: usage-guard env overrides are test-only and the guard can only deny.
 - Deferred: **F-05 (Info)** narrow the raw-SQL allow-list from the whole `src/core/Alias.Core.Companies/Persistence/` directory to named files when that directory is created (T02); S-06 (T03); N-04 (adapters).
