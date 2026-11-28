@@ -20,6 +20,11 @@
 3. `dotnet run --project tools/Alias.Seed` with `ConnectionStrings__AliasApp` (user `alias_app`) and optionally `ALIAS_SEED_PASSWORD`; without it a password per user is generated and printed once.
 4. New migration (database agent only): `dotnet tool restore`, then `dotnet ef migrations add <Name> --project <module project> --startup-project tools/Alias.Seed --context <Context> --output-dir Persistence/Migrations`; normalise to LF/no BOM, run `dotnet format`, hoist constant arrays (CA1861). **A new migration must not use `ALTER DEFAULT PRIVILEGES` or grant anything outside `core`/`connect`/`crm` unless the same change updates the provisioner's allow-list** (`expected_migrator_default_acls` at the top of the DO block in `DatabaseRoleProvisioner`, or the AL011/AL013 schema lists) — otherwise the next `db provision-roles` fails with `AL013` (review round 3, CODE R3-1).
 
+## Actual results — review round 3 (2026-11-28, HEAD b6237d2)
+- `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**, exit 0; `pwsh -NoProfile -File scripts/ci.ps1` → **CI RESULT: PASS (19 gates)**, exit 0.
+- `dotnet test -c Release` (both scripts): **total 118, failed 0, skipped 0** (+5: 2 R3-01 cases, 1 server-default without reload, 2 AL013 cases); integration assembly alone (Debug) 103/103, real PostgreSQL 18.6 containers, none skipped or mocked.
+- gitleaks: 64 commits + working tree, no leaks. Semgrep: registry 148 loaded / 140 executed, missing/new/modified 0, 0 findings; ALIAS rules 0 findings. Trivy: 0 HIGH/CRITICAL (1 MEDIUM, EX-03); licences clean; SBOM 575 components.
+
 ## Actual results — review round 2 (2026-11-28, code at HEAD 2985314; Docker Desktop 29.9.3 already running)
 - `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**, exit 0; `pwsh scripts/ci.ps1` → **CI RESULT: PASS (19 gates)**, exit 0 (both run after the code and threat-model commits; this handover text was committed afterwards and contains no code).
 - `dotnet test -c Release` (both scripts): **total 113, failed 0, skipped 0** (was 90 before round 2); `Alias.Crm.IntegrationTests` alone (Debug): **98/98**, all PostgreSQL tests in real Testcontainers PostgreSQL 18.6 containers, none skipped or mocked. +23 tests: 10 AL013 cases, 6 AL012 setting cases, 1 server-default case, 3 password rejections, 3 password acceptances; the convention probe moved (count unchanged).
