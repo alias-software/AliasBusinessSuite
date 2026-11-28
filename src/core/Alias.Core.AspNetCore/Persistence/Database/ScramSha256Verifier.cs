@@ -37,7 +37,7 @@ public static class ScramSha256Verifier
         return Create(password, salt, Iterations);
     }
 
-    /// <summary>Deterministic form for tests (RFC 7677 test vector) — production code uses <see cref="Create(string)"/>.</summary>
+    /// <summary>Deterministic form (explicit salt and iterations); production code uses <see cref="Create(string)"/>.</summary>
     public static string Create(string password, byte[] salt, int iterations)
     {
         ArgumentNullException.ThrowIfNull(password);
