@@ -46,17 +46,28 @@ internal static class Sql
         return result is null or DBNull ? default : (T)result;
     }
 
-    public static async Task<List<string>> ColumnAsync(string connectionString, string sql)
+    /// <summary>First column of the <b>last</b> result set, as text (earlier statements may set session settings).</summary>
+    public static async Task<List<string>> ColumnAsync(string connectionString, string sql, params (string Name, object? Value)[] parameters)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        }
+
         await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
         var values = new List<string>();
-        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        do
         {
-            values.Add(reader.GetString(0));
+            values.Clear();
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+            {
+                values.Add(reader.GetString(0));
+            }
         }
+        while (await reader.NextResultAsync(TestContext.Current.CancellationToken));
 
         return values;
     }

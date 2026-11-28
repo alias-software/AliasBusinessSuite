@@ -44,7 +44,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         _container = new PostgreSqlBuilder(Image)
             .WithDatabase(Database)
-            .WithUsername("alias_test_admin")
+            .WithUsername("test_admin")
             .WithPassword(NewPassword())
             .Build();
         await _container.StartAsync().ConfigureAwait(false);
