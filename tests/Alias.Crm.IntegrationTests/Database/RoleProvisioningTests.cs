@@ -133,6 +133,12 @@ public sealed class RoleProvisioningTests : IAsyncLifetime
     [InlineData("ALTER DATABASE alias_test_provisioning SET session_replication_role = replica")]
     [InlineData("ALTER DATABASE alias_test_provisioning SET search_path = public")]
     [InlineData("ALTER DATABASE alias_test_provisioning SET app.company_id = '00000000-0000-0000-0000-000000000000'")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET row_security = off")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET alias.provision.app = 'x'")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET \"App.Company_Id\" = '00000000-0000-0000-0000-000000000000'")]
+    [InlineData("ALTER ROLE ALL SET session_replication_role = replica")]
+    [InlineData("ALTER ROLE ALL SET search_path = public")]
+    [InlineData("ALTER ROLE ALL IN DATABASE alias_test_provisioning SET \"Alias.Company\" = 'x'")]
     public async Task ProvisioningFailsClosedOnDangerousDatabaseWideSettings(string setting)
     {
         await Sql.ExecAsync(Admin, setting);
@@ -140,6 +146,50 @@ public sealed class RoleProvisioningTests : IAsyncLifetime
         var exception = await Assert.ThrowsAsync<PostgresException>(() =>
             DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
         Assert.Equal("AL012", exception.SqlState);
+    }
+
+    [Fact(DisplayName = "AT-M1-18 provisioning fails closed when the server default of session_replication_role is not origin")]
+    public async Task ProvisioningFailsClosedWhenServerDefaultSessionReplicationRoleIsNotOrigin()
+    {
+        await Sql.ExecAsync(Admin, "ALTER SYSTEM SET session_replication_role = replica");
+        await Sql.ScalarAsync<bool>(Admin, "SELECT pg_reload_conf()");
+
+        // The reload is asynchronous: wait until new sessions see the server-level value.
+        for (var attempt = 0; attempt < 50 && await Sql.ScalarAsync<string>(Admin, "SHOW session_replication_role") != "replica"; attempt++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+        Assert.Equal("AL012", exception.SqlState);
+    }
+
+    [Theory(DisplayName = "AT-M1-18 provisioning fails closed on privileges held by an alias role outside the expected set")]
+    [InlineData("GRANT SET ON PARAMETER session_replication_role TO alias_app")]
+    [InlineData("GRANT ALTER SYSTEM ON PARAMETER work_mem TO alias_audit_reader")]
+    [InlineData("GRANT SET ON PARAMETER session_replication_role TO PUBLIC")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE alias_migrator GRANT SELECT ON TABLES TO alias_app")]
+    [InlineData("CREATE ROLE alias_test_grantee NOLOGIN; ALTER DEFAULT PRIVILEGES FOR ROLE alias_migrator IN SCHEMA core GRANT SELECT ON TABLES TO alias_test_grantee")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE alias_migrator GRANT EXECUTE ON FUNCTIONS TO PUBLIC")]
+    [InlineData("ALTER DEFAULT PRIVILEGES FOR ROLE test_admin GRANT SELECT ON TABLES TO alias_app")]
+    [InlineData("GRANT EXECUTE ON FUNCTION pg_catalog.pg_read_file(text) TO alias_app")]
+    [InlineData("CREATE TABLE public.alias_test_granted (id int); GRANT SELECT ON public.alias_test_granted TO alias_audit_reader")]
+    [InlineData("GRANT TEMPORARY ON DATABASE alias_test_provisioning TO alias_app")]
+    public async Task ProvisioningFailsClosedOnPrivilegesHeldOutsideTheExpectedSet(string grant)
+    {
+        // After migrations the migrator has its expected S-05 default-privilege row and the runtime roles their module
+        // grants: provisioning accepts exactly that state.
+        await ProvisionAndMigrateAsync();
+        Assert.Equal(
+            ["alias_migrator 0 f {alias_migrator=X/alias_migrator}"],
+            await Sql.ColumnAsync(Admin, "SELECT defaclrole::regrole::text || ' ' || defaclnamespace || ' ' || defaclobjtype::text || ' ' || defaclacl::text FROM pg_default_acl"));
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
+        await Sql.ExecAsync(Admin, grant);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+        Assert.Equal("AL013", exception.SqlState);
     }
 
     private async Task ProvisionAndMigrateAsync()
