@@ -38,7 +38,7 @@ public sealed class MigrationTests
         var lines = firstRun.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Collection(
             lines,
-            line => Assert.EndsWith("_InitialCore", line, StringComparison.Ordinal),
+            line => Assert.Matches("^core: [0-9]{14}_InitialCore, [0-9]{14}_RevokeDefaultFunctionExecute$", line),
             line => Assert.EndsWith("_InitialConnect", line, StringComparison.Ordinal),
             line => Assert.EndsWith("_InitialCrm", line, StringComparison.Ordinal));
         Assert.StartsWith("core:", lines[0], StringComparison.Ordinal);
@@ -47,7 +47,7 @@ public sealed class MigrationTests
 
         // One history table per module, in its own schema.
         var migrator = _db.Migrator("alias_test_empty");
-        Assert.Equal(1L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM core.__ef_migrations_core"));
+        Assert.Equal(2L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM core.__ef_migrations_core"));
         Assert.Equal(1L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM connect.__ef_migrations_connect"));
         Assert.Equal(1L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM crm.__ef_migrations_crm"));
         Assert.Equal(

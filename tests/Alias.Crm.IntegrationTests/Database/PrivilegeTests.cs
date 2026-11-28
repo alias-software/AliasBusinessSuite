@@ -198,4 +198,18 @@ public sealed class PrivilegeTests
         Assert.Equal("alias_app", await Sql.ScalarAsync<string>(_db.App(), "SELECT current_user::text"));
         Assert.Equal("alias_audit_reader", await Sql.ScalarAsync<string>(_db.AuditReader(), "SELECT current_user::text"));
     }
+
+    [Fact(DisplayName = "AT-M1-18 functions created by the migrator are not executable by PUBLIC")]
+    public async Task FunctionsCreatedByTheMigratorAreNotExecutableByPublic()
+    {
+        // Probe function exists only inside this uncommitted transaction (rolled back when the connection closes).
+        var executable = await Sql.ColumnAsync(
+            _db.Migrator(),
+            "BEGIN; CREATE FUNCTION crm.privilege_probe() RETURNS int LANGUAGE sql AS 'SELECT 1'; " +
+            "SELECT has_function_privilege('alias_app', 'crm.privilege_probe()', 'EXECUTE')::text " +
+            "|| ' ' || has_function_privilege('alias_app', 'core.reject_company_id_change()', 'EXECUTE')::text " +
+            "|| ' ' || has_function_privilege('alias_app', 'core.reject_audit_modification()', 'EXECUTE')::text");
+
+        Assert.Equal(["false false false"], executable);
+    }
 }
