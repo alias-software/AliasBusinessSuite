@@ -6,7 +6,7 @@ Applies from M1 T01 (scaffold). Windows 11 (PowerShell 7 or Git Bash) and Linux 
 
 | Tool | Pinned in | Version |
 |---|---|---|
-| .NET SDK | `global.json` (`rollForward: latestPatch`, 10.0.4xx band) | 10.0.401 |
+| .NET SDK | `global.json` (`rollForward: disable` — exact version; bump the pin deliberately for SDK patches) | 10.0.401 |
 | Node.js | `.node-version`, `package.json` `engines` | 24.14.0 |
 | pnpm | `package.json` `packageManager` | 12.8.1 |
 | Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the security gates |
