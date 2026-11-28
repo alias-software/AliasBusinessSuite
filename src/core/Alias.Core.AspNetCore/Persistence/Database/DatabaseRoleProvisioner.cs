@@ -4,14 +4,21 @@ namespace Alias.Core.AspNetCore.Persistence.Database;
 
 /// <summary>
 /// Idempotent deploy-time step (ADR-0006), run on a <b>superuser</b> administrator connection to the product database
-/// before the first migration and again for password rotation. Serialised <b>per database</b> with a transaction-level
+/// before the first migration and again for password rotation. Requires <b>PostgreSQL 15 or later</b> (parameter
+/// privileges, <c>pg_parameter_acl</c>; tested on 18.6).
+/// <para><b>Invariant (review round 3, R3-01): the admin connection reads only <c>pg_catalog</c> objects and calls only
+/// <c>pg_catalog</c> functions</b> — never a table, view or function in the module schemas or any other schema a less
+/// privileged role controls, because a migrator-owned view or function would run its code with superuser rights. The
+/// <c>search_path</c> is pinned to <c>pg_catalog, pg_temp</c> (startup parameter and first statement), and provisioning
+/// fails (<c>AL013</c>) if an enabled event trigger runs a function owned by a non-superuser.</para>
+/// Serialised <b>per database</b> with a transaction-level
 /// advisory lock (advisory locks are database-local, while the roles are cluster-global: concurrent provisioning of two
 /// databases of one cluster is not serialised and may fail, e.g. with a duplicate-role error; rerun it).
 /// First it fails (<c>AL012</c>) if a database-wide or all-roles setting (<c>ALTER DATABASE … SET</c>,
 /// <c>ALTER ROLE ALL [IN DATABASE …] SET</c>) could change trigger, search-path, row-security or ALIAS session behaviour
 /// (<c>session_replication_role</c>, <c>search_path</c>, <c>row_security</c>, <c>app.*</c>, <c>alias.*</c>; names
-/// compared case-insensitively), or if the server-level <c>session_replication_role</c> (configuration file,
-/// <c>ALTER SYSTEM</c>) is not <c>origin</c>; and (<c>AL013</c>) if PUBLIC holds any privilege on a configuration
+/// compared case-insensitively), or if the server-level <c>session_replication_role</c> is not <c>origin</c> (an applied
+/// entry in the configuration files incl. <c>ALTER SYSTEM</c>, or this administrator's <c>reset_val</c>); and (<c>AL013</c>) if PUBLIC holds any privilege on a configuration
 /// parameter. Then, for each role of <see cref="DatabaseRoles"/>, it:
 /// <list type="bullet">
 /// <item>creates the role if missing; on every run (re)applies the attributes <c>LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
@@ -25,12 +32,13 @@ namespace Alias.Core.AspNetCore.Persistence.Database;
 /// TOAST tables in <c>pg_toast</c>), and nothing shared (databases, tablespaces) or of any other kind;</item>
 /// <item>fails (<c>AL013</c>) on unexpected privileges <i>held</i> by the role: any privilege on a configuration parameter
 /// (<c>GRANT SET / ALTER SYSTEM ON PARAMETER</c>, e.g. <c>session_replication_role</c>, which would let it disable
-/// triggers); on any database more than <c>CONNECT</c> (<c>CONNECT, CREATE</c> for the migrator); in this database, any
+/// triggers); on any database more than <c>CONNECT</c> (<c>CONNECT, CREATE</c> for the migrator) or any grant option; in this database, any
 /// grant (<c>pg_shdepend</c> ACL dependency) other than on the module schemas and the relations, functions and types inside
 /// them, so grants on catalog functions, other schemas, large objects, languages, foreign servers or default privileges of
 /// other roles fail; any shared-object grant other than on databases (e.g. tablespaces); and for <c>alias_migrator</c>,
-/// default privileges (<c>pg_default_acl</c>) other than exactly the S-05 global <c>REVOKE EXECUTE ON FUNCTIONS FROM
-/// PUBLIC</c> row, which must be present once migration <c>RevokeDefaultFunctionExecute</c> is recorded;</item>
+/// default privileges (<c>pg_default_acl</c>) other than the rows in <c>expected_migrator_default_acls</c> (today only the
+/// S-05 global <c>REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC</c>), all of which must be present once the migrator owns
+/// schema <c>core</c> (catalog check, no history-table read);</item>
 /// <item>sets the password from a SCRAM-SHA-256 verifier computed client-side.</item>
 /// </list>
 /// Finally it revokes database privileges from PUBLIC and lets only the migrator create schemas. Schema and table grants
@@ -41,6 +49,8 @@ namespace Alias.Core.AspNetCore.Persistence.Database;
 /// </summary>
 public static class DatabaseRoleProvisioner
 {
+    private const string PinSearchPathSql = "SET LOCAL search_path = pg_catalog, pg_temp";
+
     // Serialises concurrent provisioning of the same database (concurrent deploys). Database-local only: provisioning of
     // two databases of one cluster is not serialised, although the roles are cluster-global.
     private const string LockSql = "SELECT pg_advisory_xact_lock(hashtext('alias.provision-roles'))";
@@ -60,8 +70,22 @@ public static class DatabaseRoleProvisioner
             db_oid oid := (SELECT oid FROM pg_database WHERE datname = current_database());
             module_schemas text[] := ARRAY['core', 'connect', 'crm'];
             allowed_schemas text[] := ARRAY['core', 'connect', 'crm', 'pg_toast'];
-            s05_applied boolean;
+            -- Expected pg_default_acl rows of alias_migrator, as '<schema or -> <object type> <acl>'. The single place to
+            -- update when a migration adds ALTER DEFAULT PRIVILEGES (see the T02 handover, "New migration").
+            -- Migration RevokeDefaultFunctionExecute (S-05): global, functions, PUBLIC EXECUTE removed.
+            expected_migrator_default_acls text[] := ARRAY['- f {alias_migrator=X/alias_migrator}'];
         BEGIN
+            -- Invariant: this block reads only pg_catalog objects and calls only pg_catalog functions (search_path is
+            -- pinned by ProvisionAsync). It never reads or calls anything in the migrator-owned module schemas.
+
+            -- The only database-local DDL below (REVOKE ... ON SCHEMA public) fires event triggers; refuse any whose
+            -- function a non-superuser could redefine.
+            IF EXISTS (SELECT 1 FROM pg_event_trigger e JOIN pg_proc p ON p.oid = e.evtfoid JOIN pg_roles r ON r.oid = p.proowner
+                       WHERE e.evtenabled <> 'D' AND NOT r.rolsuper) THEN
+                RAISE EXCEPTION 'an enabled event trigger runs a function owned by a non-superuser; it would run with superuser rights during provisioning'
+                    USING ERRCODE = 'AL013';
+            END IF;
+
             -- setrole = 0: ALTER DATABASE ... SET (setdatabase = this database), ALTER ROLE ALL SET (setdatabase = 0) and
             -- ALTER ROLE ALL IN DATABASE ... SET. Custom names keep the case they were quoted with, hence lower().
             IF EXISTS (
@@ -74,8 +98,12 @@ public static class DatabaseRoleProvisioner
                     USING ERRCODE = 'AL012';
             END IF;
 
-            -- Server-level value (configuration file, ALTER SYSTEM, command line) as seen by a new session.
-            IF (SELECT reset_val FROM pg_settings WHERE name = 'session_replication_role') <> 'origin' THEN
+            -- Server-level value: the configuration files (postgresql.conf, ALTER SYSTEM's postgresql.auto.conf, also
+            -- before a reload) and the value a new session of this administrator starts with (command line, role
+            -- settings, connection options). The runtime session itself is asserted by the host (T03 follow-up).
+            IF EXISTS (SELECT 1 FROM pg_file_settings
+                       WHERE lower(name) = 'session_replication_role' AND applied AND setting <> 'origin')
+               OR (SELECT reset_val FROM pg_settings WHERE name = 'session_replication_role') <> 'origin' THEN
                 RAISE EXCEPTION 'session_replication_role defaults to a value other than origin; ordinary triggers would not fire'
                     USING ERRCODE = 'AL012';
             END IF;
@@ -138,9 +166,10 @@ public static class DatabaseRoleProvisioner
 
                 IF EXISTS (SELECT 1 FROM pg_database d, aclexplode(d.datacl) a
                            WHERE a.grantee = role_oid
-                             AND a.privilege_type <> ALL (CASE WHEN role_name = 'alias_migrator'
-                                                               THEN ARRAY['CONNECT', 'CREATE'] ELSE ARRAY['CONNECT'] END)) THEN
-                    RAISE EXCEPTION 'role % holds database privileges beyond CONNECT (migrator: CONNECT, CREATE); revoke them', role_name
+                             AND (a.is_grantable
+                                  OR a.privilege_type <> ALL (CASE WHEN role_name = 'alias_migrator'
+                                                                   THEN ARRAY['CONNECT', 'CREATE'] ELSE ARRAY['CONNECT'] END))) THEN
+                    RAISE EXCEPTION 'role % holds database privileges beyond CONNECT (migrator: CONNECT, CREATE) or a grant option; revoke them', role_name
                         USING ERRCODE = 'AL013';
                 END IF;
 
@@ -164,23 +193,27 @@ public static class DatabaseRoleProvisioner
                         USING ERRCODE = 'AL013';
                 END IF;
 
-                -- The only expected default-privilege row of the migrator is migration RevokeDefaultFunctionExecute (S-05):
-                -- global, functions, PUBLIC EXECUTE removed, so only the owner's implicit EXECUTE remains.
-                IF role_name = 'alias_migrator' AND EXISTS (
-                    SELECT 1 FROM pg_default_acl d
-                    WHERE d.defaclrole = role_oid
-                      AND (d.defaclnamespace <> 0 OR d.defaclobjtype <> 'f'
-                           OR d.defaclacl IS DISTINCT FROM ARRAY[makeaclitem(role_oid, role_oid, 'EXECUTE', false)])) THEN
-                    RAISE EXCEPTION 'role % has unexpected default privileges (ALTER DEFAULT PRIVILEGES FOR ROLE %); only the global REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC is expected', role_name, role_name
-                        USING ERRCODE = 'AL013';
-                END IF;
+                -- Default privileges of the migrator: exactly expected_migrator_default_acls. Before the first migration
+                -- (no schema core yet) none exist; once core exists (migrations applied; no earlier release to upgrade
+                -- from) all must be present, so reverting S-05 fails. Catalog-only (review round 3, R3-01).
+                IF role_name = 'alias_migrator' THEN
+                    IF EXISTS (
+                        SELECT 1 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                        WHERE d.defaclrole = role_oid
+                          AND coalesce(n.nspname::text, '-') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text
+                              <> ALL (expected_migrator_default_acls)) THEN
+                        RAISE EXCEPTION 'role % has unexpected default privileges (ALTER DEFAULT PRIVILEGES FOR ROLE %); expected only %', role_name, role_name, expected_migrator_default_acls
+                            USING ERRCODE = 'AL013';
+                    END IF;
 
-                -- Once that migration is applied, the row must exist (reverting it re-enables PUBLIC EXECUTE on new functions).
-                IF role_name = 'alias_migrator' AND to_regclass('core.__ef_migrations_core') IS NOT NULL THEN
-                    EXECUTE 'SELECT EXISTS (SELECT 1 FROM core.__ef_migrations_core WHERE migration_id LIKE ''%\_RevokeDefaultFunctionExecute'')'
-                        INTO s05_applied;
-                    IF s05_applied AND NOT EXISTS (SELECT 1 FROM pg_default_acl d WHERE d.defaclrole = role_oid) THEN
-                        RAISE EXCEPTION 'role % lost the default privileges of migration RevokeDefaultFunctionExecute (PUBLIC EXECUTE on new functions is back)', role_name
+                    IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'core' AND nspowner = role_oid)
+                       AND EXISTS (
+                           SELECT 1 FROM unnest(expected_migrator_default_acls) AS e(acl)
+                           WHERE NOT EXISTS (
+                               SELECT 1 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+                               WHERE d.defaclrole = role_oid
+                                 AND coalesce(n.nspname::text, '-') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text = e.acl)) THEN
+                        RAISE EXCEPTION 'role % lacks expected default privileges % (migration RevokeDefaultFunctionExecute reverted, or migrations incomplete: run db migrate)', role_name, expected_migrator_default_acls
                             USING ERRCODE = 'AL013';
                     END IF;
                 END IF;
@@ -206,9 +239,18 @@ public static class DatabaseRoleProvisioner
             App: ScramSha256Verifier.Create(passwords.App),
             AuditReader: ScramSha256Verifier.Create(passwords.AuditReader));
 
-        await using var connection = new NpgsqlConnection(adminConnectionString);
+        // Pinned search_path (startup parameter, so it already applies to Npgsql's own catalog queries, and again as the
+        // first statement): unqualified functions and operators resolve only in pg_catalog, never in a schema the
+        // migrator can create, such as one named after the administrator ("$user") (review round 3, R3-01).
+        var pinned = new NpgsqlConnectionStringBuilder(adminConnectionString) { SearchPath = "pg_catalog, pg_temp" };
+        await using var connection = new NpgsqlConnection(pinned.ConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        await using (var pin = new NpgsqlCommand(PinSearchPathSql, connection, transaction))
+        {
+            await pin.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         await using (var serialise = new NpgsqlCommand(LockSql, connection, transaction))
         {
