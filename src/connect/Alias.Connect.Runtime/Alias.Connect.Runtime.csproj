@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Alias.Connect.Abstractions\Alias.Connect.Abstractions.csproj" />
     <ProjectReference Include="..\..\core\Alias.Core.Domain\Alias.Core.Domain.csproj" />
+    <ProjectReference Include="..\..\core\Alias.Core.Companies\Alias.Core.Companies.csproj" />
   </ItemGroup>
 
 </Project>
