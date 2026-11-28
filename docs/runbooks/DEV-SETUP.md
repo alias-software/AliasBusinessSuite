@@ -59,6 +59,10 @@ Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL
 
 Docker details: the repository is mounted **read-only** (`/src:ro`); the NuGet global packages folder is mounted read-only so Trivy can read package licences; reports are written by redirecting container stdout into `artifacts/`. The Trivy vulnerability database is cached in the Docker volume `alias-trivy-cache` (delete it with `docker volume rm alias-trivy-cache` to force a fresh download); if `TRIVY_CACHE_DIR` is set, that host directory is used instead (CI does this so `actions/cache` can keep the DB between runs). Semgrep registry packs and the Trivy database are downloaded at run time (network required).
 
+### C# coding note: no primary constructors
+
+Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgrep engine (1.185.0) cannot fully parse them, and the SAST gates run with `--strict`, so a partially parsed file fails the gate (and would otherwise be only partly scanned). `.editorconfig` sets `csharp_style_prefer_primary_constructors = false:silent` so the IDE does not suggest them. Revisit when the Semgrep image is upgraded.
+
 ## 4. Updating pinned versions
 
 - NuGet: edit `Directory.Packages.props`, then `dotnet restore AliasBusinessSuite.slnx --force-evaluate` and commit the changed `packages.lock.json` files.

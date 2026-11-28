@@ -32,7 +32,8 @@ csharp_prefer_braces = true:warning
 csharp_style_expression_bodied_methods = when_on_single_line:suggestion
 csharp_style_expression_bodied_properties = true:suggestion
 csharp_prefer_simple_using_statement = true:suggestion
-csharp_style_prefer_primary_constructors = true:suggestion
+# Off: Semgrep 1.185.0 (SAST gate, --strict) cannot fully parse C# 12 primary constructors (docs/runbooks/DEV-SETUP.md).
+csharp_style_prefer_primary_constructors = false:silent
 dotnet_style_qualification_for_field = false:warning
 dotnet_style_qualification_for_property = false:warning
 dotnet_style_qualification_for_method = false:warning
