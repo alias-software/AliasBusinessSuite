@@ -222,6 +222,7 @@ const snapFile = (pct, { ageMin = 1, resetInMin = 60 } = {}) => {
 const ugCases = [
   ["usage 50%: allowed silently", snapFile(50), B("dotnet test"), { out: "" }],
   ["usage 85%: allowed with warning", snapFile(85), B("dotnet test"), { out: '"additionalContext"' }],
+  ["usage 85%: warning makes no permission decision", snapFile(85), B("git push origin main"), { notOut: "permissionDecision" }],
   ["usage 92%: work denied", snapFile(92), B("dotnet test"), { out: '"deny"' }],
   ["usage 92%: Agent spawn denied", snapFile(92), { tool_name: "Agent", tool_input: { prompt: "x" } }, { out: '"deny"' }],
   ["usage 92%: Read denied", snapFile(92), { tool_name: "Read", tool_input: { file_path: "d:/x/a.cs" } }, { out: '"deny"' }],
@@ -237,7 +238,8 @@ const ugCases = [
 let pass = 0, fail = 0;
 for (const [name, env, payload, want] of ugCases) {
   const r = run("usage-guard.mjs", payload, env);
-  const ok = want.out === "" ? r.out.trim() === "" && r.code === 0 : r.out.includes(want.out);
+  const ok = want.notOut !== undefined ? r.code === 0 && !r.out.includes(want.notOut) && r.out.includes("additionalContext")
+    : want.out === "" ? r.out.trim() === "" && r.code === 0 : r.out.includes(want.out);
   ok ? pass++ : fail++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  (exit=${r.code} out=${r.out.trim()} err=${r.err.trim()})`}`);
 }

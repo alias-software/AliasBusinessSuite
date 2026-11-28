@@ -61,11 +61,10 @@ if (pct >= STOP) {
   });
 }
 if (pct >= WARN) {
+  // No permissionDecision here: returning "allow" would skip the normal permission prompts and "ask" rules.
   out({
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: "allow",
-      permissionDecisionReason: `[alias usage-guard] ${Math.round(pct)}% of the 5-hour limit used`,
       additionalContext:
         `[alias usage-guard] WARNING: ${Math.round(pct)}% of the 5-hour session limit is used (pause at ${STOP}%, resets ${resetText}). ` +
         `Finish the current small step, commit, and keep STATUS.md current; do not start large new work or new subagents.`,
