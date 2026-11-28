@@ -8,10 +8,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// Exact status-line data: warn 80 / pause 90. Estimated data (usage-estimator.mjs, VS Code panel): safety
-// margin of 5 points because the estimate is approximate (about +/-10%).
+// Exact status-line data: warn 80 / pause 90. Estimated data (usage-estimator.mjs, VS Code panel): warn 60 /
+// pause 70 until the estimate is proven (28 Nov: usage outside Claude Code shares the quota and is invisible
+// to the estimator, which then underestimates).
 const EXACT = { WARN: 80, STOP: 90 };
-const ESTIMATED = { WARN: 75, STOP: 85 };
+const ESTIMATED = { WARN: 60, STOP: 70 };
 const MAX_AGE_MS = 20 * 60 * 1000; // ignore snapshots older than 20 minutes
 
 const raw = await new Promise((resolve) => {

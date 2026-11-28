@@ -247,8 +247,9 @@ const ugCases = [
   ["usage 92%: Control Room write allowed", snapFile(92), { tool_name: "ArtifactData", tool_input: { action: "set" } }, { out: "" }],
   ["usage 92% but window reset: allowed", snapFile(92, { resetInMin: -5 }), B("dotnet test"), { out: "" }],
   ["usage 92% but stale snapshot: allowed (fail-open)", snapFile(92, { ageMin: 30 }), B("dotnet test"), { out: "" }],
-  ["estimate 78%: warning (estimate warns at 75)", snapFile(78, { source: "estimate" }), B("dotnet test"), { out: '"additionalContext"' }],
-  ["estimate 86%: paused (estimate pauses at 85)", snapFile(86, { source: "estimate" }), B("dotnet test"), { out: '"deny"' }],
+  ["estimate 55%: allowed silently (estimate warns at 60)", snapFile(55, { source: "estimate" }), B("dotnet test"), { out: "" }],
+  ["estimate 62%: warning (estimate warns at 60)", snapFile(62, { source: "estimate" }), B("dotnet test"), { out: '"additionalContext"' }],
+  ["estimate 71%: paused (estimate pauses at 70)", snapFile(71, { source: "estimate" }), B("dotnet test"), { out: '"deny"' }],
   ["exact 86%: only a warning (exact pauses at 90)", snapFile(86), B("dotnet test"), { out: '"additionalContext"' }],
   ["usage: no snapshot file: allowed (fail-open)", { ALIAS_USAGE_FILE: path.join(ugDir, "missing.json") }, B("dotnet test"), { out: "" }],
 ];
@@ -267,6 +268,37 @@ for (const [name, hook, payload, want] of cases) {
     (want.out === undefined || (want.out === "" ? r.out.trim() === "" && r.code === 0 : r.out.includes(want.out)));
   ok ? pass++ : fail++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  (exit=${r.code} out=${r.out.trim()} err=${r.err.trim()})`}`);
+}
+// usage-estimator: synthetic session logs, isolated state dir, fixed clock.
+// Scenario of 28 Nov: real window 14:30-19:30 UTC, first LOCAL reply only at 15:36 (other usage invisible),
+// limit error at 17:20 "resets 8:30pm (Africa/Casablanca)" (= 19:30 UTC).
+{
+  const { mkdirSync: mk, readFileSync: rfs } = await import("node:fs");
+  const reply = (ts, id, out = 20000) => JSON.stringify({ type: "assistant", timestamp: ts, message: { id, model: "claude-opus-5-5", usage: { input_tokens: 1000, output_tokens: out } } });
+  const limitErr = (ts) => JSON.stringify({ type: "assistant", timestamp: ts, isApiErrorMessage: true, message: { id: "e-" + ts, model: "<synthetic>", content: [{ type: "text", text: "You've hit your 5-hour limit · resets 8:30pm (Africa/Casablanca)" }], usage: { input_tokens: 0, output_tokens: 0 } } });
+  const quoted = (ts) => JSON.stringify({ type: "user", timestamp: ts, message: { content: "grep: You've hit your 5-hour limit · resets 9:30pm (Africa/Casablanca)" } });
+  const estCase = (name, lines, nowIso, check) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "alias-est-"));
+    const logs = path.join(root, "logs", "p");
+    mk(logs, { recursive: true });
+    wfs(path.join(logs, "s.jsonl"), lines.join("\n") + "\n");
+    const env = { CLAUDE_PROJECT_DIR: root, ALIAS_CLAUDE_PROJECTS: path.join(root, "logs"), ALIAS_NOW_MS: String(Date.parse(nowIso)) };
+    const r = run("usage-estimator.mjs --once", "", env);
+    let snap = null;
+    try { snap = JSON.parse(rfs(path.join(root, ".claude", "state", "usage.json"), "utf8")); } catch { /* reported below */ }
+    const ok = r.code === 0 && snap && check(snap);
+    ok ? pass++ : fail++;
+    console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  (exit=${r.code} snap=${JSON.stringify(snap)} err=${r.err.trim()})`}`);
+  };
+  const day = [reply("2026-11-28T15:36:00Z", "a1"), reply("2026-11-28T16:30:00Z", "a2"), reply("2026-11-28T17:19:00Z", "a3"), limitErr("2026-11-28T17:20:10Z")];
+  estCase("estimator: limit error anchors the window on the real reset (14:30-19:30 UTC)", day, "2026-11-28T17:25:00Z",
+    (s) => s.window?.start === "2026-11-28T14:30:00.000Z" && s.window?.end === "2026-11-28T19:30:00.000Z" && s.window?.anchored === true);
+  estCase("estimator: limit in force -> at least 100% until the reset", day, "2026-11-28T17:25:00Z",
+    (s) => s.five_hour?.used_percentage >= 100 && s.five_hour?.resets_at === Date.parse("2026-11-28T19:30:00Z") / 1000);
+  estCase("estimator: after the reset, new window calibrated on the 100% point", [...day, reply("2026-11-28T19:40:00Z", "b1")], "2026-11-28T19:45:00Z",
+    (s) => s.calibrated === true && s.window?.start === "2026-11-28T19:40:00.000Z" && s.five_hour?.used_percentage > 30 && s.five_hour?.used_percentage < 40);
+  estCase("estimator: limit text quoted in tool output is not an anchor", [reply("2026-11-28T20:00:00Z", "c1"), quoted("2026-11-28T20:05:00Z")], "2026-11-28T20:10:00Z",
+    (s) => s.window?.anchored === false && s.window?.start === "2026-11-28T20:00:00.000Z");
 }
 const s = run("session-context.mjs", "", { CLAUDE_PROJECT_DIR: repo });
 const sok = s.code === 0 && s.out.includes("STATUS.md");
