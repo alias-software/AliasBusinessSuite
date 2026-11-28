@@ -86,3 +86,4 @@ Deferred from M1 by the owner (D-01/D-02, 2026-11-25). None may be waived withou
 | PP-08 | Legal review: Law 09-08/CNDP, DPA, licences, SBOM, attribution | D-12 | 31 Jan 2027 |
 | PP-09 | Independent (non-AI) security review and authorized OWASP ZAP scan on staging | SECURITY.md | before commercial launch |
 | PP-10 | Signed licence verification (ADR-0010) | COMMERCIAL.md | before commercial launch |
+| PP-11 | No customer data reaches external AI assistants through MCP until the legal review (D-12) and the ADR-0012 security requirements are met (independent security review, authorization tests) | ADR-0012, D-19 | before any customer enables MCP |
