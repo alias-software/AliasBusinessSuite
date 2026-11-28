@@ -1,0 +1,164 @@
+using Alias.Core.AspNetCore.Idempotency;
+using Alias.Core.Audit;
+using Alias.Core.Companies;
+using Alias.Core.Companies.Persistence;
+using Alias.Core.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+namespace Alias.Core.AspNetCore.Persistence;
+
+/// <summary>
+/// Core module persistence (schema <c>core</c>, history table <c>core.__ef_migrations_core</c>, ADR-0002):
+/// companies, Identity users, memberships, roles, audit events, Data Protection keys and idempotency records.
+/// </summary>
+public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataProtectionKeyContext
+{
+    public const string Schema = "core";
+
+    public const string MigrationsHistoryTable = "__ef_migrations_core";
+
+    /// <summary>Company-filtered read view over <c>core.audit_events</c> (the runtime role has no SELECT on the table).</summary>
+    public const string AuditReadView = "company_audit_events";
+
+    public CoreDbContext(DbContextOptions<CoreDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<Company> Companies => Set<Company>();
+
+    public DbSet<Membership> Memberships => Set<Membership>();
+
+    public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<RolePermissionGrant> RolePermissions => Set<RolePermissionGrant>();
+
+    public DbSet<MembershipRole> MembershipRoles => Set<MembershipRole>();
+
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    /// <summary>Npgsql provider with this module's migrations history table. Used by the host, tests and design time.</summary>
+    public static DbContextOptionsBuilder<CoreDbContext> Configure(DbContextOptionsBuilder<CoreDbContext> builder, string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema));
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        // Part of the model: applied here so every way of building the context yields the same snake_case schema.
+        optionsBuilder.UseSnakeCaseNamingConvention();
+    }
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.HasDefaultSchema(Schema);
+
+        // Identity tables. The schema version comes from IdentityOptions.Stores.SchemaVersion; leave it at its default
+        // (do not set it in the host) so design time, tests and runtime build the same model.
+        base.OnModelCreating(builder);
+
+        builder.Entity<AliasUser>(user =>
+        {
+            user.ToTable("users");
+            user.Property(u => u.Id).ValueGeneratedNever();
+            user.Property(u => u.DisplayName).HasMaxLength(200);
+        });
+        builder.Entity<IdentityUserClaim<Guid>>().ToTable("user_claims");
+        builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
+        builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+
+        builder.Entity<Company>(company =>
+        {
+            company.ToTable("companies", t => t.HasCheckConstraint("ck_companies_name_length", "char_length(name) BETWEEN 1 AND 200"));
+            company.Property(c => c.Id).ValueGeneratedNever();
+            company.Property(c => c.Name).HasMaxLength(200);
+        });
+
+        builder.Entity<Membership>(membership =>
+        {
+            membership.ToTable("memberships");
+            membership.IsCompanyOwned<Membership, Company>();
+            membership.HasOne<AliasUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Restrict);
+            membership.HasIndex(m => new { m.CompanyId, m.UserId }).IsUnique();
+            membership.HasIndex(m => m.UserId);
+        });
+
+        builder.Entity<Role>(role =>
+        {
+            role.ToTable("roles");
+            role.Property(r => r.Id).ValueGeneratedNever();
+            role.Property(r => r.Name).HasMaxLength(100);
+            role.HasIndex(r => r.Name).IsUnique();
+        });
+
+        builder.Entity<RolePermissionGrant>(grant =>
+        {
+            grant.ToTable("role_permissions", t => t.HasCheckConstraint(
+                "ck_role_permissions_permission_format",
+                "permission ~ '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$'"));
+            grant.HasKey(g => new { g.RoleId, g.Permission });
+            grant.Property(g => g.Permission).HasMaxLength(100);
+            grant.HasOne<Role>().WithMany().HasForeignKey(g => g.RoleId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<MembershipRole>(membershipRole =>
+        {
+            membershipRole.ToTable("membership_roles");
+            membershipRole.IsCompanyOwned<MembershipRole, Company>();
+            membershipRole.HasCompanyScopedParent<MembershipRole, Membership>(nameof(MembershipRole.MembershipId));
+            membershipRole.HasOne<Role>().WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Restrict);
+            membershipRole.HasIndex(r => new { r.MembershipId, r.RoleId }).IsUnique();
+            membershipRole.HasIndex(r => r.RoleId);
+        });
+
+        builder.Entity<AuditEvent>(audit =>
+        {
+            // Inserts go to the table; queries go to the company-filtered view (ADR-0006).
+            audit.ToTable("audit_events", t => t.HasCheckConstraint(
+                "ck_audit_events_outcome",
+                "outcome IN ('success', 'denied', 'failed')"));
+            audit.ToView(AuditReadView);
+            audit.Property(a => a.Id).ValueGeneratedNever();
+            audit.Property(a => a.ActorDisplay).HasMaxLength(200);
+            audit.Property(a => a.Action).HasMaxLength(100);
+            audit.Property(a => a.ObjectType).HasMaxLength(100);
+            audit.Property(a => a.ObjectId).HasMaxLength(100);
+            audit.Property(a => a.Outcome).HasMaxLength(16);
+            audit.Property(a => a.CorrelationId).HasMaxLength(100);
+            audit.Property(a => a.ClientIp).HasMaxLength(64);
+            audit.Property(a => a.Changes).HasColumnType("jsonb");
+            audit.HasIndex(a => new { a.CompanyId, a.OccurredAt });
+            audit.HasIndex(a => new { a.CompanyId, a.ObjectId });
+        });
+
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
+
+        builder.Entity<IdempotencyRecord>(record =>
+        {
+            record.ToTable("idempotency_records", t =>
+            {
+                t.HasCheckConstraint("ck_idempotency_records_fingerprint_sha256", "octet_length(request_fingerprint) = 32");
+                t.HasCheckConstraint(
+                    "ck_idempotency_records_status_code",
+                    "response_status_code IS NULL OR response_status_code BETWEEN 100 AND 599");
+            });
+            record.IsCompanyOwned<IdempotencyRecord, Company>();
+            record.HasOne<AliasUser>().WithMany().HasForeignKey(r => r.PrincipalId).OnDelete(DeleteBehavior.Restrict);
+            record.Property(r => r.Operation).HasMaxLength(100);
+            record.Property(r => r.Key).HasMaxLength(200);
+            record.Property(r => r.ResponseHeaders).HasColumnType("jsonb");
+            record.HasIndex(r => new { r.CompanyId, r.PrincipalId, r.Operation, r.Key }).IsUnique();
+            record.HasIndex(r => r.PrincipalId);
+            record.HasIndex(r => r.ExpiresAt);
+        });
+    }
+}

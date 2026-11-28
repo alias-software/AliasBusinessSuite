@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Synthetic demo/test data seeder (M1 T02). Never shipped, never part of production migrations.
+    Also the design-time startup project for `dotnet ef migrations add`, so the EF Core Design package
+    stays out of the product host.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>
