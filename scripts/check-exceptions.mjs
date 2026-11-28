@@ -34,8 +34,13 @@ if (override !== undefined && !realDate(override)) {
   process.exit(1);
 }
 // Test-only override: refused in any CI environment, whatever value CI has (a workflow cannot re-enable it with CI=false).
-if (override !== undefined && (process.env.CI !== undefined || process.env.GITHUB_ACTIONS !== undefined)) {
-  console.error("ALIAS_EXCEPTIONS_TODAY is a test-only override and is refused in CI (CI or GITHUB_ACTIONS is set)");
+if (
+  override !== undefined &&
+  (process.env.CI !== undefined || process.env.GITHUB_ACTIONS !== undefined)
+) {
+  console.error(
+    "ALIAS_EXCEPTIONS_TODAY is a test-only override and is refused in CI (CI or GITHUB_ACTIONS is set)",
+  );
   process.exit(1);
 }
 const today = override ?? new Date().toISOString().slice(0, 10);
@@ -139,9 +144,13 @@ for (const e of entries) {
     const firstDate = (expiryCell.match(/\d{4}-\d{2}-\d{2}/) ?? [])[0];
     if (e.expires) {
       if (firstDate !== e.expires)
-        errors.push(`${e.id}: Expiry column '${expiryCell}' does not start with ${e.expires} (docs/exceptions.json)`);
+        errors.push(
+          `${e.id}: Expiry column '${expiryCell}' does not start with ${e.expires} (docs/exceptions.json)`,
+        );
     } else if (!/^(none|no expiry|standing)(?![a-z])/i.test(expiryCell)) {
-      errors.push(`${e.id}: docs/exceptions.json has no expiry but the REVIEW-GATES §5 Expiry column says '${expiryCell}'`);
+      errors.push(
+        `${e.id}: docs/exceptions.json has no expiry but the REVIEW-GATES §5 Expiry column says '${expiryCell}'`,
+      );
     }
   }
 }
