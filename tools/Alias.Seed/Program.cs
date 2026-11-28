@@ -9,6 +9,9 @@ public static class Program
 {
     public static async Task<int> Main()
     {
+        await Console.Error.WriteLineAsync(
+            "WARNING: Alias.Seed writes SYNTHETIC demo data. Run it only on a local alias_dev_*/alias_demo_* database; never in CI and "
+            + "never against shared or production databases. Generated passwords are printed once to this console.").ConfigureAwait(false);
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__AliasApp");
         if (string.IsNullOrEmpty(connectionString))
         {

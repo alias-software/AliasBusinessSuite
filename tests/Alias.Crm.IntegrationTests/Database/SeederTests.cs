@@ -86,4 +86,34 @@ public sealed class SeederTests
             SyntheticSeeder.SeedAsync(_db.Migrator(), null, TestContext.Current.CancellationToken));
         Assert.Contains("alias_app", wrongRole.Message, StringComparison.Ordinal);
     }
+
+    [Theory(DisplayName = "AT-M1-14 seeder accepts only alias_test, alias_test_*, alias_dev_* and alias_demo_* databases")]
+    [InlineData("alias_test", true)]
+    [InlineData("alias_test_seed", true)]
+    [InlineData("alias_dev_crm", true)]
+    [InlineData("alias_demo_m1", true)]
+    [InlineData("alias_testprod", false)]
+    [InlineData("alias_test_", false)]
+    [InlineData("alias_dev_", false)]
+    [InlineData("alias_development", false)]
+    [InlineData("alias_crm", false)]
+    [InlineData("postgres", false)]
+    public void SeederAcceptsOnlyDevDemoAndTestDatabases(string database, bool allowed)
+    {
+        Assert.Equal(allowed, SyntheticSeeder.IsAllowedDatabase(database));
+    }
+
+    [Theory(DisplayName = "AT-M1-14 seeder rejects a shared password that violates the login policy")]
+    [InlineData("Short1!a")]
+    [InlineData("alllowercase1!")]
+    [InlineData("ALLUPPERCASE1!")]
+    [InlineData("NoDigitsHere!!")]
+    [InlineData("NoSymbols12345")]
+    public async Task SeederRejectsSharedPasswordViolatingPolicy(string password)
+    {
+        // Checked before any database access: the connection string is never used.
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            SyntheticSeeder.SeedAsync("Host=invalid.invalid;Database=alias_test_unused", password, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(password, exception.Message, StringComparison.Ordinal);
+    }
 }

@@ -3,6 +3,43 @@ namespace Alias.Crm.IntegrationTests.Database;
 /// <summary>AT-M1-16 (database part): composite foreign keys and the company_id immutability trigger (ADR-0004).</summary>
 public sealed class CompanyIsolationTests
 {
+    private const string ConventionViolationsSql = """
+        WITH owned AS (
+            SELECT c.oid, n.nspname || '.' || c.relname AS name, a.attnum, a.attnotnull
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped
+            WHERE n.nspname IN ('core', 'connect', 'crm') AND c.relkind = 'r' AND c.oid <> 'core.audit_events'::regclass
+        ), id_col AS (
+            SELECT o.oid, a.attnum FROM owned o JOIN pg_attribute a ON a.attrelid = o.oid AND a.attname = 'id'
+        )
+        SELECT o.name || ': company_id nullable' FROM owned o WHERE NOT o.attnotnull
+        UNION ALL
+        SELECT o.name || ': no FK company_id -> core.companies(id)' FROM owned o
+        WHERE NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = o.oid AND k.contype = 'f'
+                          AND k.confrelid = 'core.companies'::regclass AND k.conkey = ARRAY[o.attnum])
+        UNION ALL
+        SELECT o.name || ': no unique (company_id, id)' FROM owned o JOIN id_col i ON i.oid = o.oid
+        WHERE NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = o.oid AND k.contype IN ('u', 'p')
+                          AND k.conkey = ARRAY[o.attnum, i.attnum])
+        UNION ALL
+        SELECT o.name || ': no index leading with company_id' FROM owned o
+        WHERE NOT EXISTS (SELECT 1 FROM pg_index x WHERE x.indrelid = o.oid AND x.indkey[0] = o.attnum)
+        UNION ALL
+        SELECT o.name || ': no company_id immutability trigger' FROM owned o
+        WHERE NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = o.oid AND NOT t.tgisinternal AND t.tgenabled = 'O'
+                          AND t.tgfoid = 'core.reject_company_id_change()'::regprocedure)
+        UNION ALL
+        SELECT o.name || ': FK ' || k.conname || ' to company-owned ' || r.name || ' does not pair company_id with company_id'
+        FROM owned o
+        JOIN pg_constraint k ON k.conrelid = o.oid AND k.contype = 'f'
+        JOIN owned r ON r.oid = k.confrelid
+        WHERE array_position(k.conkey, o.attnum) IS NULL
+           OR array_position(k.conkey, o.attnum) IS DISTINCT FROM array_position(k.confkey, r.attnum)
+        UNION ALL
+        SELECT 'expected company-owned tables, found ' || count(*) FROM owned HAVING count(*) <> 9
+        """;
+
     private readonly PostgresFixture _db;
 
     public CompanyIsolationTests(PostgresFixture db)
@@ -89,39 +126,25 @@ public sealed class CompanyIsolationTests
     public async Task EveryCompanyOwnedTableHasNotNullFkScopedKeyIndexAndImmutabilityTrigger()
     {
         // Convention check over the catalog: any table with a company_id column (audit_events excepted, see ADR-0006)
-        // must have all the ADR-0004 safeguards. A new table that forgets one fails here.
-        var violations = await Sql.ColumnAsync(
-            _db.Admin(),
-            """
-            WITH owned AS (
-                SELECT c.oid, n.nspname || '.' || c.relname AS name, a.attnum, a.attnotnull
-                FROM pg_class c
-                JOIN pg_namespace n ON n.oid = c.relnamespace
-                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped
-                WHERE n.nspname IN ('core', 'connect', 'crm') AND c.relkind = 'r' AND c.oid <> 'core.audit_events'::regclass
-            ), id_col AS (
-                SELECT o.oid, a.attnum FROM owned o JOIN pg_attribute a ON a.attrelid = o.oid AND a.attname = 'id'
-            )
-            SELECT o.name || ': company_id nullable' FROM owned o WHERE NOT o.attnotnull
-            UNION ALL
-            SELECT o.name || ': no FK company_id -> core.companies(id)' FROM owned o
-            WHERE NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = o.oid AND k.contype = 'f'
-                              AND k.confrelid = 'core.companies'::regclass AND k.conkey = ARRAY[o.attnum])
-            UNION ALL
-            SELECT o.name || ': no unique (company_id, id)' FROM owned o JOIN id_col i ON i.oid = o.oid
-            WHERE NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = o.oid AND k.contype IN ('u', 'p')
-                              AND k.conkey = ARRAY[o.attnum, i.attnum])
-            UNION ALL
-            SELECT o.name || ': no index leading with company_id' FROM owned o
-            WHERE NOT EXISTS (SELECT 1 FROM pg_index x WHERE x.indrelid = o.oid AND x.indkey[0] = o.attnum)
-            UNION ALL
-            SELECT o.name || ': no company_id immutability trigger' FROM owned o
-            WHERE NOT EXISTS (SELECT 1 FROM pg_trigger t WHERE t.tgrelid = o.oid AND NOT t.tgisinternal AND t.tgenabled = 'O'
-                              AND t.tgfoid = 'core.reject_company_id_change()'::regprocedure)
-            UNION ALL
-            SELECT 'expected company-owned tables, found ' || count(*) FROM owned HAVING count(*) <> 9
-            """);
+        // must have all the ADR-0004 safeguards, and every FK between two company-owned tables must pair company_id with
+        // company_id (composite FK). A new table that forgets one fails here.
+        var violations = await Sql.ColumnAsync(_db.Admin(), ConventionViolationsSql);
 
         Assert.Empty(violations);
+    }
+
+    [Fact(DisplayName = "AT-M1-16 convention check reports a single-column FK between company-owned tables")]
+    public async Task ConventionCheckReportsSingleColumnForeignKeyBetweenCompanyOwnedTables()
+    {
+        // Negative probe: the table exists only inside this uncommitted transaction (rolled back when the connection closes).
+        var violations = await Sql.ColumnAsync(
+            _db.Migrator(),
+            "BEGIN; " +
+            "CREATE TABLE crm.convention_probe (id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES core.companies (id), " +
+            "account_id uuid CONSTRAINT fk_probe_account REFERENCES crm.accounts (id)); " +
+            ConventionViolationsSql);
+
+        Assert.Contains("crm.convention_probe: FK fk_probe_account to company-owned crm.accounts does not pair company_id with company_id", violations);
+        Assert.Contains("crm.convention_probe: no company_id immutability trigger", violations);
     }
 }

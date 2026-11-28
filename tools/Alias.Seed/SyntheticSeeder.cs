@@ -25,7 +25,7 @@ public sealed record SeedResult(bool AlreadySeeded, IReadOnlyList<SeededUser> Us
 /// deployment configuration (ADR-0004), so no tenant row — companies "Atlas Démo SARL" and "Oasis Démo SA", the M1
 /// role→permission catalogue, users per role plus one user in both companies, a mock ERP connection per company and a
 /// few accounts. Never part of production migrations. Runs as <c>alias_app</c>, only on databases named
-/// <c>alias_dev_*</c>, <c>alias_demo_*</c> or <c>alias_test*</c>, in one transaction, and does nothing if already seeded.
+/// <c>alias_dev_*</c>, <c>alias_demo_*</c>, <c>alias_test</c> or <c>alias_test_*</c>, in one transaction, and does nothing if already seeded.
 /// </summary>
 public static class SyntheticSeeder
 {
@@ -37,7 +37,10 @@ public static class SyntheticSeeder
 
     public static readonly Guid OasisCompanyId = Guid.Parse("019ad000-0000-7000-8000-00000000045a");
 
-    private static readonly string[] AllowedDatabasePrefixes = { "alias_dev_", "alias_demo_", "alias_test" };
+    private static readonly string[] AllowedDatabasePrefixes = { "alias_dev_", "alias_demo_", "alias_test_" };
+
+    /// <summary>Identity password policy for M1 (ADR-0005: minimum 12; Identity defaults: upper, lower, digit, symbol).</summary>
+    public const int MinimumPasswordLength = 12;
 
     /// <summary>M1 role catalogue (ADR-0005). <c>core.audit.read</c> is a separate permission held by TenantAdmin.</summary>
     public static IReadOnlyDictionary<string, string[]> RoleCatalogue { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -68,6 +71,11 @@ public static class SyntheticSeeder
     /// <param name="sharedPassword">Password for every synthetic user (e.g. from <c>ALIAS_SEED_PASSWORD</c>); null generates one per user.</param>
     public static async Task<SeedResult> SeedAsync(string appConnectionString, string? sharedPassword, CancellationToken cancellationToken)
     {
+        if (sharedPassword is not null)
+        {
+            EnsurePasswordPolicy(sharedPassword);
+        }
+
         await using var connection = new NpgsqlConnection(appConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await EnsureSafeTargetAsync(connection, cancellationToken).ConfigureAwait(false);
@@ -198,6 +206,28 @@ public static class SyntheticSeeder
             UpdatedBy = createdBy,
         };
 
+    /// <summary>True only for <c>alias_test</c> and databases named <c>alias_dev_*</c>, <c>alias_demo_*</c> or <c>alias_test_*</c>.</summary>
+    public static bool IsAllowedDatabase(string database) =>
+        string.Equals(database, "alias_test", StringComparison.Ordinal)
+        || AllowedDatabasePrefixes.Any(prefix => database.StartsWith(prefix, StringComparison.Ordinal) && database.Length > prefix.Length);
+
+    /// <summary>Rejects a shared seed password that the product login policy would reject (the value is never echoed).</summary>
+    public static void EnsurePasswordPolicy(string password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        var valid = password.Length >= MinimumPasswordLength
+            && password.Any(char.IsUpper)
+            && password.Any(char.IsLower)
+            && password.Any(char.IsDigit)
+            && password.Any(c => !char.IsLetterOrDigit(c));
+        if (!valid)
+        {
+            throw new ArgumentException(
+                $"ALIAS_SEED_PASSWORD must have at least {MinimumPasswordLength} characters with an upper-case letter, a lower-case letter, a digit and a symbol.",
+                nameof(password));
+        }
+    }
+
     private static async Task EnsureSafeTargetAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand("SELECT current_database(), current_user", connection);
@@ -205,10 +235,10 @@ public static class SyntheticSeeder
         await reader.ReadAsync(cancellationToken).ConfigureAwait(false);
         var database = reader.GetString(0);
         var user = reader.GetString(1);
-        if (!AllowedDatabasePrefixes.Any(prefix => database.StartsWith(prefix, StringComparison.Ordinal)))
+        if (!IsAllowedDatabase(database))
         {
             throw new InvalidOperationException(
-                $"Refusing to seed database '{database}': synthetic data only goes into alias_dev_*, alias_demo_* or alias_test* databases.");
+                $"Refusing to seed database '{database}': synthetic data only goes into alias_dev_*, alias_demo_*, alias_test or alias_test_* databases.");
         }
 
         if (!string.Equals(user, DatabaseRoles.App, StringComparison.Ordinal))
