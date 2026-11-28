@@ -37,31 +37,32 @@ public static class SyntheticSeeder
 
     public static readonly Guid OasisCompanyId = Guid.Parse("019ad000-0000-7000-8000-00000000045a");
 
-    private static readonly string[] AllowedDatabasePrefixes = ["alias_dev_", "alias_demo_", "alias_test"];
+    private static readonly string[] AllowedDatabasePrefixes = { "alias_dev_", "alias_demo_", "alias_test" };
 
     /// <summary>M1 role catalogue (ADR-0005). <c>core.audit.read</c> is a separate permission held by TenantAdmin.</summary>
     public static IReadOnlyDictionary<string, string[]> RoleCatalogue { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
-        ["TenantAdmin"] =
-        [
+        ["TenantAdmin"] = new[]
+        {
             CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate, ConnectPermissions.SyncRun,
             CorePermissions.AuditRead, CorePermissions.UsersManage,
-        ],
-        ["SalesManager"] = [CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate, ConnectPermissions.SyncRun],
-        ["SalesRep"] = [CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate],
-        ["ReadOnly"] = [CrmPermissions.AccountsRead],
+        },
+        ["SalesManager"] = new[] { CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate, ConnectPermissions.SyncRun },
+        ["SalesRep"] = new[] { CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate },
+        ["ReadOnly"] = new[] { CrmPermissions.AccountsRead },
     };
 
-    // user name, display name, (company, role) grants
+    // user name, display name, (company, role) grants. Explicit arrays (not collection expressions): the pinned
+    // Semgrep C# parser cannot fully parse nested collection expressions and the SAST gate runs with --strict.
     private static readonly (string UserName, string DisplayName, (Guid Company, string Role)[] Grants)[] Users =
-    [
-        ("tenant.admin", "Admin Démo (synthétique)", [(AtlasCompanyId, "TenantAdmin"), (OasisCompanyId, "TenantAdmin")]),
-        ("sales.manager", "Responsable Ventes Démo (synthétique)", [(AtlasCompanyId, "SalesManager")]),
-        ("sales.rep", "Commercial Démo (synthétique)", [(AtlasCompanyId, "SalesRep")]),
-        ("read.only", "Lecteur Démo (synthétique)", [(AtlasCompanyId, "ReadOnly")]),
-        ("oasis.rep", "Commercial Oasis Démo (synthétique)", [(OasisCompanyId, "SalesRep")]),
-        ("multi.company", "Multi-sociétés Démo (synthétique)", [(AtlasCompanyId, "SalesRep"), (OasisCompanyId, "SalesManager")]),
-    ];
+    {
+        ("tenant.admin", "Admin Démo (synthétique)", new[] { (AtlasCompanyId, "TenantAdmin"), (OasisCompanyId, "TenantAdmin") }),
+        ("sales.manager", "Responsable Ventes Démo (synthétique)", new[] { (AtlasCompanyId, "SalesManager") }),
+        ("sales.rep", "Commercial Démo (synthétique)", new[] { (AtlasCompanyId, "SalesRep") }),
+        ("read.only", "Lecteur Démo (synthétique)", new[] { (AtlasCompanyId, "ReadOnly") }),
+        ("oasis.rep", "Commercial Oasis Démo (synthétique)", new[] { (OasisCompanyId, "SalesRep") }),
+        ("multi.company", "Multi-sociétés Démo (synthétique)", new[] { (AtlasCompanyId, "SalesRep"), (OasisCompanyId, "SalesManager") }),
+    };
 
     /// <param name="appConnectionString">Connection as <c>alias_app</c> to a dev/demo/test database.</param>
     /// <param name="sharedPassword">Password for every synthetic user (e.g. from <c>ALIAS_SEED_PASSWORD</c>); null generates one per user.</param>
@@ -77,7 +78,7 @@ public static class SyntheticSeeder
 
         if (await core.Companies.AnyAsync(c => c.Id == AtlasCompanyId || c.Id == OasisCompanyId, cancellationToken).ConfigureAwait(false))
         {
-            return new SeedResult(true, []);
+            return new SeedResult(true, Array.Empty<SeededUser>());
         }
 
         var now = DateTimeOffset.UtcNow;
