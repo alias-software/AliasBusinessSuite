@@ -111,7 +111,8 @@ jobs:
               out.push("## Semgrep registry rules (EX-02)", "",
                 `Scan date (UTC): ${r.scanDateUtc}; Semgrep ${r.semgrepVersion ?? "?"}`,
                 `Loaded rules: ${r.loadedRuleCount} (sorted-ID SHA-256 \`${r.loadedRuleIdsSha256}\`); executed: ${r.executedRuleCount}`,
-                `Baseline: ${b.count}; missing (fails): ${b.missing.length}; new: ${b.new.length}; modified: ${b.modified.length}`, "",
+                `Baseline: ${b.count}; missing (fails): ${b.missing.length}; new: ${b.new.length}; modified: ${b.modified.length}`,
+                `Note: ${r.executedRuleCountNote ?? ""}`, "",
                 "| Pack | Rules | Config SHA-256 |", "|---|---|---|",
                 ...r.packs.map(p => `| ${p.pack} | ${p.ruleCount} | \`${p.configSha256}\` |`));
               for (const k of ["missing", "new", "modified"]) for (const id of b[k]) out.push(`- ${k}: \`${id}\``);

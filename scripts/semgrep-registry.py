@@ -25,6 +25,9 @@ import sys
 import requests
 
 REGISTRY = "https://semgrep.dev/c/"
+COUNT_NOTE = ("Semgrep's 'Ran N rules' line is its CLI scan-plan estimate (planned rules minus rules it predicts "
+              "unused from per-language target counts and paths filters, scan_report.py); 'executed' is the engine's "
+              "--time list of rules actually run, so the two can differ by a few rules.")
 
 
 def log(message=""):
@@ -111,7 +114,8 @@ def main(argv):
         return 0
 
     # The scan itself (unchanged behaviour), with the executed rule IDs captured from --time.
-    command = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--strict", "--error",
+    # --disable-nosem (review N-01): nosemgrep comments cannot silence registry rules either.
+    command = ["semgrep", "scan", "--metrics=off", "--disable-version-check", "--strict", "--error", "--disable-nosem",
                "--time", "--json-output=/tmp/semgrep-scan.json"]
     for pack in packs:
         command += ["--config", pack]
@@ -140,6 +144,7 @@ def main(argv):
     report["rules"] = [{"id": rule_id, "sha256": hashes[rule_id]} for rule_id in registry_ids]
     report["executedRuleCount"] = len(executed)
     report["executedRuleIds"] = executed
+    report["executedRuleCountNote"] = COUNT_NOTE
     report["executedButNotHashed"] = [rule_id for rule_id in executed if rule_id not in hashes]
 
     baseline = read_baseline(baseline_path)
@@ -160,6 +165,7 @@ def main(argv):
     log(f"   loaded rules: {len(registry_ids)} unique (sorted-ID sha256 {report['loadedRuleIdsSha256'][:16]}); "
         f"executed on this tree: {len(executed)}; baseline {b['count']}; "
         f"missing {len(b['missing'])}, new {len(b['new'])}, modified {len(b['modified'])}")
+    log(f"   note: {COUNT_NOTE}")
     for label in ("missing", "new", "modified"):
         for rule_id in b[label]:
             log(f"   {label}: {rule_id}")
