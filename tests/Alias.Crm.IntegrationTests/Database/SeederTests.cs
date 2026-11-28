@@ -109,11 +109,23 @@ public sealed class SeederTests
     [InlineData("ALLUPPERCASE1!")]
     [InlineData("NoDigitsHere!!")]
     [InlineData("NoSymbols12345")]
+    [InlineData("ÉÉÉÉÉÉ-abc12x")] // upper-case only non-ASCII (Identity: no upper-case letter)
+    [InlineData("MOTDEPASSE-é12")] // lower-case only non-ASCII
+    [InlineData("Motdepasse-١٢٣")] // digits only Arabic-Indic (Identity: no digit)
     public async Task SeederRejectsSharedPasswordViolatingPolicy(string password)
     {
         // Checked before any database access: the connection string is never used.
         var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             SyntheticSeeder.SeedAsync("Host=invalid.invalid;Database=alias_test_unused", password, TestContext.Current.CancellationToken));
         Assert.DoesNotContain(password, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "AT-M1-14 seeder accepts a shared password that meets the login policy")]
+    [InlineData("Synthetic-Demo-2026")]
+    [InlineData("Motdepasse12é")] // Identity counts a non-ASCII letter as non-alphanumeric
+    [InlineData("ABCDEFGHIJKa1!")]
+    public void SeederAcceptsSharedPasswordMeetingPolicy(string password)
+    {
+        Assert.Null(Record.Exception(() => SyntheticSeeder.EnsurePasswordPolicy(password)));
     }
 }

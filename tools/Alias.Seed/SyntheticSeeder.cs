@@ -211,15 +211,20 @@ public static class SyntheticSeeder
         string.Equals(database, "alias_test", StringComparison.Ordinal)
         || AllowedDatabasePrefixes.Any(prefix => database.StartsWith(prefix, StringComparison.Ordinal) && database.Length > prefix.Length);
 
-    /// <summary>Rejects a shared seed password that the product login policy would reject (the value is never echoed).</summary>
+    /// <summary>
+    /// Rejects a shared seed password that the product login policy would reject (the value is never echoed). Character
+    /// classes are ASCII, exactly as ASP.NET Core Identity's <c>PasswordValidator</c> defines them: upper <c>A-Z</c>,
+    /// lower <c>a-z</c>, digit <c>0-9</c>, and any other character counts as non-alphanumeric. So "É" or "١" (Arabic-Indic
+    /// one) never satisfy the upper-case or digit rule (review round 2, N-5).
+    /// </summary>
     public static void EnsurePasswordPolicy(string password)
     {
         ArgumentNullException.ThrowIfNull(password);
         var valid = password.Length >= MinimumPasswordLength
-            && password.Any(char.IsUpper)
-            && password.Any(char.IsLower)
-            && password.Any(char.IsDigit)
-            && password.Any(c => !char.IsLetterOrDigit(c));
+            && password.Any(char.IsAsciiLetterUpper)
+            && password.Any(char.IsAsciiLetterLower)
+            && password.Any(char.IsAsciiDigit)
+            && password.Any(c => !char.IsAsciiLetterOrDigit(c));
         if (!valid)
         {
             throw new ArgumentException(
