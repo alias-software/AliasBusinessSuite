@@ -3,6 +3,13 @@
 // and report a previous session that was cut off by a usage limit (written by limit-interrupt.mjs).
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+
+// Start the usage estimator daemon (single instance; it exits at once if one is already running).
+try {
+  const est = path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), ".claude", "hooks", "usage-estimator.mjs");
+  spawn(process.execPath, [est, "--daemon"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+} catch { /* the guard then falls back to fail-open */ }
 
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const MAX_CHARS = 6000; // keep well below the size at which Claude Code truncates hook output

@@ -229,9 +229,9 @@ import { mkdtempSync, writeFileSync as wfs } from "node:fs";
 import os from "node:os";
 const ugDir = mkdtempSync(path.join(os.tmpdir(), "alias-usage-"));
 const NOW = Date.parse("2026-11-28T10:00:00Z");
-const snapFile = (pct, { ageMin = 1, resetInMin = 60 } = {}) => {
-  const f = path.join(ugDir, `u-${pct}-${ageMin}-${resetInMin}.json`);
-  wfs(f, JSON.stringify({ recordedAt: new Date(NOW - ageMin * 60000).toISOString(), five_hour: { used_percentage: pct, resets_at: Math.floor((NOW + resetInMin * 60000) / 1000) } }));
+const snapFile = (pct, { ageMin = 1, resetInMin = 60, source } = {}) => {
+  const f = path.join(ugDir, `u-${pct}-${ageMin}-${resetInMin}-${source ?? "x"}.json`);
+  wfs(f, JSON.stringify({ recordedAt: new Date(NOW - ageMin * 60000).toISOString(), ...(source ? { source } : {}), five_hour: { used_percentage: pct, resets_at: Math.floor((NOW + resetInMin * 60000) / 1000) } }));
   return { ALIAS_USAGE_FILE: f, ALIAS_NOW_MS: String(NOW) };
 };
 const ugCases = [
@@ -247,6 +247,9 @@ const ugCases = [
   ["usage 92%: Control Room write allowed", snapFile(92), { tool_name: "ArtifactData", tool_input: { action: "set" } }, { out: "" }],
   ["usage 92% but window reset: allowed", snapFile(92, { resetInMin: -5 }), B("dotnet test"), { out: "" }],
   ["usage 92% but stale snapshot: allowed (fail-open)", snapFile(92, { ageMin: 30 }), B("dotnet test"), { out: "" }],
+  ["estimate 78%: warning (estimate warns at 75)", snapFile(78, { source: "estimate" }), B("dotnet test"), { out: '"additionalContext"' }],
+  ["estimate 86%: paused (estimate pauses at 85)", snapFile(86, { source: "estimate" }), B("dotnet test"), { out: '"deny"' }],
+  ["exact 86%: only a warning (exact pauses at 90)", snapFile(86), B("dotnet test"), { out: '"additionalContext"' }],
   ["usage: no snapshot file: allowed (fail-open)", { ALIAS_USAGE_FILE: path.join(ugDir, "missing.json") }, B("dotnet test"), { out: "" }],
 ];
 
