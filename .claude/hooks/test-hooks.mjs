@@ -209,7 +209,38 @@ const cases = [
   ["git status allowed", "guard-commands.mjs", B("git status"), { out: "" }],
 ];
 
+// usage-guard: fake snapshots in a temp file, fixed clock
+import { mkdtempSync, writeFileSync as wfs } from "node:fs";
+import os from "node:os";
+const ugDir = mkdtempSync(path.join(os.tmpdir(), "alias-usage-"));
+const NOW = Date.parse("2026-11-28T10:00:00Z");
+const snapFile = (pct, { ageMin = 1, resetInMin = 60 } = {}) => {
+  const f = path.join(ugDir, `u-${pct}-${ageMin}-${resetInMin}.json`);
+  wfs(f, JSON.stringify({ recordedAt: new Date(NOW - ageMin * 60000).toISOString(), five_hour: { used_percentage: pct, resets_at: Math.floor((NOW + resetInMin * 60000) / 1000) } }));
+  return { ALIAS_USAGE_FILE: f, ALIAS_NOW_MS: String(NOW) };
+};
+const ugCases = [
+  ["usage 50%: allowed silently", snapFile(50), B("dotnet test"), { out: "" }],
+  ["usage 85%: allowed with warning", snapFile(85), B("dotnet test"), { out: '"additionalContext"' }],
+  ["usage 92%: work denied", snapFile(92), B("dotnet test"), { out: '"deny"' }],
+  ["usage 92%: Agent spawn denied", snapFile(92), { tool_name: "Agent", tool_input: { prompt: "x" } }, { out: '"deny"' }],
+  ["usage 92%: Read denied", snapFile(92), { tool_name: "Read", tool_input: { file_path: "d:/x/a.cs" } }, { out: '"deny"' }],
+  ["usage 92%: STATUS.md edit allowed", snapFile(92), E("d:/Dev/ALIAS/AliasBusinessSuite/STATUS.md", "x"), { out: "" }],
+  ["usage 92%: git commit allowed", snapFile(92), B('git commit -m "handover"'), { out: "" }],
+  ["usage 92%: chained git command denied", snapFile(92), B("git add . && dotnet test"), { out: '"deny"' }],
+  ["usage 92%: Control Room write allowed", snapFile(92), { tool_name: "ArtifactData", tool_input: { action: "set" } }, { out: "" }],
+  ["usage 92% but window reset: allowed", snapFile(92, { resetInMin: -5 }), B("dotnet test"), { out: "" }],
+  ["usage 92% but stale snapshot: allowed (fail-open)", snapFile(92, { ageMin: 30 }), B("dotnet test"), { out: "" }],
+  ["usage: no snapshot file: allowed (fail-open)", { ALIAS_USAGE_FILE: path.join(ugDir, "missing.json") }, B("dotnet test"), { out: "" }],
+];
+
 let pass = 0, fail = 0;
+for (const [name, env, payload, want] of ugCases) {
+  const r = run("usage-guard.mjs", payload, env);
+  const ok = want.out === "" ? r.out.trim() === "" && r.code === 0 : r.out.includes(want.out);
+  ok ? pass++ : fail++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  (exit=${r.code} out=${r.out.trim()} err=${r.err.trim()})`}`);
+}
 for (const [name, hook, payload, want] of cases) {
   const r = run(hook, payload);
   const ok = (want.code === undefined || r.code === want.code) &&
