@@ -3,7 +3,8 @@ namespace Alias.Crm.IntegrationTests.Database;
 /// <summary>AT-M1-16 (database part): composite foreign keys and the company_id immutability trigger (ADR-0004).</summary>
 public sealed class CompanyIsolationTests
 {
-    private const string ConventionViolationsSql = """
+    /// <summary>Catalog convention check (also used by <see cref="ConventionProbeTests"/>).</summary>
+    internal const string ConventionViolationsSql = """
         WITH owned AS (
             SELECT c.oid, n.nspname || '.' || c.relname AS name, a.attnum, a.attnotnull
             FROM pg_class c
@@ -131,20 +132,5 @@ public sealed class CompanyIsolationTests
         var violations = await Sql.ColumnAsync(_db.Admin(), ConventionViolationsSql);
 
         Assert.Empty(violations);
-    }
-
-    [Fact(DisplayName = "AT-M1-16 convention check reports a single-column FK between company-owned tables")]
-    public async Task ConventionCheckReportsSingleColumnForeignKeyBetweenCompanyOwnedTables()
-    {
-        // Negative probe: the table exists only inside this uncommitted transaction (rolled back when the connection closes).
-        var violations = await Sql.ColumnAsync(
-            _db.Migrator(),
-            "BEGIN; " +
-            "CREATE TABLE crm.convention_probe (id uuid PRIMARY KEY, company_id uuid NOT NULL REFERENCES core.companies (id), " +
-            "account_id uuid CONSTRAINT fk_probe_account REFERENCES crm.accounts (id)); " +
-            ConventionViolationsSql);
-
-        Assert.Contains("crm.convention_probe: FK fk_probe_account to company-owned crm.accounts does not pair company_id with company_id", violations);
-        Assert.Contains("crm.convention_probe: no company_id immutability trigger", violations);
     }
 }
