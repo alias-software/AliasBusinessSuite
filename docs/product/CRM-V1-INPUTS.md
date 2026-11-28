@@ -35,3 +35,15 @@ Each capability still needs a design pack (`feature-design` skill) validated by 
 | Concurrent active users | 50 |
 
 Targets under an agreed test workload: standard API reads **p95 < 500 ms**; dashboard load **< 3 s**. The `performance` agent defines the workload model and hardware profile in docs/performance/ before the CRM release gate.
+
+## Optional: read-only CRM MCP (D-19 / ADR-0012)
+Planned within CRM V1 after the core features, if capacity allows (else immediately after V1). Proposed acceptance criteria for its design pack:
+- AT-MCP-01 Module disabled by default; endpoints not served without the `mcp` entitlement and tenant-admin enablement.
+- AT-MCP-02 Unauthenticated, expired or revoked token → refused and audited.
+- AT-MCP-03 Permission parity: for every tool, a user gets exactly what the REST API gives them; a missing permission → denied and audited.
+- AT-MCP-04 Company isolation: another company's object → not found; company switch validated per call.
+- AT-MCP-05 Every invocation audited (actor, channel mcp, client, tool, redacted arguments, company, outcome), no sensitive data in logs.
+- AT-MCP-06 Rate limit, page size and response-size limits enforced.
+- AT-MCP-07 No write tool exists (read-only release).
+- AT-MCP-08 Admin can disable MCP and revoke a client or user; effect on the next call.
+- AT-MCP-09 Tool list and schemas versioned; CI fails on contract drift.

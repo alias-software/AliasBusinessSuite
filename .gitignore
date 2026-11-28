@@ -57,3 +57,4 @@ Thumbs.db
 
 # --- Playwright MCP output ---
 .playwright-mcp/
+.claude/state/

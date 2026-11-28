@@ -1,0 +1,41 @@
+# Version updates (security updates are enabled in the repository settings).
+# Weekly, grouped, at most 5 open PRs per ecosystem; 14-day cooldown matches the two-week adoption rule.
+# Not covered: the pinned scanner images in scripts/tool-images.env, the SDK in global.json/ci.yml and
+# .node-version — update those manually (docs/runbooks/DEV-SETUP.md).
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 14
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 14
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 14
+    groups:
+      github-actions:
+        patterns: ["*"]

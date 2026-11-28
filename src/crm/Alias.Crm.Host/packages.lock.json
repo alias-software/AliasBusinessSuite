@@ -1,0 +1,60 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "alias.connect.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )"
+        }
+      },
+      "alias.connect.mock": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Connect.Abstractions": "[1.0.0, )"
+        }
+      },
+      "alias.core.aspnetcore": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Companies": "[1.0.0, )",
+          "Alias.Core.Domain": "[1.0.0, )",
+          "Alias.Core.Identity": "[1.0.0, )"
+        }
+      },
+      "alias.core.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )"
+        }
+      },
+      "alias.core.companies": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )"
+        }
+      },
+      "alias.core.domain": {
+        "type": "Project"
+      },
+      "alias.core.identity": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Companies": "[1.0.0, )",
+          "Alias.Core.Domain": "[1.0.0, )"
+        }
+      },
+      "alias.crm": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Connect.Abstractions": "[1.0.0, )",
+          "Alias.Connect.Mock": "[1.0.0, )",
+          "Alias.Core.Audit": "[1.0.0, )",
+          "Alias.Core.Companies": "[1.0.0, )",
+          "Alias.Core.Domain": "[1.0.0, )",
+          "Alias.Core.Identity": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

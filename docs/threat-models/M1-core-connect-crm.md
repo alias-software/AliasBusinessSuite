@@ -53,6 +53,16 @@
 | E4 | TB4 AI agents | Agent runs destructive/outward commands, or follows injected instructions from external content | Project hooks (deny/ask), no bypass-permissions mode, reviewers without write tools, no production credentials anywhere on the dev box for agents, web content treated as untrusted | hook self-test, settings |
 | I6 | TB4 AI agents | Real customer data reaching AI tools | Synthetic data only; no production DB MCP; demo data separate | policy, review |
 
+## 3b. Future interface — product MCP servers (ADR-0012, not in M1)
+To be expanded into its own threat model in the MCP design pack before implementation. Known threats and required controls:
+| Threat | Control |
+|---|---|
+| AI client obtains more than the user may see (privilege escalation, cross-company) | MCP tools call the same application services and policies; per-call permission + company checks; automated authorization parity tests vs REST |
+| Prompt injection via returned CRM data steering the client into further extraction | data marked untrusted, static tool descriptions, response-size limits, pagination, rate limits, no bulk-export tool |
+| Token theft / long-lived access | OAuth 2.1, scoped, short-lived, revocable tokens; admin revoke per client/user |
+| Silent data exfiltration | every call audited (incl. denials) with channel `mcp`; anomaly review; module off by default |
+| Personal data transferred to an external AI provider (Law 09-08 / CNDP) | gate PP-11: no customer-data access until legal review D-12 and security requirements are met |
+
 ## 4. Moroccan personal data (Law 09-08 / CNDP) — items for legal review (D-12)
 - Prior declaration or authorisation to the CNDP for processing performed by ALIAS (as processor for cloud customers, and possibly as controller for its own customer data).
 - Transfer of personal data outside Morocco (cloud region choice, sub-processors, Anthropic tooling is **not** given real data) — generally needs CNDP authorisation or an adequacy basis.

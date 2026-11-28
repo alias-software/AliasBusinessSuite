@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- References every source project so that all of them appear in this assembly's deps.json. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\core\Alias.Core.Domain\Alias.Core.Domain.csproj" />
+    <ProjectReference Include="..\..\src\core\Alias.Core.Companies\Alias.Core.Companies.csproj" />
+    <ProjectReference Include="..\..\src\core\Alias.Core.Identity\Alias.Core.Identity.csproj" />
+    <ProjectReference Include="..\..\src\core\Alias.Core.Audit\Alias.Core.Audit.csproj" />
+    <ProjectReference Include="..\..\src\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Abstractions\Alias.Connect.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Mock\Alias.Connect.Mock.csproj" />
+    <ProjectReference Include="..\..\src\crm\Alias.Crm\Alias.Crm.csproj" />
+    <ProjectReference Include="..\..\src\crm\Alias.Crm.Host\Alias.Crm.Host.csproj" />
+  </ItemGroup>
+
+</Project>

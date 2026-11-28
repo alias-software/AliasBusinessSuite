@@ -1,0 +1,133 @@
+# Deterministic gates (docs/REVIEW-GATES.md §1). The job runs scripts/ci.sh, the same script developers run
+# locally (scripts/ci.ps1 is its PowerShell twin), so CI and local evidence are comparable.
+# Actions are pinned by full commit SHA (repository policy); Dependabot proposes updates.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: deterministic gates
+    # Pinned runner image (no "latest" label). Single job, no matrix: GitHub Free minutes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+    steps:
+      - name: Check out (full history for the gitleaks history scan)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up .NET SDK (exact version; keep in sync with global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.401
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Set up pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: List gate-configuration changes for the reviewer (job summary)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then range="origin/${BASE_REF}...HEAD"; else range="${BEFORE_SHA}..HEAD"; fi
+          # Files that define or configure the gates, toolchain pins or dependency sources (NUL-separated, so
+          # paths with spaces or special characters are listed correctly).
+          gate_files=(
+            ':(glob).semgrep/**' .semgrepignore trivy.yaml ':(glob)scripts/**' ':(glob).github/**'
+            Directory.Build.props Directory.Packages.props nuget.config global.json .node-version
+            .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
+            ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
+            docs/exceptions.json docs/REVIEW-GATES.md tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
+          )
+          list="$RUNNER_TEMP/gate-files.bin"
+          {
+            echo "## Gate configuration files changed (${range})"
+            if git diff -z --name-only "$range" -- "${gate_files[@]}" > "$list" 2>/dev/null; then
+              if [ -s "$list" ]; then
+                echo "**Review these before merging** (they define or configure the gates):"
+                while IFS= read -r -d '' file; do printf -- '- `%s`\n' "$file"; done < "$list"
+              else
+                echo "None."
+              fi
+            else
+              echo "Could not compute the diff for ${range}; review gate files manually."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compute Trivy DB cache key (daily)
+        id: trivy-cache-key
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Trivy vulnerability database (DB directory only)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/trivy-cache/db
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-key.outputs.day }}
+          restore-keys: |
+            trivy-db-${{ runner.os }}-
+
+      - name: Run all gates
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
+        run: bash scripts/ci.sh
+
+      - name: Semgrep registry rule inventory (job summary, EX-02)
+        if: ${{ !cancelled() }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "artifacts/semgrep-rules.json";
+            const out = [];
+            if (!fs.existsSync(file) || fs.statSync(file).size === 0) {
+              out.push("## Semgrep registry rules", "", "No inventory was produced (the gate failed before writing it).");
+            } else {
+              const r = JSON.parse(fs.readFileSync(file, "utf8"));
+              const b = r.baseline || { missing: [], new: [], modified: [], count: 0 };
+              out.push("## Semgrep registry rules (EX-02)", "",
+                `Scan date (UTC): ${r.scanDateUtc}; Semgrep ${r.semgrepVersion ?? "?"}`,
+                `Loaded rules: ${r.loadedRuleCount} (sorted-ID SHA-256 \`${r.loadedRuleIdsSha256}\`); executed: ${r.executedRuleCount}`,
+                `Baseline: ${b.count}; missing (fails): ${b.missing.length}; new: ${b.new.length}; modified: ${b.modified.length}`,
+                `Note: ${r.executedRuleCountNote ?? ""}`, "",
+                "| Pack | Rules | Config SHA-256 |", "|---|---|---|",
+                ...r.packs.map(p => `| ${p.pack} | ${p.ruleCount} | \`${p.configSha256}\` |`));
+              for (const k of ["missing", "new", "modified"]) for (const id of b[k]) out.push(`- ${k}: \`${id}\``);
+              for (const e of r.errors || []) out.push(`- ERROR: ${e}`);
+            }
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");'
+
+      - name: Upload SBOM and scan reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-and-reports
+          path: |
+            artifacts/sbom.cdx.json
+            artifacts/trivy-vuln.json
+            artifacts/semgrep-rules.json
+          if-no-files-found: warn
+          retention-days: 14

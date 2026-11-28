@@ -1,0 +1,84 @@
+# ALIAS custom Semgrep rules (docs/REVIEW-GATES.md §1, threat model T2/T3, ADR-0004).
+# Rule tests: fixtures .semgrep/alias.cs and .semgrep/alias.tsx (run with `semgrep --test .semgrep/`).
+rules:
+  - id: alias-ef-raw-sql-non-literal
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      The SQL text passed to an EF Core *Raw API (FromSqlRaw, ExecuteSqlRaw, ExecuteSqlRawAsync,
+      SqlQueryRaw) is not a string literal or constant (SQL injection, threat model T2). Use FromSql,
+      ExecuteSql or SqlQuery with an interpolated string (EF parameterises it), or a literal/const SQL text
+      with values passed as parameters.
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+    # Sink rule (review L-A / N-02): any non-literal SQL argument is a finding, whatever produced it
+    # (interpolation, concatenation, StringBuilder, Replace, helper methods, parameters...). Literals and
+    # constants (including const locals/fields, via constant propagation) are accepted. Covers the
+    # extension-call form, the static form (incl. fully qualified and `using static`) and generic SqlQueryRaw<T>.
+    # Reviewed infrastructure exceptions only via the anchored allow-list path below.
+    paths:
+      exclude:
+        - /src/core/Alias.Core.Companies/Persistence/
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $RECV.$RAW($SQL, ...)
+                  - pattern: $RECV.$RAW<$T>($SQL, ...)
+              - metavariable-regex:
+                  metavariable: $RECV
+                  regex: '^(?!(?:[\w.]+\.)?\w*Extensions$)'
+          - patterns:
+              - pattern-either:
+                  - pattern: $EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: $EXT.$RAW<$T>($RECV, $SQL, ...)
+                  - pattern: $NS1.$NS2.$EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: $NS1.$NS2.$EXT.$RAW<$T>($RECV, $SQL, ...)
+                  - pattern: Microsoft.EntityFrameworkCore.$EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: Microsoft.EntityFrameworkCore.$EXT.$RAW<$T>($RECV, $SQL, ...)
+              - metavariable-regex:
+                  metavariable: $EXT
+                  regex: '(^|\.)\w*Extensions$'
+          - pattern: $RAW($RECV, $SQL, ...)
+          - pattern: $RAW<$T>($RECV, $SQL, ...)
+      - metavariable-regex:
+          metavariable: $RAW
+          regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+      - metavariable-pattern:
+          metavariable: $SQL
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+      - focus-metavariable: $SQL
+
+  - id: alias-react-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML is forbidden (XSS, threat model T3). Render text through React, or
+      obtain a security review and a documented exception.
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"
+    pattern-either:
+      - pattern: <$EL dangerouslySetInnerHTML={...} />
+      - pattern: <$EL dangerouslySetInnerHTML={...}>...</$EL>
+      - pattern: "{dangerouslySetInnerHTML: ...}"
+      - pattern: "React.createElement($EL, {..., dangerouslySetInnerHTML: ..., ...}, ...)"
+
+  - id: alias-ignore-query-filters-outside-allow-list
+    languages: [csharp]
+    severity: ERROR
+    message: >-
+      IgnoreQueryFilters bypasses the company (tenant) query filter (ADR-0004). It is allowed only in
+      reviewed tenancy infrastructure under src/core/Alias.Core.Companies/Persistence/. Adding a path to
+      the allow-list requires a security review.
+    metadata:
+      category: security
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+    pattern: $Q.IgnoreQueryFilters(...)
+    paths:
+      exclude:
+        # Explicit allow-list (security-reviewed tenancy infrastructure only).
+        - /src/core/Alias.Core.Companies/Persistence/

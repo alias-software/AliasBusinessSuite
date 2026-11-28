@@ -66,23 +66,27 @@ if (!segments.length) process.exit(0);
 
 // 2. Per-command rules
 const base = (w) => w.replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.exe$/, "");
-const SIMPLE = new Set(["cd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "egrep", "fgrep", "uniq", "cut", "tr", "diff", "cmp", "file", "stat", "pwd", "echo", "printf", "which", "tree", "du", "df", "basename", "dirname", "realpath", "jq", "true", "false", "test", "date", "env", "whoami", "sha256sum", "md5sum", "nl", "column", "comm", "less", "more"]);
+const SIMPLE = new Set(["cd", "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "cut", "tr", "diff", "cmp", "file", "stat", "pwd", "echo", "printf", "which", "du", "df", "basename", "dirname", "realpath", "jq", "true", "false", "test", "whoami", "sha256sum", "md5sum", "nl", "column", "comm"]);
+// Deliberately absent (can run programs or write files): env, sed, awk, rg (--pre), tree (-o), uniq (OUT), sort (-o, --compress-program), less/more (!cmd), date (-s), xargs, interpreters and shells.
 const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "ls-tree", "rev-parse", "grep", "describe", "shortlog", "cat-file", "merge-base", "rev-list", "name-rev", "for-each-ref", "check-ignore", "reflog"]);
 
 function checkSegment(words) {
   let w = words.slice();
-  while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) w.shift(); // VAR=x prefixes
+  // VAR=x prefixes: only harmless variables. PAGER/EDITOR/BROWSER/GIT_*/GH_*/NODE_OPTIONS/LD_* etc. can make an
+  // allowed command execute an arbitrary program.
+  const SAFE_ENV = /^(CI|NO_COLOR|FORCE_COLOR|TERM|LANG|LC_ALL|TZ)=/;
+  while (w.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(w[0])) {
+    if (!SAFE_ENV.test(w[0])) deny(`environment prefix '${w[0].split("=")[0]}' is not allowed`);
+    w.shift();
+  }
   if (!w.length) return;
   const name = base(w[0]);
   const args = w.slice(1);
   const has = (re) => args.some((a) => re.test(a));
 
   if (SIMPLE.has(name)) {
-    if (name === "env" && args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a) && !a.startsWith("-"))) deny("env cannot run other commands here");
     return;
   }
-  if (name === "sort") { if (has(/^-o|^--output/)) deny("sort -o writes a file"); return; }
-  if (name === "sed") { if (!args.includes("-n") || has(/^-i|^--in-place/) || has(/(^|[;}\s])w\s|\/w\s/)) deny("only 'sed -n' without in-place or write commands is allowed"); return; }
   if (name === "find") { if (has(/^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/)) deny("find with -delete/-exec/-fprint is not allowed"); return; }
 
   if (name === "git") {
@@ -94,13 +98,28 @@ function checkSegment(words) {
     }
     const sub = args[k];
     const rest = args.slice(k + 1);
-    if (rest.some((a) => /^--output|^--ext-diff$|^--textconv$/.test(a))) deny("git output-to-file / external diff options are not allowed");
+    // git accepts any unambiguous prefix of a long option (e.g. --op) and clustered short flags, so deny every
+    // prefix of a dangerous long option, whatever its length, and any short cluster containing O (pager/orderfile).
+    const DANGEROUS_LONG = ["output", "output-directory", "ext-diff", "textconv", "open-files-in-pager", "exec", "upload-pack", "receive-pack", "paginate"];
+    for (const a of rest) {
+      const m = a.match(/^--([^=]+)/);
+      if (m && DANGEROUS_LONG.some((d) => d.startsWith(m[1]))) deny(`git option '--${m[1]}' is not allowed (output-to-file, external program or pager)`);
+      if (/^-[^-]*O/.test(a)) deny("git short option -O (pager/orderfile) is not allowed");
+    }
     if (GIT_READ.has(sub)) {
       if (sub === "reflog" && rest[0] && !["show", "list"].includes(rest[0]) && !rest[0].startsWith("-")) deny("only 'git reflog show' is allowed");
       return;
     }
     if (sub === "branch" && rest.every((a) => /^(--show-current|--list|-a|-r|-v|-vv|--all|--remotes|--contains|--merged|--no-merged)$/.test(a) || !a.startsWith("-") && rest.includes("--list"))) return;
     if (sub === "worktree" && rest[0] === "list") return;
+    // ls-remote only with safe flags and https remotes: --upload-pack / -u and ext::, file:, ssh or local-path
+    // remotes can execute commands or read outside the repo.
+    if (sub === "ls-remote") {
+      const ok = rest.length > 0 && rest.some((a) => /^https:\/\/[^\s]+$/.test(a)) &&
+        rest.every((a) => /^(--tags|--heads|--refs|-t|-h|-q|--quiet|--exit-code)$/.test(a) || /^https:\/\/[^\s]+$/.test(a) || /^refs\/[\w./-]+(\^\{\})?$/.test(a));
+      if (ok) return;
+      deny("git ls-remote is limited to https remotes and safe flags");
+    }
     if (sub === "stash" && rest[0] === "list") return;
     if (sub === "remote" && (rest.length === 0 || rest.every((a) => a === "-v"))) return;
     if (sub === "tag" && (rest.length === 0 || rest.every((a) => /^(-l|--list)$/.test(a) || !a.startsWith("-") && rest.includes("-l")))) return;
@@ -123,6 +142,39 @@ function checkSegment(words) {
     deny(`'${name} ${s ?? ""}' is not allowed for read-only agents`);
   }
   if (name === "npx" && args[0] === "playwright" && args[1] === "test") return;
+  if (name === "gh") {
+    const [s1, s2] = args;
+    // Read-only GitHub queries only: `gh api` as GET (no method override, no fields, no input), and view/list/diff/checks.
+    if (s1 === "api") {
+      // Strict allow-list: one REST endpoint (not graphql) plus output-shaping flags only. Any other flag —
+      // including short-flag clusters such as -iX — is denied, so no method override, fields or input can slip in.
+      const rest = args.slice(1);
+      const positional = [];
+      for (let k = 0; k < rest.length; k++) {
+        const a = rest[k];
+        if (/^(--jq|-q|--template|-t|--cache)$/.test(a)) { k++; continue; }           // flag + value
+        if (/^(--jq|--template|--cache)=/.test(a)) continue;
+        if (/^(--paginate|--slurp|--include|-i|--silent|--verbose)$/.test(a)) continue;
+        if (a === "-H" || a === "--header") { const v = rest[k + 1] ?? ""; if (!/^Accept:/i.test(v)) deny("gh api headers are limited to Accept"); k++; continue; }
+        if (a.startsWith("-")) deny(`gh api option '${a}' is not allowed (GET-only allow-list)`);
+        positional.push(a);
+      }
+      if (positional.length !== 1) deny("gh api needs exactly one endpoint");
+      const ep = positional[0];
+      if (/^\/?graphql\b/i.test(ep)) deny("gh api graphql is not allowed");
+      if (/(^|\/)\.\.?(\/|$|\?)/.test(ep) || /%2e|%2f|%5c|\\/i.test(ep)) deny("gh api endpoint must not contain dot segments or encoded separators");
+      if (ep.includes("://") || ep.startsWith("//") || !/^\/?(repos|orgs|users|search|rate_limit|meta)(\/[\w.\-\/{}?=&%:@+]*)?$/.test(ep)) deny("gh api is limited to relative GitHub REST paths (repos/, orgs/, users/, search/, rate_limit, meta)");
+      return;
+    }
+    if (["pr", "run", "release", "repo", "issue", "workflow"].includes(s1) && ["view", "list", "diff", "checks", "status"].includes(s2)) {
+      if (args.some((a) => /^--web(=|$)/.test(a) || /^-[A-Za-z]*w[A-Za-z]*(=.*)?$/.test(a))) deny("opening a browser is not allowed");
+      if (args.some((a) => /^--hostname(=|$)/.test(a))) deny("gh --hostname is not allowed");
+      return;
+    }
+    if (s1 === "auth" && s2 === "status" && args.length === 2) return; // bare form only: never --show-token / -t
+    if (s1 === "--version" || s1 === "version") return;
+    deny(`'gh ${s1 ?? ""} ${s2 ?? ""}' is not a read-only GitHub command`);
+  }
   if (name === "node" && args.length === 1 && /(^|[\\/])\.claude[\\/]hooks[\\/]test-hooks\.mjs$/.test(args[0])) return;
   if (["gitleaks", "semgrep", "trivy"].includes(name)) {
     if (has(/^(-o|--output|--report-path|-r|--sarif-output|--json-output)/)) deny("scanner output-to-file options are not allowed; print to stdout");
@@ -130,18 +182,11 @@ function checkSegment(words) {
   }
   if (name === "docker") {
     const s = args[0];
-    if (["info", "ps", "images", "version"].includes(s)) return;
-    if (s === "run") {
-      if (!args.includes("--rm")) deny("docker run must use --rm");
-      const img = args.find((a, idx) => idx > 0 && !a.startsWith("-") && !/^-/.test(args[idx - 1] ?? "") ) ?? "";
-      const mounts = args.flatMap((a, idx) => (a === "-v" || a === "--volume" ? [args[idx + 1] ?? ""] : a.startsWith("--volume=") ? [a.slice(9)] : a.startsWith("-v=") ? [a.slice(3)] : []));
-      if (mounts.some((m) => !/:ro$/.test(m))) deny("docker volume mounts must be read-only (:ro)");
-      if (args.some((a) => a === "--privileged" || a.startsWith("--mount"))) deny("privileged containers and --mount are not allowed");
-      if (!args.some((a) => /^(zricethezav\/gitleaks|ghcr\.io\/gitleaks\/gitleaks|semgrep\/semgrep|returntocorp\/semgrep|aquasec\/trivy)(:|@|$)/.test(a))) deny("docker run is limited to the pinned gitleaks/semgrep/trivy scanner images");
-      void img;
-      return;
-    }
-    deny(`'docker ${s ?? ""}' is not allowed for read-only agents`);
+    // Read-only inspection only. `docker run` is not available to read-only agents: whatever follows the
+    // image runs inside the container, and mounts/network make a safe parse impractical. Scanner runs are
+    // done by the lead and CI (scripts/ci.*), whose results reviewers rely on.
+    if (["info", "ps", "images", "version"].includes(s) && args.length === 1) return;
+    deny(`'docker ${s ?? ""}' is not allowed for read-only agents (scanners run via the lead / CI)`);
   }
   deny(`'${name}' is not on the read-only allow-list`);
 }

@@ -1,0 +1,11 @@
+# Explicit Semgrep ignore list. It replaces Semgrep's built-in defaults (which would also skip tests/).
+# Only generated output, third-party code and VCS metadata are excluded.
+.git/
+node_modules/
+bin/
+obj/
+dist/
+artifacts/
+TestResults/
+# Rule-test fixtures contain intentionally vulnerable code; they are exercised by `semgrep --test .semgrep/`.
+.semgrep/

@@ -91,8 +91,9 @@ const cases = [
   ["RO 2>&1 and >/dev/null allowed", "readonly-shell.mjs", B("dotnet test 2>&1 | tail -20 && ls >/dev/null"), { out: "" }],
   ["RO hook self-test allowed", "readonly-shell.mjs", B("node .claude/hooks/test-hooks.mjs"), { out: "" }],
   ["RO pnpm test allowed", "readonly-shell.mjs", B("pnpm test -- --run"), { out: "" }],
-  ["RO trivy scan allowed", "readonly-shell.mjs", B("docker run --rm -v d:/repo:/src:ro aquasec/trivy:0.58.0 fs /src"), { out: "" }],
-  ["RO sed -n allowed", "readonly-shell.mjs", B("sed -n '1,20p' src/a.cs"), { out: "" }],
+  ["RO docker run trivy now denied (lead/CI runs scanners)", "readonly-shell.mjs", B("docker run --rm -v d:/repo:/src:ro aquasec/trivy:0.58.0 fs /src"), { out: '"deny"' }],
+  ["RO docker info allowed", "readonly-shell.mjs", B("docker info"), { out: "" }],
+  ["RO sed now denied (use Read)", "readonly-shell.mjs", B("sed -n '1,20p' src/a.cs"), { out: '"deny"' }],
   ["RO redirect to file denied", "readonly-shell.mjs", B("echo x > notes.txt"), { out: '"deny"' }],
   ["RO append redirect denied", "readonly-shell.mjs", B("cat a >> b"), { out: '"deny"' }],
   ["RO &> denied", "readonly-shell.mjs", B("dotnet test &> out.txt"), { out: '"deny"' }],
@@ -117,6 +118,67 @@ const cases = [
   ["RO gitleaks report file denied", "readonly-shell.mjs", B("gitleaks detect --report-path out.json"), { out: '"deny"' }],
   ["RO dotnet ef denied", "readonly-shell.mjs", B("dotnet ef database update"), { out: '"deny"' }],
   ["RO pnpm add denied", "readonly-shell.mjs", B("pnpm add left-pad"), { out: '"deny"' }],
+  ["RO gh api GET allowed", "readonly-shell.mjs", B("gh api repos/actions/checkout/git/ref/tags/v7.0.1 --jq .object.sha"), { out: "" }],
+  ["RO gh pr diff allowed", "readonly-shell.mjs", B("gh pr diff 2 --repo alias-software/AliasBusinessSuite"), { out: "" }],
+  ["RO git ls-remote allowed", "readonly-shell.mjs", B("git ls-remote https://github.com/actions/checkout refs/tags/v7.0.1"), { out: "" }],
+  ["RO ls-remote --upload-pack denied", "readonly-shell.mjs", B("git ls-remote --upload-pack=touch_x https://github.com/a/b"), { out: '"deny"' }],
+  ["RO ls-remote -u denied", "readonly-shell.mjs", B("git ls-remote -u evil https://github.com/a/b"), { out: '"deny"' }],
+  ["RO ls-remote ext:: denied", "readonly-shell.mjs", B("git ls-remote 'ext::sh -c touch% x'"), { out: '"deny"' }],
+  ["RO ls-remote file: denied", "readonly-shell.mjs", B("git ls-remote file:///c/Users"), { out: '"deny"' }],
+  ["RO ls-remote local path denied", "readonly-shell.mjs", B("git ls-remote ../other-repo"), { out: '"deny"' }],
+  ["RO ls-remote ssh denied", "readonly-shell.mjs", B("git ls-remote git@github.com:a/b.git"), { out: '"deny"' }],
+  ["RO ls-remote peeled tag ref allowed", "readonly-shell.mjs", B("git ls-remote https://github.com/pnpm/action-setup 'refs/tags/v6.1.1^{}'"), { out: "" }],
+  ["RO ls-remote --tags https allowed", "readonly-shell.mjs", B("git ls-remote --tags https://github.com/actions/checkout"), { out: "" }],
+  ["RO gh api -X POST denied", "readonly-shell.mjs", B("gh api -X POST repos/a/b/issues -f title=x"), { out: '"deny"' }],
+  ["RO gh api -f field denied", "readonly-shell.mjs", B("gh api repos/a/b/issues -f title=x"), { out: '"deny"' }],
+  ["RO gh api --method=DELETE denied", "readonly-shell.mjs", B("gh api --method=DELETE repos/a/b"), { out: '"deny"' }],
+  ["RO gh api cluster -iX denied", "readonly-shell.mjs", B("gh api -iX POST repos/a/b/issues"), { out: '"deny"' }],
+  ["RO gh api -fX cluster denied", "readonly-shell.mjs", B("gh api repos/a/b -fFoo=1"), { out: '"deny"' }],
+  ["RO gh api --input denied", "readonly-shell.mjs", B("gh api repos/a/b --input body.json"), { out: '"deny"' }],
+  ["RO gh api graphql denied", "readonly-shell.mjs", B("gh api graphql --jq .data"), { out: '"deny"' }],
+  ["RO gh api non-Accept header denied", "readonly-shell.mjs", B("gh api -H 'X-HTTP-Method-Override: DELETE' repos/a/b"), { out: '"deny"' }],
+  ["RO gh api Accept header + paginate allowed", "readonly-shell.mjs", B("gh api -H 'Accept: application/vnd.github+json' --paginate repos/a/b/releases --jq '.[].tag_name'"), { out: "" }],
+  ["RO gh auth status allowed", "readonly-shell.mjs", B("gh auth status"), { out: "" }],
+  ["RO gh auth status --show-token denied", "readonly-shell.mjs", B("gh auth status --show-token"), { out: '"deny"' }],
+  ["RO gh auth status -t denied", "readonly-shell.mjs", B("gh auth status -t"), { out: '"deny"' }],
+  ["RO gh pr view --web denied", "readonly-shell.mjs", B("gh pr view 2 --web"), { out: '"deny"' }],
+  ["RO GIT_PAGER prefix denied", "readonly-shell.mjs", B("GIT_PAGER='sh -c id' git log"), { out: '"deny"' }],
+  ["RO PAGER prefix denied", "readonly-shell.mjs", B("PAGER=evil gh pr view 2"), { out: '"deny"' }],
+  ["RO GH_HOST prefix denied", "readonly-shell.mjs", B("GH_HOST=evil.example.com gh api repos/a/b"), { out: '"deny"' }],
+  ["RO NO_COLOR prefix allowed", "readonly-shell.mjs", B("NO_COLOR=1 git log --oneline -3"), { out: "" }],
+  ["RO git grep -O denied", "readonly-shell.mjs", B("git grep -Oevil pattern"), { out: '"deny"' }],
+  ["RO gh pr view -cw cluster denied", "readonly-shell.mjs", B("gh pr view 2 -cw"), { out: '"deny"' }],
+  ["RO gh pr view --web=true denied", "readonly-shell.mjs", B("gh pr view 2 --web=true"), { out: '"deny"' }],
+  ["RO gh api absolute URL denied", "readonly-shell.mjs", B("gh api https://evil.example.com/x"), { out: '"deny"' }],
+  ["RO gh api protocol-relative denied", "readonly-shell.mjs", B("gh api //evil.example.com/x"), { out: '"deny"' }],
+  ["RO gh api unknown root denied", "readonly-shell.mjs", B("gh api user/emails"), { out: '"deny"' }],
+  ["RO gh api leading slash repos allowed", "readonly-shell.mjs", B("gh api /repos/actions/checkout/releases --jq '.[0].tag_name'"), { out: "" }],
+  ["RO git grep --open-files abbrev denied", "readonly-shell.mjs", B("git grep --open-files=evil foo"), { out: '"deny"' }],
+  ["RO git grep -iO cluster denied", "readonly-shell.mjs", B("git grep -iOevil foo"), { out: '"deny"' }],
+  ["RO git diff --out abbrev denied", "readonly-shell.mjs", B("git diff --outp=p.diff"), { out: '"deny"' }],
+  ["RO git grep --op (2-char prefix) denied", "readonly-shell.mjs", B("git grep --op=evil foo"), { out: '"deny"' }],
+  ["RO git grep --o (1-char prefix) denied", "readonly-shell.mjs", B("git grep --o=evil foo"), { out: '"deny"' }],
+  ["RO git log --oneline still allowed", "readonly-shell.mjs", B("git log --oneline --stat -5"), { out: "" }],
+  ["RO git diff --name-only allowed", "readonly-shell.mjs", B("git diff --name-only --exit-code main...HEAD"), { out: "" }],
+  ["RO gh api dot-dot denied", "readonly-shell.mjs", B("gh api repos/../user/emails"), { out: '"deny"' }],
+  ["RO gh api encoded slash denied", "readonly-shell.mjs", B("gh api repos/a%2F..%2Fuser"), { out: '"deny"' }],
+  ["RO gh pr view -cw=x cluster denied", "readonly-shell.mjs", B("gh pr view 2 -cw=1"), { out: '"deny"' }],
+  ["F01 env -S denied", "readonly-shell.mjs", B("env -S'sh -c id'"), { out: '"deny"' }],
+  ["F01 sed e command denied", "readonly-shell.mjs", B("sed -n '1e id' README.md"), { out: '"deny"' }],
+  ["F01 rg --pre denied", "readonly-shell.mjs", B("rg --pre ./x.sh foo"), { out: '"deny"' }],
+  ["F01 tree -o denied", "readonly-shell.mjs", B("tree -o out.txt"), { out: '"deny"' }],
+  ["F01 uniq IN OUT denied", "readonly-shell.mjs", B("uniq a.txt b.txt"), { out: '"deny"' }],
+  ["F01 sort --compress-program denied", "readonly-shell.mjs", B("sort --compress-program=sh a"), { out: '"deny"' }],
+  ["F01 docker attached -v rw denied", "readonly-shell.mjs", B("docker run --rm -v.:/src aquasec/trivy:0.76.2 fs /src"), { out: '"deny"' }],
+  ["F01 docker other image with scanner arg denied", "readonly-shell.mjs", B("docker run --rm alpine sh -c 'id' aquasec/trivy"), { out: '"deny"' }],
+  ["F01 docker --entrypoint denied", "readonly-shell.mjs", B("docker run --rm --entrypoint sh aquasec/trivy:0.76.2"), { out: '"deny"' }],
+  ["F01 docker --cap-add denied", "readonly-shell.mjs", B("docker run --rm --cap-add SYS_ADMIN aquasec/trivy:0.76.2"), { out: '"deny"' }],
+  ["F01 docker --pid=host denied", "readonly-shell.mjs", B("docker run --rm --pid=host aquasec/trivy:0.76.2"), { out: '"deny"' }],
+  ["F01 docker network host denied", "readonly-shell.mjs", B("docker run --rm --network host aquasec/trivy:0.76.2"), { out: '"deny"' }],
+  ["F01 docker run pinned scanner now denied", "readonly-shell.mjs", B("docker run --rm --network none -v d:/repo:/src:ro -w /src zricethezav/gitleaks:v8.30.1 dir /src"), { out: '"deny"' }],
+  ["docker run with ~/.ssh read-only mount denied", "readonly-shell.mjs", B("docker run --rm -v C:/Users/x/.ssh:/k:ro semgrep/semgrep sh -c 'cat /k/id_rsa'"), { out: '"deny"' }],
+  ["RO gh pr comment denied", "readonly-shell.mjs", B("gh pr comment 2 --body x"), { out: '"deny"' }],
+  ["RO gh repo delete denied", "readonly-shell.mjs", B("gh repo delete a/b --yes"), { out: '"deny"' }],
   ["RO quoted > in grep allowed", "readonly-shell.mjs", B("grep -n '=>' src/a.ts"), { out: "" }],
   ["RO unbalanced quote denied", "readonly-shell.mjs", B("echo 'abc"), { out: '"deny"' }],
   // path-scope (write-scoped agents)
@@ -162,7 +224,40 @@ const cases = [
   ["git status allowed", "guard-commands.mjs", B("git status"), { out: "" }],
 ];
 
+// usage-guard: fake snapshots in a temp file, fixed clock
+import { mkdtempSync, writeFileSync as wfs } from "node:fs";
+import os from "node:os";
+const ugDir = mkdtempSync(path.join(os.tmpdir(), "alias-usage-"));
+const NOW = Date.parse("2026-11-28T10:00:00Z");
+const snapFile = (pct, { ageMin = 1, resetInMin = 60 } = {}) => {
+  const f = path.join(ugDir, `u-${pct}-${ageMin}-${resetInMin}.json`);
+  wfs(f, JSON.stringify({ recordedAt: new Date(NOW - ageMin * 60000).toISOString(), five_hour: { used_percentage: pct, resets_at: Math.floor((NOW + resetInMin * 60000) / 1000) } }));
+  return { ALIAS_USAGE_FILE: f, ALIAS_NOW_MS: String(NOW) };
+};
+const ugCases = [
+  ["usage 50%: allowed silently", snapFile(50), B("dotnet test"), { out: "" }],
+  ["usage 85%: allowed with warning", snapFile(85), B("dotnet test"), { out: '"additionalContext"' }],
+  ["usage 85%: warning makes no permission decision", snapFile(85), B("git push origin main"), { notOut: "permissionDecision" }],
+  ["usage 92%: work denied", snapFile(92), B("dotnet test"), { out: '"deny"' }],
+  ["usage 92%: Agent spawn denied", snapFile(92), { tool_name: "Agent", tool_input: { prompt: "x" } }, { out: '"deny"' }],
+  ["usage 92%: Read denied", snapFile(92), { tool_name: "Read", tool_input: { file_path: "d:/x/a.cs" } }, { out: '"deny"' }],
+  ["usage 92%: STATUS.md edit allowed", snapFile(92), E("d:/Dev/ALIAS/AliasBusinessSuite/STATUS.md", "x"), { out: "" }],
+  ["usage 92%: git commit allowed", snapFile(92), B('git commit -m "handover"'), { out: "" }],
+  ["usage 92%: chained git command denied", snapFile(92), B("git add . && dotnet test"), { out: '"deny"' }],
+  ["usage 92%: Control Room write allowed", snapFile(92), { tool_name: "ArtifactData", tool_input: { action: "set" } }, { out: "" }],
+  ["usage 92% but window reset: allowed", snapFile(92, { resetInMin: -5 }), B("dotnet test"), { out: "" }],
+  ["usage 92% but stale snapshot: allowed (fail-open)", snapFile(92, { ageMin: 30 }), B("dotnet test"), { out: "" }],
+  ["usage: no snapshot file: allowed (fail-open)", { ALIAS_USAGE_FILE: path.join(ugDir, "missing.json") }, B("dotnet test"), { out: "" }],
+];
+
 let pass = 0, fail = 0;
+for (const [name, env, payload, want] of ugCases) {
+  const r = run("usage-guard.mjs", payload, env);
+  const ok = want.notOut !== undefined ? r.code === 0 && !r.out.includes(want.notOut) && r.out.includes("additionalContext")
+    : want.out === "" ? r.out.trim() === "" && r.code === 0 : r.out.includes(want.out);
+  ok ? pass++ : fail++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  (exit=${r.code} out=${r.out.trim()} err=${r.err.trim()})`}`);
+}
 for (const [name, hook, payload, want] of cases) {
   const r = run(hook, payload);
   const ok = (want.code === undefined || r.code === want.code) &&
