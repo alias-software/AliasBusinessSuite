@@ -40,3 +40,22 @@ AT-M1-14: host `db provision-roles` + `db migrate` on an empty DB (order, histor
 - Runtime/SDK: the EF/Identity/DataProtection packages are 10.0.15 because 10.0.12 pulls HIGH-advisory crypto packages; the installed shared runtime 10.0.12 should be checked by devops (docs/DEPENDENCIES.md §7.6).
 - Not pushed; reviews by code-reviewer and security-reviewer pending.
 
+
+## Review round 1 (code-reviewer CHANGES REQUIRED; security-reviewer 0 Critical/High, 3 Medium) — fixes
+- **F-1** re-provisioning after `db migrate` failed with AL011 (migrator-owned TOAST tables in `pg_toast`): `pg_toast` allowed; test provision → migrate → provision on the same DB with roles, grants and database ACL unchanged.
+- **S-01** `ALTER ROLE … RESET ALL` and `… IN DATABASE … RESET ALL` for the three roles; AL012 if role settings remain, or if the database sets `session_replication_role`, `search_path`, `row_security`, `app.*` or `alias.*`. Test proves a role-level `session_replication_role = replica` applied to `alias_app` before provisioning and is gone after (company_id trigger fires again). The doc comment no longer claims more than the code does.
+- **F-2** `pg_advisory_xact_lock` in the provisioner; tests that provision on the shared container run in one non-parallel collection (`SharedProvisioning`).
+- **F-3** catalog convention test also reports any FK between two company-owned tables that does not pair `company_id` with `company_id` (negative probe included).
+- **F-4** seeder accepts exactly `alias_test` / `alias_test_*`, `alias_dev_*`, `alias_demo_*`.
+- **S-05** new migration `RevokeDefaultFunctionExecute` (`ALTER DEFAULT PRIVILEGES FOR ROLE alias_migrator REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`); committed migrations untouched.
+- **S-06** ownership check via `pg_shdepend` (types, large objects, schemas, any other owned object); tests for table, type, large object, schema, migrator-owned type outside module schemas.
+- **S-07** `ALIAS_SEED_PASSWORD` must meet the login policy (≥ 12, upper, lower, digit, symbol); the CLI warns not to run it in CI or against shared/production databases.
+- **F-5** `IdempotencyRecord.RequestFingerprint` carries a scoped `#pragma warning disable CA1819` (fixed-size SHA-256 mapped to `bytea`; EF needs `byte[]`). It is the only analyzer suppression added by T02.
+- **F-6 (accepted, not fixed)** `connect.dead_letters` has composite FKs to its connection and to its run, but the database does not enforce that `dead_letters.connection_id` equals the run's `connection_id` (would need a `(company_id, id, connection_id)` key on `sync_runs`). The Connect runtime (T06) writes both from the same run; revisit if dead letters are ever written outside a run.
+- **S-03** threat model §5 notes that `core.company_audit_events` is an app-bug guard only (session settings are spoofable by `alias_app`); DB enforcement with PP-01 RLS or a SECURITY DEFINER function.
+- **S-02** DEPENDENCIES §7.6 corrected: the 10.0.15 packages do not protect the host (shared 10.0.12 runtime); runtime update required before Data Protection is configured in T03 — **owner decision D-20**.
+
+## Known limitations (added in review round 1)
+- **S-04** `alias_migrator` owns `core.audit_events` and can therefore `ALTER TABLE … DISABLE TRIGGER` and modify audit rows. Mitigations: migrator credentials only at deploy time (never configured on the running host), pgaudit / server-side DDL logging; consider an event trigger or a separate audit-owner role later (PP-06 design).
+- **S-08** provisioning sends SCRAM verifiers (never plaintext passwords) as bind parameters; with `log_statement = all` / `log_parameter_max_length` the verifier can appear in server logs. A verifier is not the password but enables offline guessing — keep statement logging off during provisioning and protect server logs.
+- **S-09** Data Protection keys in `core.data_protection_keys` are stored in plaintext until **PP-03** (encryption at rest).
