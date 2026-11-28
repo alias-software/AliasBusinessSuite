@@ -410,6 +410,23 @@
           "System.Security.Cryptography.Pkcs": "10.0.15"
         }
       },
+      "alias.connect.abstractions": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )"
+        }
+      },
+      "alias.connect.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Connect.Abstractions": "[1.0.0, )",
+          "Alias.Core.Companies": "[1.0.0, )",
+          "Alias.Core.Domain": "[1.0.0, )",
+          "EFCore.NamingConventions": "[10.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )"
+        }
+      },
       "alias.core.aspnetcore": {
         "type": "Project",
         "dependencies": {
@@ -447,6 +464,19 @@
           "Alias.Core.Companies": "[1.0.0, )",
           "Alias.Core.Domain": "[1.0.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )"
+        }
+      },
+      "alias.crm": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Connect.Abstractions": "[1.0.0, )",
+          "Alias.Core.Audit": "[1.0.0, )",
+          "Alias.Core.Companies": "[1.0.0, )",
+          "Alias.Core.Domain": "[1.0.0, )",
+          "Alias.Core.Identity": "[1.0.0, )",
+          "EFCore.NamingConventions": "[10.0.1, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )",
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.3, )"
         }
       },
       "EFCore.NamingConventions": {

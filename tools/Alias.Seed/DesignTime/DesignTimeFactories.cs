@@ -1,3 +1,4 @@
+using Alias.Connect.Runtime.Persistence;
 using Alias.Core.AspNetCore.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -19,4 +20,10 @@ internal sealed class CoreDbContextDesignTimeFactory : IDesignTimeDbContextFacto
 {
     public CoreDbContext CreateDbContext(string[] args) =>
         new(CoreDbContext.Configure(new DbContextOptionsBuilder<CoreDbContext>(), DesignTimeConnection.Value).Options);
+}
+
+internal sealed class ConnectDbContextDesignTimeFactory : IDesignTimeDbContextFactory<ConnectDbContext>
+{
+    public ConnectDbContext CreateDbContext(string[] args) =>
+        new(ConnectDbContext.Configure(new DbContextOptionsBuilder<ConnectDbContext>(), DesignTimeConnection.Value).Options);
 }

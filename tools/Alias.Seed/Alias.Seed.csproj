@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\crm\Alias.Crm\Alias.Crm.csproj" />
   </ItemGroup>
 
 </Project>
