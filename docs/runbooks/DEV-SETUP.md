@@ -43,6 +43,7 @@ Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL
 | Gate | Command (inside the scripts) |
 |---|---|
 | toolchain versions | exact match: `node --version` = `.node-version`, `pnpm --version` = `packageManager`, `dotnet --version` = `global.json` `sdk.version` (a newer patch SDK selected by roll-forward fails the gate) |
+| exception expiry | `node scripts/check-exceptions.mjs`: FAIL when an approved exception in `docs/exceptions.json` is past its expiry while its "still present" check matches, or when the JSON and docs/REVIEW-GATES.md §5 disagree; WARN (printed after the summary table) within 14 days of an expiry or review date. `ALIAS_EXCEPTIONS_TODAY=YYYY-MM-DD` overrides the date for negative tests only (refused when `CI=true`) |
 | dotnet restore --locked-mode | `dotnet restore AliasBusinessSuite.slnx --locked-mode` (NuGet lock files committed; NuGet audit warnings are errors) |
 | dotnet format --verify-no-changes | `dotnet format AliasBusinessSuite.slnx --verify-no-changes --no-restore` |
 | dotnet build -c Release | analyzers `latest-recommended`, warnings as errors, code style enforced in build |

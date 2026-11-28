@@ -1,0 +1,42 @@
+{
+  "$comment": "Authoritative dates for the approved exceptions of docs/REVIEW-GATES.md section 5 (that table holds the full terms). Checked by the 'exception expiry' CI gate (scripts/check-exceptions.mjs): FAIL after 'expires' while 'stillPresent' still matches; WARN within 14 days of 'expires' or 'nextReview'. Dates are UTC calendar days; an exception is valid through its 'expires' day.",
+  "exceptions": [
+    {
+      "id": "EX-01",
+      "title": "CA1716 not applied to namespaces (Alias.* naming, ADR-0002)",
+      "approved": "2026-11-27",
+      "approver": "product owner (Control Room D-16)",
+      "expires": null,
+      "stillPresent": {
+        "type": "file-contains",
+        "file": ".editorconfig",
+        "pattern": "^dotnet_code_quality\\.CA1716\\.analyzed_symbol_kinds"
+      }
+    },
+    {
+      "id": "EX-02",
+      "title": "Semgrep public registry packs are not version-pinned",
+      "approved": "2026-11-27",
+      "approver": "product owner (Control Room D-18)",
+      "expires": null,
+      "nextReview": "2027-03-31",
+      "stillPresent": {
+        "type": "file-contains",
+        "file": "scripts/ci.sh",
+        "pattern": "^SEMGREP_REGISTRY_PACKS="
+      }
+    },
+    {
+      "id": "EX-03",
+      "title": "minimatch 10.x (CVE-2026-118764, Medium) in ESLint development tooling",
+      "approved": "2026-11-27",
+      "approver": "product owner (Control Room D-17)",
+      "expires": "2026-12-31",
+      "stillPresent": {
+        "type": "file-contains",
+        "file": "pnpm-lock.yaml",
+        "pattern": "^  minimatch@10\\."
+      }
+    }
+  ]
+}

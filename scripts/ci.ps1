@@ -184,10 +184,16 @@ function New-Sbom {
 
 # ------------------------------------------------------------------------------------------- run
 New-Item -ItemType Directory -Force -Path $Artifacts | Out-Null
+$ExceptionWarnings = Join-Path $Artifacts 'exceptions-warnings.txt'
+Set-Content -Path $ExceptionWarnings -Value $null -NoNewline   # rewritten by the exception-expiry gate
 Write-Host "ALIAS CI (PowerShell) - $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) - $Root"
 
 if ((Test-Command 'node') -and (Test-Command 'pnpm') -and (Test-Command 'dotnet')) { Invoke-Gate 'toolchain versions' { Test-Toolchain } }
 else { Skip-Gate 'toolchain versions' 'node, pnpm or dotnet not on PATH' }
+
+# Approved exceptions (docs/exceptions.json): fail after expiry while the issue is still present.
+if (Test-Command 'node') { Invoke-Gate 'exception expiry' { node scripts/check-exceptions.mjs } }
+else { Skip-Gate 'exception expiry' 'node not on PATH' }
 
 # .NET
 if (Test-Command 'dotnet') { Invoke-Gate 'dotnet restore --locked-mode' { dotnet restore $Solution --locked-mode } }
@@ -240,6 +246,10 @@ Write-Host ('{0,-42} {1,-16} {2}' -f 'GATE', 'RESULT', 'SECONDS')
 Write-Host ('-' * 72)
 foreach ($g in $Gates) { Write-Host ('{0,-42} {1,-16} {2}' -f $g.Gate, $g.Result, $g.Seconds) }
 Write-Host ('-' * 72)
+if ((Test-Path $ExceptionWarnings) -and (Get-Item $ExceptionWarnings).Length -gt 0) {
+    Write-Host 'WARNINGS (exception expiry):'
+    Get-Content $ExceptionWarnings | ForEach-Object { Write-Host $_ }
+}
 $failed = @($Gates | Where-Object { $_.Result -ne 'PASS' }).Count
 if ($failed -eq 0) {
     Write-Host "CI RESULT: PASS ($($Gates.Count) gates)"

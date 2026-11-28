@@ -43,6 +43,8 @@ The implementing agent fixes; the same reviewer type re-reviews fixed findings. 
 ## 5. Approved exceptions
 Format: id, gate, scope, reason, approver, expiry.
 
+**Dates are authoritative in [docs/exceptions.json](exceptions.json)** (approved, approver, expires, next review, and an automatic "still present" check). The CI gate "exception expiry" (`scripts/check-exceptions.mjs`) fails when today (UTC) is after an exception's expiry date while the issue is still present, warns within 14 days of an expiry or review date, and fails if this table and the JSON disagree (approved ids, expiry dates). Change both together in the same PR.
+
 | Id | Gate | Scope | Reason | Approver | Expiry |
 |---|---|---|---|---|---|
 | EX-01 (approved 2026-11-27, Control Room D-16) | .NET build — analyzer CA1716 (warnings as errors) | `.editorconfig`: `dotnet_code_quality.CA1716.analyzed_symbol_kinds = NamedType, Method, Property, Event, Parameter` — only the **Namespace** symbol kind is excluded; type and member names stay checked (verified with a probe type named `Imports`, which still fails the build) | `Alias` is a Visual Basic keyword, so CA1716 rejects every `Alias.*` namespace, while ADR-0002 (accepted) fixes the `Alias.*` naming; the suite ships no VB-facing API. **Side effect (N-01):** other keywords used as namespace segments (e.g. `Module`, `Shared`, `Error`, `Next`) also go unflagged — reviewers check new namespace names manually | product owner, 2026-11-27 | none |

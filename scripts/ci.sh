@@ -162,11 +162,16 @@ sbom() {
 # ------------------------------------------------------------------------------------------- run
 mkdir -p "$ARTIFACTS"
 ARTIFACTS_MOUNT="$(host_path "$ARTIFACTS")"
+: > "$ARTIFACTS/exceptions-warnings.txt"   # rewritten by the exception-expiry gate
 
 echo "ALIAS CI (bash) — $(date -u +%Y-%m-%dT%H:%M:%SZ) — $ROOT"
 
 if have node && have pnpm && have dotnet; then gate "toolchain versions" toolchain
 else not_run "toolchain versions" "node, pnpm or dotnet not on PATH"; fi
+
+# Approved exceptions (docs/exceptions.json): fail after expiry while the issue is still present.
+if have node; then gate "exception expiry" node scripts/check-exceptions.mjs
+else not_run "exception expiry" "node not on PATH"; fi
 
 # .NET
 if have dotnet; then
@@ -230,6 +235,10 @@ for i in "${!GATE_NAMES[@]}"; do
   [ "${GATE_RESULTS[$i]}" = "PASS" ] || failed=$((failed + 1))
 done
 printf '%s\n' "------------------------------------------------------------------------"
+if [ -s "$ARTIFACTS/exceptions-warnings.txt" ]; then
+  echo "WARNINGS (exception expiry):"
+  cat "$ARTIFACTS/exceptions-warnings.txt"
+fi
 if [ "$failed" -eq 0 ]; then
   echo "CI RESULT: PASS (${#GATE_NAMES[@]} gates)"
   exit 0
