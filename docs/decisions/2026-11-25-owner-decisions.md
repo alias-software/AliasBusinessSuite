@@ -23,3 +23,4 @@ Source: answers entered by the product owner in the Control Room (https://claude
 
 ## Updates
 - **2026-11-27** — Owner gave the **start signal** for M1 in Claude Code. D-08 amended: GitHub **Free** plan for now (no paid plan can be bought); manual merge control by the owner stays in force. D-15 (late-M1 policy) not yet answered — raise at day 5 as per the milestone.
+- **2026-11-28** — Usage rule: warn at 80% of the 5-hour session limit and pause at 90% until reset (usage-guard hook; status-line data only available in the terminal CLI — see CLAUDE-TOOLING.md). **D-19 approved:** ADR-0012 MCP servers accepted in principle; read-only CRM MCP in CRM V1 (Feb 2027) if capacity allows, else immediately after V1; write tools need separate approval; PP-11 gate approved; M1 not expanded.
