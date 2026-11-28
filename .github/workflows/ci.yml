@@ -62,7 +62,7 @@ jobs:
             Directory.Build.props Directory.Packages.props nuget.config global.json .node-version
             .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
             ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
-            docs/exceptions.json tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
+            docs/exceptions.json docs/REVIEW-GATES.md tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
           )
           list="$RUNNER_TEMP/gate-files.bin"
           {

@@ -23,8 +23,19 @@ if (override !== undefined && !DATE.test(override)) {
   console.error(`ALIAS_EXCEPTIONS_TODAY must be YYYY-MM-DD, got '${override}'`);
   process.exit(1);
 }
-if (override !== undefined && process.env.CI === "true") {
-  console.error("ALIAS_EXCEPTIONS_TODAY is a test-only override and is refused in CI (CI=true)");
+// Real calendar dates only (Date.parse accepts nothing else here; "2026-13-01" would otherwise read as NaN = never expiring).
+const realDate = (s) => {
+  if (!DATE.test(s ?? "")) return false;
+  const t = Date.parse(`${s}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+};
+if (override !== undefined && !realDate(override)) {
+  console.error(`ALIAS_EXCEPTIONS_TODAY is not a real calendar date: '${override}'`);
+  process.exit(1);
+}
+// Test-only override: refused in any CI environment, whatever value CI has (a workflow cannot re-enable it with CI=false).
+if (override !== undefined && (process.env.CI !== undefined || process.env.GITHUB_ACTIONS !== undefined)) {
+  console.error("ALIAS_EXCEPTIONS_TODAY is a test-only override and is refused in CI (CI or GITHUB_ACTIONS is set)");
   process.exit(1);
 }
 const today = override ?? new Date().toISOString().slice(0, 10);
@@ -63,15 +74,15 @@ for (const e of entries) {
   if (!/^EX-\d{2,}$/.test(id)) errors.push(`invalid id '${id}'`);
   for (const field of ["title", "approver"])
     if (typeof e[field] !== "string" || !e[field]) errors.push(`${id}: missing ${field}`);
-  if (!DATE.test(e.approved ?? "")) errors.push(`${id}: 'approved' must be YYYY-MM-DD`);
-  if (e.expires !== null && !DATE.test(e.expires ?? ""))
-    errors.push(`${id}: 'expires' must be YYYY-MM-DD or null`);
-  if (e.nextReview !== undefined && !DATE.test(e.nextReview))
-    errors.push(`${id}: 'nextReview' must be YYYY-MM-DD`);
+  if (!realDate(e.approved)) errors.push(`${id}: 'approved' must be a real YYYY-MM-DD date`);
+  if (e.expires !== null && !realDate(e.expires))
+    errors.push(`${id}: 'expires' must be a real YYYY-MM-DD date or null`);
+  if (e.nextReview !== undefined && !realDate(e.nextReview))
+    errors.push(`${id}: 'nextReview' must be a real YYYY-MM-DD date`);
 
   const present = stillPresent(e.stillPresent, id);
   let status = "ok";
-  if (e.expires && DATE.test(e.expires)) {
+  if (e.expires && realDate(e.expires)) {
     const left = days(today, e.expires);
     if (left < 0 && present) {
       status = "EXPIRED";
@@ -92,7 +103,7 @@ for (const e of entries) {
   } else {
     status = "no expiry";
   }
-  if (e.nextReview && DATE.test(e.nextReview)) {
+  if (e.nextReview && realDate(e.nextReview)) {
     const left = days(today, e.nextReview);
     if (left < 0) warnings.push(`${id} review overdue since ${e.nextReview}: ${e.title}`);
     else if (left <= WARN_DAYS)
@@ -120,8 +131,19 @@ for (const id of approvedRows.keys())
 for (const e of entries) {
   const row = approvedRows.get(e.id);
   if (!row) errors.push(`${e.id} is in docs/exceptions.json but not approved in REVIEW-GATES §5`);
-  else if (e.expires && !row.includes(e.expires))
-    errors.push(`${e.id}: expiry ${e.expires} does not appear in its REVIEW-GATES §5 row`);
+  else {
+    // Compare against the Expiry column (last column) only: its first date must equal 'expires';
+    // a null 'expires' requires the column to say none / standing / no expiry.
+    const cells = row.split("|").map((c) => c.trim());
+    const expiryCell = (cells[cells.length - 2] ?? "").replace(/\*/g, "");
+    const firstDate = (expiryCell.match(/\d{4}-\d{2}-\d{2}/) ?? [])[0];
+    if (e.expires) {
+      if (firstDate !== e.expires)
+        errors.push(`${e.id}: Expiry column '${expiryCell}' does not start with ${e.expires} (docs/exceptions.json)`);
+    } else if (!/^(none|no expiry|standing)(?![a-z])/i.test(expiryCell)) {
+      errors.push(`${e.id}: docs/exceptions.json has no expiry but the REVIEW-GATES §5 Expiry column says '${expiryCell}'`);
+    }
+  }
 }
 
 console.log(

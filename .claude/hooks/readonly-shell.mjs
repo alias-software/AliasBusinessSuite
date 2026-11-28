@@ -66,7 +66,8 @@ if (!segments.length) process.exit(0);
 
 // 2. Per-command rules
 const base = (w) => w.replace(/\\/g, "/").split("/").pop().toLowerCase().replace(/\.exe$/, "");
-const SIMPLE = new Set(["cd", "ls", "cat", "head", "tail", "wc", "grep", "rg", "egrep", "fgrep", "uniq", "cut", "tr", "diff", "cmp", "file", "stat", "pwd", "echo", "printf", "which", "tree", "du", "df", "basename", "dirname", "realpath", "jq", "true", "false", "test", "date", "env", "whoami", "sha256sum", "md5sum", "nl", "column", "comm", "less", "more"]);
+const SIMPLE = new Set(["cd", "ls", "cat", "head", "tail", "wc", "grep", "egrep", "fgrep", "cut", "tr", "diff", "cmp", "file", "stat", "pwd", "echo", "printf", "which", "du", "df", "basename", "dirname", "realpath", "jq", "true", "false", "test", "whoami", "sha256sum", "md5sum", "nl", "column", "comm"]);
+// Deliberately absent (can run programs or write files): env, sed, awk, rg (--pre), tree (-o), uniq (OUT), sort (-o, --compress-program), less/more (!cmd), date (-s), xargs, interpreters and shells.
 const GIT_READ = new Set(["status", "diff", "log", "show", "blame", "ls-files", "ls-tree", "rev-parse", "grep", "describe", "shortlog", "cat-file", "merge-base", "rev-list", "name-rev", "for-each-ref", "check-ignore", "reflog"]);
 
 function checkSegment(words) {
@@ -84,11 +85,8 @@ function checkSegment(words) {
   const has = (re) => args.some((a) => re.test(a));
 
   if (SIMPLE.has(name)) {
-    if (name === "env" && args.some((a) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(a) && !a.startsWith("-"))) deny("env cannot run other commands here");
     return;
   }
-  if (name === "sort") { if (has(/^-o|^--output/)) deny("sort -o writes a file"); return; }
-  if (name === "sed") { if (!args.includes("-n") || has(/^-i|^--in-place/) || has(/(^|[;}\s])w\s|\/w\s/)) deny("only 'sed -n' without in-place or write commands is allowed"); return; }
   if (name === "find") { if (has(/^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/)) deny("find with -delete/-exec/-fprint is not allowed"); return; }
 
   if (name === "git") {
@@ -186,13 +184,24 @@ function checkSegment(words) {
     const s = args[0];
     if (["info", "ps", "images", "version"].includes(s)) return;
     if (s === "run") {
-      if (!args.includes("--rm")) deny("docker run must use --rm");
-      const img = args.find((a, idx) => idx > 0 && !a.startsWith("-") && !/^-/.test(args[idx - 1] ?? "") ) ?? "";
-      const mounts = args.flatMap((a, idx) => (a === "-v" || a === "--volume" ? [args[idx + 1] ?? ""] : a.startsWith("--volume=") ? [a.slice(9)] : a.startsWith("-v=") ? [a.slice(3)] : []));
-      if (mounts.some((m) => !/:ro$/.test(m))) deny("docker volume mounts must be read-only (:ro)");
-      if (args.some((a) => a === "--privileged" || a.startsWith("--mount"))) deny("privileged containers and --mount are not allowed");
-      if (!args.some((a) => /^(zricethezav\/gitleaks|ghcr\.io\/gitleaks\/gitleaks|semgrep\/semgrep|returntocorp\/semgrep|aquasec\/trivy)(:|@|$)/.test(a))) deny("docker run is limited to the pinned gitleaks/semgrep/trivy scanner images");
-      void img;
+      // Strict option-by-option parse; the first positional is the image and must be a pinned scanner image.
+      const IMAGE = /^(zricethezav\/gitleaks|ghcr\.io\/gitleaks\/gitleaks|semgrep\/semgrep|returntocorp\/semgrep|aquasec\/trivy)(:[\w.-]+)?(@sha256:[0-9a-f]{64})?$/;
+      const ro = (m) => /:ro$/.test(m);
+      let rm = false, image = null;
+      for (let k = 1; k < args.length && image === null; k++) {
+        const a = args[k];
+        if (a === "--rm") { rm = true; continue; }
+        if (a === "--network" || a === "--net") { if (args[k + 1] !== "none") deny("docker --network must be none"); k++; continue; }
+        if (/^--net(work)?=/.test(a)) { if (!/=none$/.test(a)) deny("docker --network must be none"); continue; }
+        if (a === "-v" || a === "--volume") { if (!ro(args[k + 1] ?? "")) deny("docker volume mounts must be read-only (:ro)"); k++; continue; }
+        if (/^(-v=?|--volume=)/.test(a)) { if (!ro(a.replace(/^(-v=?|--volume=)/, ""))) deny("docker volume mounts must be read-only (:ro)"); continue; }
+        if (a === "-w" || a === "--workdir" || a === "-e" || a === "--env" || a === "-u" || a === "--user") { k++; continue; }
+        if (/^(--workdir|--env|--user)=/.test(a)) continue;
+        if (a.startsWith("-")) deny(`docker run option '${a}' is not allowed (read-only agents)`);
+        image = a;
+      }
+      if (!rm) deny("docker run must use --rm");
+      if (!image || !IMAGE.test(image)) deny("docker run is limited to the pinned gitleaks/semgrep/trivy scanner images");
       return;
     }
     deny(`'docker ${s ?? ""}' is not allowed for read-only agents`);
