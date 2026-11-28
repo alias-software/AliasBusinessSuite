@@ -6,6 +6,7 @@ products/
 .claude/
 src/
 tests/
+tools/
 artifacts/
 *.md
 pnpm-lock.yaml
