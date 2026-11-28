@@ -182,29 +182,11 @@ function checkSegment(words) {
   }
   if (name === "docker") {
     const s = args[0];
-    if (["info", "ps", "images", "version"].includes(s)) return;
-    if (s === "run") {
-      // Strict option-by-option parse; the first positional is the image and must be a pinned scanner image.
-      const IMAGE = /^(zricethezav\/gitleaks|ghcr\.io\/gitleaks\/gitleaks|semgrep\/semgrep|returntocorp\/semgrep|aquasec\/trivy)(:[\w.-]+)?(@sha256:[0-9a-f]{64})?$/;
-      const ro = (m) => /:ro$/.test(m);
-      let rm = false, image = null;
-      for (let k = 1; k < args.length && image === null; k++) {
-        const a = args[k];
-        if (a === "--rm") { rm = true; continue; }
-        if (a === "--network" || a === "--net") { if (args[k + 1] !== "none") deny("docker --network must be none"); k++; continue; }
-        if (/^--net(work)?=/.test(a)) { if (!/=none$/.test(a)) deny("docker --network must be none"); continue; }
-        if (a === "-v" || a === "--volume") { if (!ro(args[k + 1] ?? "")) deny("docker volume mounts must be read-only (:ro)"); k++; continue; }
-        if (/^(-v=?|--volume=)/.test(a)) { if (!ro(a.replace(/^(-v=?|--volume=)/, ""))) deny("docker volume mounts must be read-only (:ro)"); continue; }
-        if (a === "-w" || a === "--workdir" || a === "-e" || a === "--env" || a === "-u" || a === "--user") { k++; continue; }
-        if (/^(--workdir|--env|--user)=/.test(a)) continue;
-        if (a.startsWith("-")) deny(`docker run option '${a}' is not allowed (read-only agents)`);
-        image = a;
-      }
-      if (!rm) deny("docker run must use --rm");
-      if (!image || !IMAGE.test(image)) deny("docker run is limited to the pinned gitleaks/semgrep/trivy scanner images");
-      return;
-    }
-    deny(`'docker ${s ?? ""}' is not allowed for read-only agents`);
+    // Read-only inspection only. `docker run` is not available to read-only agents: whatever follows the
+    // image runs inside the container, and mounts/network make a safe parse impractical. Scanner runs are
+    // done by the lead and CI (scripts/ci.*), whose results reviewers rely on.
+    if (["info", "ps", "images", "version"].includes(s) && args.length === 1) return;
+    deny(`'docker ${s ?? ""}' is not allowed for read-only agents (scanners run via the lead / CI)`);
   }
   deny(`'${name}' is not on the read-only allow-list`);
 }
