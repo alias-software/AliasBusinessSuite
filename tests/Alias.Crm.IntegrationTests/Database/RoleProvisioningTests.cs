@@ -1,4 +1,5 @@
 using Alias.Core.AspNetCore.Persistence.Database;
+using Alias.Crm.Host.Database;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -79,22 +80,79 @@ public sealed class RoleProvisioningTests : IAsyncLifetime
         await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
     }
 
-    [Fact(DisplayName = "AT-M1-18 provisioning fails when the runtime role owns objects")]
-    public async Task ProvisioningFailsWhenTheRuntimeRoleOwnsObjects()
+    [Theory(DisplayName = "AT-M1-18 provisioning fails when the runtime role owns objects")]
+    [InlineData("CREATE TABLE public.alias_test_owned (id int); ALTER TABLE public.alias_test_owned OWNER TO alias_app")]
+    [InlineData("CREATE TYPE public.alias_test_type AS (x int); ALTER TYPE public.alias_test_type OWNER TO alias_app")]
+    [InlineData("SELECT lo_create(4242); ALTER LARGE OBJECT 4242 OWNER TO alias_app")]
+    [InlineData("CREATE SCHEMA alias_test_schema AUTHORIZATION alias_audit_reader")]
+    public async Task ProvisioningFailsWhenTheRuntimeRoleOwnsObjects(string setup)
     {
         await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
-        await Sql.ExecAsync(Admin, "CREATE TABLE public.alias_test_owned (id int)");
-        await Sql.ExecAsync(Admin, "ALTER TABLE public.alias_test_owned OWNER TO alias_app");
+        await Sql.ExecAsync(Admin, setup);
 
-        try
-        {
-            var exception = await Assert.ThrowsAsync<PostgresException>(() =>
-                DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
-            Assert.Equal("AL011", exception.SqlState);
-        }
-        finally
-        {
-            await Sql.ExecAsync(Admin, "DROP TABLE public.alias_test_owned");
-        }
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+        Assert.Equal("AL011", exception.SqlState);
     }
+
+    [Fact(DisplayName = "AT-M1-18 provisioning fails when the migrator owns objects outside the module schemas")]
+    public async Task ProvisioningFailsWhenTheMigratorOwnsObjectsOutsideTheModuleSchemas()
+    {
+        await ProvisionAndMigrateAsync();
+        await Sql.ExecAsync(Admin, "CREATE TYPE public.alias_test_mtype AS (x int); ALTER TYPE public.alias_test_mtype OWNER TO alias_migrator");
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+        Assert.Equal("AL011", exception.SqlState);
+    }
+
+    [Fact(DisplayName = "AT-M1-18 provisioning resets role settings so session_replication_role cannot disable triggers")]
+    public async Task ProvisioningResetsRoleSettingsSoSessionReplicationRoleCannotDisableTriggers()
+    {
+        await ProvisionAndMigrateAsync();
+        await Sql.ExecAsync(Admin, "ALTER ROLE alias_app SET session_replication_role = replica");
+        await Sql.ExecAsync(Admin, "ALTER ROLE alias_app IN DATABASE alias_test_provisioning SET search_path = public");
+
+        // The threat: with the setting, ordinary triggers are skipped for alias_app.
+        Assert.Equal("replica", await Sql.ScalarAsync<string>(As("alias_app", _passwords.App), "SHOW session_replication_role"));
+
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
+
+        var app = As("alias_app", _passwords.App);
+        Assert.Equal("origin", await Sql.ScalarAsync<string>(app, "SHOW session_replication_role"));
+        Assert.Equal(0L, await Sql.ScalarAsync<long>(
+            Admin, "SELECT count(*) FROM pg_db_role_setting WHERE setrole = 'alias_app'::regrole"));
+        var companyA = await TestData.CompanyAsync(app);
+        var companyB = await TestData.CompanyAsync(app);
+        var account = await TestData.AccountAsync(app, companyA);
+        await Sql.FailsWithAsync(Sql.CompanyIdImmutable, () => Sql.ExecAsync(
+            app, "UPDATE crm.accounts SET company_id = @b WHERE id = @id", ("b", companyB), ("id", account)));
+    }
+
+    [Theory(DisplayName = "AT-M1-18 provisioning fails closed on dangerous database-wide settings")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET session_replication_role = replica")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET search_path = public")]
+    [InlineData("ALTER DATABASE alias_test_provisioning SET app.company_id = '00000000-0000-0000-0000-000000000000'")]
+    public async Task ProvisioningFailsClosedOnDangerousDatabaseWideSettings(string setting)
+    {
+        await Sql.ExecAsync(Admin, setting);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+        Assert.Equal("AL012", exception.SqlState);
+    }
+
+    private async Task ProvisionAndMigrateAsync()
+    {
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
+        await ModuleMigrator.MigrateAsync(As("alias_migrator", _passwords.Migrator), CrmDatabase.Modules, TestContext.Current.CancellationToken);
+    }
+
+    private string As(string role, string password) =>
+        new NpgsqlConnectionStringBuilder(_container!.GetConnectionString())
+        {
+            Username = role,
+            Password = password,
+            Pooling = false,
+        }.ConnectionString;
 }

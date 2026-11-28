@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace Alias.Crm.IntegrationTests.Database;
 
 /// <summary>AT-M1-14: the migration bundle on an empty PostgreSQL 18 database; no pending model changes.</summary>
+[Collection(SharedProvisioning.Name)]
 public sealed class MigrationTests
 {
     private readonly PostgresFixture _db;

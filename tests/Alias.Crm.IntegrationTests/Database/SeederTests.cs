@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 namespace Alias.Crm.IntegrationTests.Database;
 
 /// <summary>AT-M1-14 (seeder): synthetic tenant, companies A/B, users per role, catalogue, mock connections, accounts.</summary>
+[Collection(SharedProvisioning.Name)]
 public sealed class SeederTests
 {
     private readonly PostgresFixture _db;
