@@ -1,67 +1,95 @@
 // Semgrep rule-test fixture for .semgrep/alias.yml (not compiled; outside the .NET solution).
 public sealed class RawSqlFixture
 {
-    public async Task Queries(AppDbContext db, string name, int id, CancellationToken cancellationToken)
+    private const string ClassConstSql = "SELECT * FROM crm.accounts WHERE id = {0}";
+
+    public async Task Queries(AppDbContext db, string name, int id, string sqlParameter, CancellationToken cancellationToken)
     {
         // --- SQL built inline ---------------------------------------------------------------------------
 
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Accounts.FromSqlRaw($"SELECT * FROM crm.accounts WHERE name = '{name}'");
 
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Accounts.FromSqlRaw("SELECT * FROM crm.accounts WHERE id = " + id);
 
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Database.ExecuteSqlRaw(string.Format("DELETE FROM crm.accounts WHERE id = {0}", id));
 
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         await db.Database.ExecuteSqlRawAsync($"UPDATE crm.accounts SET name = '{name}'", cancellationToken);
 
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Database.SqlQueryRaw<int>($"SELECT count(*) FROM crm.accounts WHERE name = '{name}'");
 
-        // --- SQL built earlier in a variable ---------------------------------------------------------
+        // ruleid: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlRaw("SELECT * FROM crm.accounts WHERE name = '@n'".Replace("@n", name));
+
+        // --- SQL built elsewhere --------------------------------------------------------------------------
 
         var interpolated = $"SELECT * FROM crm.accounts WHERE name = '{name}'";
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Accounts.FromSqlRaw(interpolated);
-
-        string concatenated = "DELETE FROM crm.accounts WHERE id = " + id;
-        // ruleid: alias-ef-raw-sql-built-from-strings
-        db.Database.ExecuteSqlRaw(concatenated);
 
         var appended = "SELECT * FROM crm.accounts WHERE 1 = 1";
         appended += " AND name = '" + name + "'";
-        // ruleid: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
         db.Accounts.FromSqlRaw(appended);
 
-        var formatted = string.Format("SELECT id FROM crm.accounts WHERE name = '{0}'", name);
-        // ruleid: alias-ef-raw-sql-built-from-strings
-        db.Database.SqlQueryRaw<int>(formatted);
+        var builder = new StringBuilder("SELECT * FROM crm.accounts WHERE name = '");
+        builder.Append(name).Append('\'');
+        // ruleid: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlRaw(builder.ToString());
 
-        // --- Safe, parameterised forms -----------------------------------------------------------------
+        // ruleid: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlRaw(BuildSql(name));
 
-        // ok: alias-ef-raw-sql-built-from-strings
-        db.Accounts.FromSql($"SELECT * FROM crm.accounts WHERE name = {name}");
+        // ruleid: alias-ef-raw-sql-non-literal
+        db.Database.ExecuteSqlRaw(sqlParameter);
 
-        // ok: alias-ef-raw-sql-built-from-strings
-        db.Accounts.FromSqlInterpolated($"SELECT * FROM crm.accounts WHERE name = {name}");
+        // --- Static extension-method form -----------------------------------------------------------------
 
-        // ok: alias-ef-raw-sql-built-from-strings
-        db.Database.ExecuteSql($"DELETE FROM crm.accounts WHERE id = {id}");
+        // ruleid: alias-ef-raw-sql-non-literal
+        RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(db.Database, sqlParameter);
 
-        // ok: alias-ef-raw-sql-built-from-strings
-        db.Database.SqlQuery<int>($"SELECT count(*) FROM crm.accounts WHERE name = {name}");
+        // ruleid: alias-ef-raw-sql-non-literal
+        Microsoft.EntityFrameworkCore.RelationalQueryableExtensions.FromSqlRaw(db.Accounts, sqlParameter);
 
-        // ok: alias-ef-raw-sql-built-from-strings
+        // ruleid: alias-ef-raw-sql-non-literal
+        await RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(db.Database, $"DELETE FROM crm.accounts WHERE name = '{name}'", cancellationToken);
+
+        // ruleid: alias-ef-raw-sql-non-literal
+        ExecuteSqlRaw(db.Database, sqlParameter);
+
+        // --- Safe forms ---------------------------------------------------------------------------------
+
+        // ok: alias-ef-raw-sql-non-literal
         db.Accounts.FromSqlRaw("SELECT * FROM crm.accounts WHERE id = {0}", id);
 
-        const string constantSql = "SELECT * FROM crm.accounts WHERE name = {0}";
-        // ok: alias-ef-raw-sql-built-from-strings
-        db.Accounts.FromSqlRaw(constantSql, name);
+        const string localConstSql = "SELECT * FROM crm.accounts WHERE name = {0}";
+        // ok: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlRaw(localConstSql, name);
 
-        // ok: alias-ef-raw-sql-built-from-strings
+        // ok: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlRaw(ClassConstSql, id);
+
+        // ok: alias-ef-raw-sql-non-literal
         db.Database.SqlQueryRaw<int>("SELECT count(*) FROM crm.accounts WHERE id = {0}", id + 1);
+
+        // ok: alias-ef-raw-sql-non-literal
+        RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(db.Database, "DELETE FROM crm.accounts WHERE id = {0}", id);
+
+        // ok: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSql($"SELECT * FROM crm.accounts WHERE name = {name}");
+
+        // ok: alias-ef-raw-sql-non-literal
+        db.Accounts.FromSqlInterpolated($"SELECT * FROM crm.accounts WHERE name = {name}");
+
+        // ok: alias-ef-raw-sql-non-literal
+        db.Database.ExecuteSql($"DELETE FROM crm.accounts WHERE id = {id}");
+
+        // ok: alias-ef-raw-sql-non-literal
+        db.Database.SqlQuery<int>($"SELECT count(*) FROM crm.accounts WHERE name = {name}");
 
         // --- Query filters -------------------------------------------------------------------------------
 
@@ -71,4 +99,6 @@ public sealed class RawSqlFixture
         // ok: alias-ignore-query-filters-outside-allow-list
         var scoped = db.Accounts.Where(a => a.Id == id).ToList();
     }
+
+    private static string BuildSql(string name) => "SELECT * FROM crm.accounts WHERE name = '" + name + "'";
 }

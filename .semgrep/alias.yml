@@ -1,39 +1,56 @@
 # ALIAS custom Semgrep rules (docs/REVIEW-GATES.md §1, threat model T2/T3, ADR-0004).
 # Rule tests: fixtures .semgrep/alias.cs and .semgrep/alias.tsx (run with `semgrep --test .semgrep/`).
 rules:
-  - id: alias-ef-raw-sql-built-from-strings
+  - id: alias-ef-raw-sql-non-literal
     languages: [csharp]
     severity: ERROR
     message: >-
-      Raw SQL built by interpolation, concatenation or formatting is passed to an EF Core *Raw API
-      (SQL injection, threat model T2). Use LINQ, FromSql/ExecuteSql/SqlQuery with an interpolated
-      FormattableString (parameterised by EF), or pass values as DbParameter arguments.
+      The SQL text passed to an EF Core *Raw API (FromSqlRaw, ExecuteSqlRaw, ExecuteSqlRawAsync,
+      SqlQueryRaw) is not a string literal or constant (SQL injection, threat model T2). Use FromSql,
+      ExecuteSql or SqlQuery with an interpolated string (EF parameterises it), or a literal/const SQL text
+      with values passed as parameters.
     metadata:
       category: security
       cwe: "CWE-89: SQL Injection"
-    # Taint mode: catches SQL built inline *and* SQL built earlier in a variable (findings S-03/L-03).
-    # Sources: any string built by interpolation, concatenation (including +=), string.Format/Concat/Join.
-    # Sink: only the SQL text argument of the EF Core *Raw APIs (parameter values after it are fine).
-    mode: taint
-    pattern-sources:
-      - pattern: $"..."
-      - pattern: $A + $B
-      - pattern: string.Format(...)
-      - pattern: String.Format(...)
-      - pattern: string.Concat(...)
-      - pattern: String.Concat(...)
-      - pattern: string.Join(...)
-      - pattern: String.Join(...)
-    pattern-sinks:
-      - patterns:
-          - pattern-either:
-              - pattern: $DB.$RAW($SQL, ...)
-              - pattern: $DB.$RAW<$T>($SQL, ...)
-          # Restricts $RAW to the EF Core raw-SQL methods.
-          - metavariable-regex:
-              metavariable: $RAW
-              regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
-          - focus-metavariable: $SQL
+    # Sink rule (review L-A / N-02): any non-literal SQL argument is a finding, whatever produced it
+    # (interpolation, concatenation, StringBuilder, Replace, helper methods, parameters...). Literals and
+    # constants (including const locals/fields, via constant propagation) are accepted. Covers the
+    # extension-call form, the static form (incl. fully qualified and `using static`) and generic SqlQueryRaw<T>.
+    # Reviewed infrastructure exceptions only via the anchored allow-list path below.
+    paths:
+      exclude:
+        - /src/core/Alias.Core.Companies/Persistence/
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $RECV.$RAW($SQL, ...)
+                  - pattern: $RECV.$RAW<$T>($SQL, ...)
+              - metavariable-regex:
+                  metavariable: $RECV
+                  regex: '^(?!(?:[\w.]+\.)?\w*Extensions$)'
+          - patterns:
+              - pattern-either:
+                  - pattern: $EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: $EXT.$RAW<$T>($RECV, $SQL, ...)
+                  - pattern: $NS1.$NS2.$EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: $NS1.$NS2.$EXT.$RAW<$T>($RECV, $SQL, ...)
+                  - pattern: Microsoft.EntityFrameworkCore.$EXT.$RAW($RECV, $SQL, ...)
+                  - pattern: Microsoft.EntityFrameworkCore.$EXT.$RAW<$T>($RECV, $SQL, ...)
+              - metavariable-regex:
+                  metavariable: $EXT
+                  regex: '(^|\.)\w*Extensions$'
+          - pattern: $RAW($RECV, $SQL, ...)
+          - pattern: $RAW<$T>($RECV, $SQL, ...)
+      - metavariable-regex:
+          metavariable: $RAW
+          regex: ^(FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw)$
+      - metavariable-pattern:
+          metavariable: $SQL
+          patterns:
+            - pattern: $ANY
+            - pattern-not: '"..."'
+      - focus-metavariable: $SQL
 
   - id: alias-react-dangerously-set-inner-html
     languages: [typescript, javascript]
