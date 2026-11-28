@@ -148,3 +148,23 @@ Runner image: `ubuntu-24.04` (GitHub-hosted, included in GitHub Free minutes).
 | Package | Version | Finding | Severity | Fix | Status |
 |---|---|---|---|---|---|
 | minimatch (via eslint 10.14.0, dev only) | 10.2.6 | CVE-2026-118764 — DoS via crafted glob pattern expansion | MEDIUM | 11.0.1 (major; eslint 10.14 requires `^10.2.6`) | **EX-03 approved 2026-11-27** (temporary acceptance, Control Room D-17; docs/REVIEW-GATES.md §5): Medium (subject to continued verification), ESLint development tooling only; owner security-reviewer, remediation devops; **expires 2026-12-31, no automatic extension**; target minimatch 11.0.1+; no forced override, no suppression, Trivy gate unchanged |
+
+### 7.6 T02 — database schema, migrations, roles, seeder (2026-11-28, branch `m1/02-schema`)
+
+Added by the `database` agent. Versions published on or before 2026-11-14; licences from the NuGet `licenseExpression` (verified again by the Trivy licence gate). No package from the avoid list (§5); no paid dependency.
+
+| Package / tool | Version | Published | License | Used by | Purpose |
+|---|---|---|---|---|---|
+| Microsoft.EntityFrameworkCore.Relational (+ EF Core, Abstractions, Analyzers transitive) | 10.0.15 | 2026-11-10 | MIT | Core.Companies/Identity/Audit/AspNetCore, Connect.Runtime, Crm | ORM, migrations |
+| Npgsql.EntityFrameworkCore.PostgreSQL (+ Npgsql 10.0.3) | 10.0.3 | 2026-07-10 (Npgsql 2026-05-27) | PostgreSQL | Core.AspNetCore, Connect.Runtime, Crm | PostgreSQL provider |
+| EFCore.NamingConventions | 10.0.1 | 2026-01-22 | Apache-2.0 | same | snake_case tables/columns/constraints |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore (+ Microsoft.Extensions.Identity.Core/Stores) | 10.0.15 | 2026-11-10 | MIT | Core.AspNetCore | Identity user tables (ADR-0005) |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore (+ DataProtection, Cryptography.*) | 10.0.15 | 2026-11-10 | MIT | Core.AspNetCore | `core.data_protection_keys` (ADR-0005) |
+| Microsoft.EntityFrameworkCore.Design (PrivateAssets=all) | 10.0.15 | 2026-11-10 | MIT | tools/Alias.Seed only (design-time startup project; not in the host) | `dotnet ef migrations add` |
+| dotnet-ef (local tool, `dotnet-tools.json`) | 10.0.15 | 2026-11-10 | MIT | developers | migration scaffolding |
+| Testcontainers.PostgreSql (+ Testcontainers 4.16.0) | 4.16.0 | 2026-10-08 | MIT | tests/Alias.Crm.IntegrationTests | disposable PostgreSQL |
+| Docker image `postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b` | 18.6 | 2026-11-05 (image build) | PostgreSQL License (image: various OSS) | tests only (pinned in `PostgresFixture.Image`) | real PostgreSQL 18 |
+
+**Why 10.0.15 and not 10.0.12 (the installed runtime):** `Microsoft.AspNetCore.DataProtection` 10.0.12 pulls `System.Security.Cryptography.Xml` and `System.Security.Cryptography.Pkcs` 10.0.12, which carry HIGH advisories (GHSA-r955-8q5j-3h83, GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj, GHSA-846f-f764-76mx) fixed in 10.0.13+; NuGet audit failed the restore. `Microsoft.AspNetCore.Mvc.Testing` stays at 10.0.12 (T01). **Note for devops (not verified here):** the installed shared runtime 10.0.12 probably ships the same `System.Security.Cryptography.Xml` build inside `Microsoft.AspNetCore.App`; check the runtime advisories and move SDK/runtime to a 10.0.13+ patch if affected (`global.json` is outside this task).
+
+Transitive packages new in the lock files (all MIT unless noted): Testcontainers chain — `Docker.DotNet.Enhanced*` 4.3.3, `BouncyCastle.Cryptography` 2.7.0, `SSH.NET` 2026.0.0, `SharpZipLib` 1.4.2, `Newtonsoft.Json` 13.0.4 (tests only); EF Design chain (seeder/design time only) — `Microsoft.CodeAnalysis.*` 5.0.0 / Analyzers 3.11.0, `Microsoft.Build.Framework` 18.0.2, `Microsoft.VisualStudio.SolutionPersistence` 1.0.52, `Mono.TextTemplating` 3.0.0, `System.CodeDom` 6.0.0, `System.Composition*` 9.0.0, `Humanizer.Core` 2.14.1; runtime chain — `Microsoft.Extensions.*` 10.0.15, `System.Security.Cryptography.Xml/Pkcs` 10.0.15.
