@@ -7,7 +7,11 @@ export interface ToastMessage {
   readonly title: string;
   readonly description?: string;
   readonly tone?: StatusTone;
-  /** Milliseconds before the toast closes (default 6000; paused while hovered or focused). */
+  /**
+   * Milliseconds before the toast closes (default 6000; paused while hovered or focused). Ignored for
+   * `danger`: error toasts stay until the user closes them. Errors about a form field belong inline in the
+   * Field (FieldError), not only in a toast.
+   */
   readonly duration?: number;
 }
 

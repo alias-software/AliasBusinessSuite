@@ -30,18 +30,26 @@ describe("CRM App", () => {
     expect(document.title).toBe("ALIAS CRM");
   });
 
-  it("switches to Arabic right-to-left with the keyboard", async () => {
+  it("switches to Arabic right-to-left with the keyboard only", async () => {
     const user = userEvent.setup();
     renderApp();
-    screen.getByRole("button", { name: /Changer de langue/ }).focus();
+    // Tab order: skip link, wordmark, language switcher.
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe("Aller au contenu principal");
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
     await user.keyboard("{Enter}");
-    await user.click(screen.getByRole("menuitemradio", { name: "العربية" }));
+    // Focus starts on the first item (French); Arabic is two items down.
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await act(async () => {
       await Promise.resolve();
     });
     expect(document.documentElement.lang).toBe("ar");
     expect(document.documentElement.dir).toBe("rtl");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("مرحبًا بك في ALIAS CRM");
+    // Focus returns to the switcher, now labelled in Arabic.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /تغيير اللغة/ }));
   });
 
   it("has no serious or critical axe violations", async () => {

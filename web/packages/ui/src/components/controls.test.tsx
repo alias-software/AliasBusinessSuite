@@ -29,7 +29,7 @@ describe("Button", () => {
     await expectNoSeriousA11yViolations();
   });
 
-  it("is busy and disabled while loading", async () => {
+  it("is busy, aria-disabled and inert to activation while loading, but stays focusable", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
     renderWithI18n(
@@ -37,11 +37,13 @@ describe("Button", () => {
         Enregistrer
       </Button>,
     );
-    const button = screen.getByRole("button", { name: "Enregistrer" });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Enregistrer" });
     expect(button.getAttribute("aria-busy")).toBe("true");
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.disabled).toBe(false);
     await user.click(button);
     expect(onClick).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toBe("Chargement en cours…");
   });
 
   it("renders a link with button styles (asChild)", () => {

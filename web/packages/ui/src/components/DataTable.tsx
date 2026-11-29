@@ -71,122 +71,127 @@ export function DataTable<TRow extends RowData>({
   const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
   const primaryId = (columns.find((column) => column.primary) ?? columns[0])?.id;
 
-  if (!loading && data.length === 0) {
-    return <div className={className}>{empty ?? <EmptyState />}</div>;
-  }
-
   const alignClass = (id: string) => (byId.get(id)?.align === "end" ? "text-end" : "text-start");
+  const isEmpty = !loading && data.length === 0;
 
   return (
-    <div className={className} aria-busy={loading || undefined}>
-      {loading ? (
-        <p role="status" className="sr-only">
-          {t("table.loading")}
-        </p>
-      ) : null}
-
-      {/* Tablet and desktop: semantic table */}
-      <div className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block">
-        <table className="w-full border-collapse text-sm">
-          <caption
-            className={showCaption ? "px-4 py-3 text-start font-semibold text-fg" : "sr-only"}
+    <div className={className}>
+      {/* Persistent live region (outside the busy area): its text changes when loading starts/ends. */}
+      <p role="status" className="sr-only">
+        {loading ? t("table.loading") : ""}
+      </p>
+      {isEmpty ? (empty ?? <EmptyState />) : null}
+      {isEmpty ? null : (
+        <div aria-busy={loading || undefined}>
+          {/* Tablet and desktop: semantic table; the scroller is focusable so keyboard users can scroll it. */}
+          <div
+            role="region"
+            aria-label={caption}
+            tabIndex={0}
+            className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block"
           >
-            {caption}
-          </caption>
-          <thead className="bg-(--alias-table-header-bg)">
-            {table.getHeaderGroups().map((group) => (
-              <tr key={group.id}>
-                {group.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    scope="col"
-                    className={cn(
-                      "h-(--alias-table-row-height) border-b border-border px-4 font-semibold whitespace-nowrap text-fg-muted",
-                      alignClass(header.column.id),
-                    )}
-                  >
-                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
-                  </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {loading
-              ? Array.from({ length: skeletonRows }, (_, index) => (
-                  <tr key={`skeleton-${String(index)}`} aria-hidden="true">
-                    {columns.map((column) => (
-                      <td
-                        key={column.id}
-                        className="h-(--alias-table-row-height) border-b border-border px-4"
-                      >
-                        <Skeleton className="h-4 w-full" />
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              : table.getRowModel().rows.map((row) => (
-                  <tr key={row.id} className="hover:bg-surface-hover">
-                    {row.getAllCells().map((cell) => (
-                      <td
-                        key={cell.id}
+            <table className="w-full border-collapse text-sm">
+              <caption
+                className={showCaption ? "px-4 py-3 text-start font-semibold text-fg" : "sr-only"}
+              >
+                {caption}
+              </caption>
+              <thead className="bg-(--alias-table-header-bg)">
+                {table.getHeaderGroups().map((group) => (
+                  <tr key={group.id}>
+                    {group.headers.map((header) => (
+                      <th
+                        key={header.id}
+                        scope="col"
                         className={cn(
-                          "h-(--alias-table-row-height) border-b border-border px-4 text-fg",
-                          alignClass(cell.column.id),
+                          "h-(--alias-table-row-height) border-b border-border px-4 font-semibold whitespace-nowrap text-fg-muted",
+                          alignClass(header.column.id),
                         )}
                       >
-                        <table.FlexRender cell={cell} />
-                      </td>
+                        {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                      </th>
                     ))}
                   </tr>
                 ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Mobile: one card per row, header labels repeated as field names */}
-      <ul aria-label={caption} className="flex flex-col gap-3 md:hidden">
-        {loading
-          ? Array.from({ length: 3 }, (_, index) => (
-              <li
-                key={`skeleton-${String(index)}`}
-                aria-hidden="true"
-                className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4"
-              >
-                <Skeleton className="h-5 w-1/2" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-2/3" />
-              </li>
-            ))
-          : table.getRowModel().rows.map((row) => {
-              const cells = row.getAllCells();
-              const primary = cells.find((cell) => cell.column.id === primaryId);
-              return (
-                <li
-                  key={row.id}
-                  className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4 shadow-raised"
-                >
-                  {primary ? (
-                    <div className="text-base font-semibold text-fg">
-                      <table.FlexRender cell={primary} />
-                    </div>
-                  ) : null}
-                  <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 text-sm">
-                    {cells
-                      .filter((cell) => cell.column.id !== primaryId)
-                      .map((cell) => (
-                        <div key={cell.id} className="contents">
-                          <dt className="text-fg-muted">{byId.get(cell.column.id)?.header}</dt>
-                          <dd className="min-w-0 text-fg">
+              </thead>
+              <tbody>
+                {loading
+                  ? Array.from({ length: skeletonRows }, (_, index) => (
+                      <tr key={`skeleton-${String(index)}`} aria-hidden="true">
+                        {columns.map((column) => (
+                          <td
+                            key={column.id}
+                            className="h-(--alias-table-row-height) border-b border-border px-4"
+                          >
+                            <Skeleton className="h-4 w-full" />
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  : table.getRowModel().rows.map((row) => (
+                      <tr key={row.id} className="hover:bg-surface-hover">
+                        {row.getAllCells().map((cell) => (
+                          <td
+                            key={cell.id}
+                            className={cn(
+                              "h-(--alias-table-row-height) border-b border-border px-4 text-fg",
+                              alignClass(cell.column.id),
+                            )}
+                          >
                             <table.FlexRender cell={cell} />
-                          </dd>
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile: one card per row, header labels repeated as field names */}
+          <ul aria-label={caption} className="flex flex-col gap-3 md:hidden">
+            {loading
+              ? Array.from({ length: 3 }, (_, index) => (
+                  <li
+                    key={`skeleton-${String(index)}`}
+                    aria-hidden="true"
+                    className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4"
+                  >
+                    <Skeleton className="h-5 w-1/2" />
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-2/3" />
+                  </li>
+                ))
+              : table.getRowModel().rows.map((row) => {
+                  const cells = row.getAllCells();
+                  const primary = cells.find((cell) => cell.column.id === primaryId);
+                  return (
+                    <li
+                      key={row.id}
+                      className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4 shadow-raised"
+                    >
+                      {primary ? (
+                        <div className="text-base font-semibold text-fg">
+                          <table.FlexRender cell={primary} />
                         </div>
-                      ))}
-                  </dl>
-                </li>
-              );
-            })}
-      </ul>
+                      ) : null}
+                      <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 text-sm">
+                        {cells
+                          .filter((cell) => cell.column.id !== primaryId)
+                          .map((cell) => (
+                            <div key={cell.id} className="contents">
+                              <dt className="text-fg-muted">{byId.get(cell.column.id)?.header}</dt>
+                              <dd className="min-w-0 text-fg">
+                                <table.FlexRender cell={cell} />
+                              </dd>
+                            </div>
+                          ))}
+                      </dl>
+                    </li>
+                  );
+                })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

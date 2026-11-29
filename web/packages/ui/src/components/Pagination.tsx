@@ -16,7 +16,8 @@ export interface PaginationProps {
 
 /**
  * Previous/next pagination for server-paged lists. Numbers use the locale formatting; the chevrons mirror
- * in right-to-left layouts (previous points to the right in Arabic).
+ * in right-to-left layouts (previous points to the right in Arabic). At the first/last page the button
+ * stays focusable (`aria-disabled`) so focus never drops out of the navigation.
  */
 export function Pagination({
   page,
@@ -55,7 +56,8 @@ export function Pagination({
         <Button
           variant="secondary"
           size="sm"
-          disabled={current <= 1}
+          // aria-disabled (not disabled) keeps keyboard focus on the button at the first page.
+          aria-disabled={current <= 1}
           onClick={() => {
             onPageChange(current - 1);
           }}
@@ -66,7 +68,7 @@ export function Pagination({
         <Button
           variant="secondary"
           size="sm"
-          disabled={current >= safeCount}
+          aria-disabled={current >= safeCount}
           onClick={() => {
             onPageChange(current + 1);
           }}

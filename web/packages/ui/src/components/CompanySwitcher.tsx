@@ -26,7 +26,20 @@ export interface CompanySwitcherProps {
  * View component for the company switcher (ADR-0004: the active company scopes every request). Props
  * only: the data and the switch request are wired to the API in T07b. One company: shown without a menu.
  */
-export function CompanySwitcher({
+export function CompanySwitcher(props: CompanySwitcherProps) {
+  const { t } = useTranslation("ui");
+  return (
+    <>
+      {/* Persistent live region: announces the loading state without being re-inserted with its text. */}
+      <span role="status" className="sr-only">
+        {props.loading ? t("company.loading") : ""}
+      </span>
+      <CompanySwitcherView {...props} />
+    </>
+  );
+}
+
+function CompanySwitcherView({
   companies,
   currentId,
   onSelect,
@@ -43,9 +56,8 @@ export function CompanySwitcher({
 
   if (loading) {
     return (
-      <span role="status" className={staticClass}>
+      <span className={staticClass}>
         <Building2 aria-hidden="true" className="size-4 shrink-0" />
-        <span className="sr-only">{t("company.loading")}</span>
         <span
           aria-hidden="true"
           className="h-3 w-24 animate-pulse rounded-control bg-surface-sunken"
@@ -68,7 +80,7 @@ export function CompanySwitcher({
       <span className={cn(staticClass, "text-fg")}>
         <Building2 aria-hidden="true" className="size-4 shrink-0" />
         <span className="sr-only">{t("company.current", { company: current.name })}</span>
-        <span aria-hidden="true" className="max-w-48 truncate">
+        <span aria-hidden="true" title={current.name} className="max-w-48 truncate">
           {current.name}
         </span>
       </span>
@@ -86,7 +98,9 @@ export function CompanySwitcher({
           aria-label={t("company.change", { company: currentName })}
           icon={<Building2 aria-hidden="true" />}
         >
-          <span className="hidden max-w-48 truncate sm:inline">{currentName}</span>
+          <span title={currentName} className="hidden max-w-48 truncate sm:inline">
+            {currentName}
+          </span>
           <ChevronsUpDown aria-hidden="true" className="text-fg-muted" />
         </Button>
       </Menu.Trigger>
@@ -107,7 +121,9 @@ export function CompanySwitcher({
                   </Menu.ItemIndicator>
                 </span>
                 <span className="flex min-w-0 flex-col py-1.5">
-                  <span className="truncate">{company.name}</span>
+                  <span title={company.name} className="truncate">
+                    {company.name}
+                  </span>
                   {company.detail ? (
                     <span className="truncate text-xs font-normal text-fg-muted">
                       {company.detail}

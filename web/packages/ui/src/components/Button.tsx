@@ -1,3 +1,4 @@
+import { useTranslation } from "@alias/i18n";
 import { Slot } from "@radix-ui/react-slot";
 import { LoaderCircle } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
@@ -6,8 +7,14 @@ import { buttonClassName, type ButtonSize, type ButtonVariant } from "./button-s
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: ButtonVariant;
   readonly size?: ButtonSize;
-  /** Shows a spinner, marks the button busy and prevents a second submission. */
+  /**
+   * Shows a spinner and ignores activation (no second submission) while keeping the button focusable
+   * (`aria-disabled`, not `disabled`, so keyboard focus is not lost). When the prop is set, a polite status
+   * region next to the button announces the loading text.
+   */
   readonly loading?: boolean;
+  /** Announced while loading (translated); default "Loading…". */
+  readonly loadingLabel?: string;
   /** Icon before the label (mirrors automatically only if you add `rtl:-scale-x-100`). */
   readonly icon?: ReactNode;
   /** Render the child element (e.g. a router link) with the button styles. */
@@ -15,39 +22,64 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly ref?: Ref<HTMLButtonElement>;
 }
 
-/** Button with primary/secondary/ghost/danger variants; type="button" unless set otherwise. */
+/**
+ * Button with primary/secondary/ghost/danger variants; type="button" unless set otherwise. With
+ * `aria-disabled` (or while loading) it stays focusable but ignores clicks and form submission.
+ */
 export function Button({
   variant = "primary",
   size = "md",
-  loading = false,
+  loading,
+  loadingLabel,
   icon,
   asChild = false,
   className,
   children,
   disabled,
   type,
+  onClick,
   ref,
   ...props
 }: ButtonProps) {
+  const { t } = useTranslation("ui");
   const classes = buttonClassName(variant, size, className);
+  const busy = loading === true;
+  const ariaDisabled = props["aria-disabled"];
+  const inactive = busy || ariaDisabled === true || ariaDisabled === "true";
   if (asChild) {
     return (
-      <Slot className={classes} ref={ref} {...props}>
+      <Slot className={classes} ref={ref} onClick={onClick} {...props}>
         {children}
       </Slot>
     );
   }
   return (
-    <button
-      ref={ref}
-      type={type ?? "button"}
-      className={classes}
-      disabled={disabled === true || loading}
-      aria-busy={loading || undefined}
-      {...props}
-    >
-      {loading ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : icon}
-      {children}
-    </button>
+    <>
+      <button
+        ref={ref}
+        type={type ?? "button"}
+        className={classes}
+        disabled={disabled}
+        {...props}
+        aria-disabled={inactive || undefined}
+        aria-busy={busy || undefined}
+        onClick={(event) => {
+          if (inactive) {
+            // Also stops the implicit submission of a form.
+            event.preventDefault();
+            return;
+          }
+          onClick?.(event);
+        }}
+      >
+        {busy ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : icon}
+        {children}
+      </button>
+      {loading === undefined ? null : (
+        <span role="status" className="sr-only">
+          {busy ? (loadingLabel ?? t("loading.label")) : ""}
+        </span>
+      )}
+    </>
   );
 }

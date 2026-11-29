@@ -20,17 +20,18 @@ afterEach(() => {
 });
 
 describe("loading state", () => {
-  it("announces loading politely and hides the skeletons from assistive technology", async () => {
+  it("hides the skeletons from assistive technology and keeps the text (no provider)", async () => {
     const { container } = renderWithI18n(<LoadingState />);
-    const status = screen.getByRole("status");
-    expect(status.textContent).toBe("Chargement en cours…");
+    // Outside an AnnouncerProvider there is no live region: no region inserted together with its text.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(container.textContent).toBe("Chargement en cours…");
     expect(container.querySelectorAll("[aria-hidden='true']")).toHaveLength(3);
     await expectNoSeriousA11yViolations();
   });
 
   it("is translated (Arabic)", () => {
-    renderWithI18n(<LoadingState lines={1} />, { locale: "ar" });
-    expect(screen.getByRole("status").textContent).toBe("جارٍ التحميل…");
+    const { container } = renderWithI18n(<LoadingState lines={1} />, { locale: "ar" });
+    expect(container.textContent).toBe("جارٍ التحميل…");
   });
 
   it("Skeleton is decorative", () => {

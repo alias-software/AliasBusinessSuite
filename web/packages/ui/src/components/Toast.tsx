@@ -1,4 +1,4 @@
-import { useTranslation } from "@alias/i18n";
+import { useLocale, useTranslation } from "@alias/i18n";
 import * as ToastPrimitive from "@radix-ui/react-toast";
 import { X } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
@@ -17,6 +17,7 @@ export interface ToastProviderProps {
 /** Hosts the notification region (bottom end corner; F8 moves focus to it). Wrap the app once. */
 export function ToastProvider({ children }: ToastProviderProps) {
   const { t } = useTranslation("ui");
+  const { direction } = useLocale();
   const [toasts, setToasts] = useState<readonly ToastEntry[]>([]);
   const nextId = useRef(1);
 
@@ -33,7 +34,13 @@ export function ToastProvider({ children }: ToastProviderProps) {
 
   return (
     <ToastContext.Provider value={api}>
-      <ToastPrimitive.Provider label={t("toast.region", { hotkey: "F8" })} duration={6000}>
+      <ToastPrimitive.Provider
+        // Prefix of the screen-reader announcement of each toast.
+        label={t("toast.label")}
+        duration={6000}
+        // Swipe towards the end edge to dismiss: right in French/English, left in Arabic.
+        swipeDirection={direction === "rtl" ? "left" : "right"}
+      >
         {children}
         {toasts.map((toast) => {
           const tone = toast.tone ?? "info";
@@ -42,12 +49,13 @@ export function ToastProvider({ children }: ToastProviderProps) {
             <ToastPrimitive.Root
               key={toast.id}
               type={tone === "danger" ? "foreground" : "background"}
-              {...(toast.duration === undefined ? {} : { duration: toast.duration })}
+              // Errors stay until dismissed (no auto-dismiss, WCAG 2.2.1); others close after `duration`.
+              duration={tone === "danger" ? Infinity : (toast.duration ?? 6000)}
               onOpenChange={(open) => {
                 if (!open) remove(toast.id);
               }}
               className={cn(
-                "flex w-full items-start gap-3 rounded-container border p-4 shadow-overlay",
+                "pointer-events-auto flex w-full items-start gap-3 rounded-container border p-4 shadow-overlay",
                 toneClasses[tone],
               )}
             >
@@ -73,7 +81,12 @@ export function ToastProvider({ children }: ToastProviderProps) {
             </ToastPrimitive.Root>
           );
         })}
-        <ToastPrimitive.Viewport className="fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4" />
+        {/* The empty viewport lets clicks through, so it never blocks controls in the bottom-end corner. */}
+        <ToastPrimitive.Viewport
+          // Name of the notification region; Radix substitutes the {hotkey} placeholder (F8).
+          label={t("toast.region", { hotkey: "{hotkey}" })}
+          className="pointer-events-none fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4"
+        />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   );

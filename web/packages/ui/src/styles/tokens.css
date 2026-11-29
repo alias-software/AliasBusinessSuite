@@ -157,6 +157,7 @@
 
   /* Application shell */
   --alias-shell-header-height: 3.5rem;
+  --alias-scroll-padding-gap: 0.5rem;
   --alias-shell-nav-width: 16rem;
   --alias-shell-content-max-width: 90rem;
 

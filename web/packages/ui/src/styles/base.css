@@ -4,9 +4,17 @@
     font-family: var(--alias-font-sans);
     color: var(--alias-color-fg);
     background-color: var(--alias-color-canvas);
-    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* Anchors and focused elements are not hidden under the sticky AppShell header (WCAG 2.4.11). */
+    scroll-padding-block-start: calc(
+      var(--alias-shell-header-height) + var(--alias-scroll-padding-gap)
+    );
+  }
+
+  /* Inter stylistic sets (single-storey a, open digits) — Latin text only, not the Arabic face. */
+  html:not(:lang(ar)) {
+    font-feature-settings: "cv11", "ss01";
   }
 
   /* One consistent, always-visible keyboard focus indicator (WCAG 2.4.7, 2.4.11). */

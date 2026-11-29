@@ -3,6 +3,7 @@ import { Menu as MenuIcon, type LucideIcon } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { Logo } from "../../brand/Logo";
 import { cn } from "../cn";
+import { AnnouncerProvider } from "./Announcer";
 import { Drawer, DrawerContent, DrawerTrigger } from "./Drawer";
 import { IconButton } from "./IconButton";
 import { OfflineBanner } from "./OfflineBanner";
@@ -58,7 +59,9 @@ function NavigationList({
               )}
             >
               {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
-              <span className="truncate">{item.label}</span>
+              <span title={item.label} className="truncate">
+                {item.label}
+              </span>
             </a>
           </li>
         );
@@ -68,8 +71,8 @@ function NavigationList({
 }
 
 /**
- * Application frame: skip link, header (menu button, wordmark, end-side controls), offline banner, main
- * navigation and content. Desktop (≥ 1024 px): persistent navigation column on the start side; tablet and
+ * Application frame: skip link, header (menu button, wordmark, end-side controls, offline banner inside
+ * the banner landmark), main navigation, content and the app's persistent live region (AnnouncerProvider). Desktop (≥ 1024 px): persistent navigation column on the start side; tablet and
  * mobile: the navigation opens in a start-side drawer. Content width is capped for readability.
  */
 export function AppShell({
@@ -88,58 +91,63 @@ export function AppShell({
   };
 
   return (
-    <div className="min-h-dvh bg-canvas text-fg">
-      <a
-        href={`#${mainContentId}`}
-        className="sr-only rounded-control bg-surface px-4 py-2 text-sm font-semibold text-fg shadow-overlay focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-50"
-      >
-        {t("shell.skipToContent")}
-      </a>
-
-      <header className="sticky top-0 z-30 flex h-(--alias-shell-header-height) items-center gap-2 border-b border-border bg-surface px-3 md:px-4">
-        {hasNavigation ? (
-          <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
-            <DrawerTrigger asChild>
-              <IconButton
-                label={t("shell.openNavigation")}
-                icon={<MenuIcon />}
-                className="lg:hidden"
-              />
-            </DrawerTrigger>
-            <DrawerContent side="start" title={t("shell.navigation")}>
-              <nav aria-label={t("shell.navigation")}>
-                <NavigationList items={navigation} onActivate={activate} />
-              </nav>
-            </DrawerContent>
-          </Drawer>
-        ) : null}
+    <AnnouncerProvider>
+      <div className="min-h-dvh bg-canvas text-fg">
         <a
-          href={homeHref}
-          aria-label={t("brand.home")}
-          className="inline-flex h-(--alias-control-height-md) items-center rounded-control px-2"
+          href={`#${mainContentId}`}
+          className="sr-only rounded-control bg-surface px-4 py-2 text-sm font-semibold text-fg shadow-overlay focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-50"
         >
-          <Logo />
+          {t("shell.skipToContent")}
         </a>
-        <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-2">{headerEnd}</div>
-      </header>
 
-      <OfflineBanner />
-
-      <div className="flex">
-        {hasNavigation ? (
-          <nav
-            aria-label={t("shell.navigation")}
-            className="sticky top-(--alias-shell-header-height) hidden h-[calc(100dvh_-_var(--alias-shell-header-height))] w-(--alias-shell-nav-width) shrink-0 overflow-y-auto border-e border-border bg-surface p-3 lg:block"
-          >
-            <NavigationList items={navigation} onActivate={activate} />
-          </nav>
-        ) : null}
-        <main id={mainContentId} tabIndex={-1} className="min-w-0 flex-1">
-          <div className="mx-auto w-full max-w-(--alias-shell-content-max-width) px-4 py-6 md:px-6 lg:px-8">
-            {children}
+        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+          <div className="flex h-(--alias-shell-header-height) items-center gap-2 px-3 md:px-4">
+            {hasNavigation ? (
+              <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
+                <DrawerTrigger asChild>
+                  <IconButton
+                    label={t("shell.openNavigation")}
+                    icon={<MenuIcon />}
+                    className="lg:hidden"
+                  />
+                </DrawerTrigger>
+                {/* Dialog named "Menu"; the navigation landmark inside keeps its own name. */}
+                <DrawerContent side="start" title={t("shell.menu")}>
+                  <nav aria-label={t("shell.navigation")}>
+                    <NavigationList items={navigation} onActivate={activate} />
+                  </nav>
+                </DrawerContent>
+              </Drawer>
+            ) : null}
+            <a
+              href={homeHref}
+              aria-label={t("brand.home")}
+              className="inline-flex h-(--alias-control-height-md) items-center rounded-control px-2"
+            >
+              <Logo />
+            </a>
+            <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-2">{headerEnd}</div>
           </div>
-        </main>
+          <OfflineBanner />
+        </header>
+
+        <div className="flex">
+          {hasNavigation ? (
+            <nav
+              aria-label={t("shell.navigation")}
+              className="sticky top-(--alias-shell-header-height) hidden h-[calc(100dvh_-_var(--alias-shell-header-height))] w-(--alias-shell-nav-width) shrink-0 overflow-y-auto border-e border-border bg-surface p-3 lg:block"
+            >
+              <NavigationList items={navigation} onActivate={activate} />
+            </nav>
+          ) : null}
+          {/* tabIndex -1: target of the skip link; no focus ring on the whole region (focus is programmatic). */}
+          <main id={mainContentId} tabIndex={-1} className="min-w-0 flex-1 outline-none">
+            <div className="mx-auto w-full max-w-(--alias-shell-content-max-width) px-4 py-6 md:px-6 lg:px-8">
+              {children}
+            </div>
+          </main>
+        </div>
       </div>
-    </div>
+    </AnnouncerProvider>
   );
 }

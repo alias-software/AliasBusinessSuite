@@ -72,8 +72,11 @@ describe("DataTable", () => {
         loading
       />,
     );
-    expect(container.firstElementChild?.getAttribute("aria-busy")).toBe("true");
-    expect(screen.getByRole("status").textContent).toBe("Chargement des données…");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("Chargement des données…");
+    // aria-busy marks the table area only, never the live region (review F3).
+    expect(status.closest("[aria-busy]")).toBeNull();
+    expect(container.querySelector("[aria-busy='true']")?.querySelector("table")).not.toBeNull();
   });
 
   it("shows the empty state when there is no data", () => {
@@ -114,7 +117,11 @@ describe("Pagination", () => {
     expect(nav.textContent).toContain("Page 1 sur 7");
     expect(nav.textContent).toContain("1–20 sur 135");
     const previous = screen.getByRole<HTMLButtonElement>("button", { name: "Page précédente" });
-    expect(previous.disabled).toBe(true);
+    expect(previous.getAttribute("aria-disabled")).toBe("true");
+    await user.click(previous);
+    expect(onPageChange).not.toHaveBeenCalled();
+    // The click focused "previous" (aria-disabled buttons stay focusable); Tab moves to "next".
+    expect(document.activeElement).toBe(previous);
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Page suivante" }));
     await user.keyboard("{Enter}");
@@ -130,9 +137,9 @@ describe("Pagination", () => {
     expect(screen.getByRole("navigation", { name: "ترقيم الصفحات" }).textContent).toContain(
       "الصفحة 7 من 7",
     );
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "الصفحة التالية" }).disabled).toBe(
-      true,
-    );
+    expect(
+      screen.getByRole("button", { name: "الصفحة التالية" }).getAttribute("aria-disabled"),
+    ).toBe("true");
     const icons = [...container.querySelectorAll("svg")];
     expect(icons).toHaveLength(2);
     expect(

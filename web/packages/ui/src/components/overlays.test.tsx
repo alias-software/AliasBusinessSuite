@@ -222,7 +222,11 @@ describe("CompanySwitcher", () => {
     rerender(<CompanySwitcher companies={[]} currentId={undefined} onSelect={vi.fn()} />);
     expect(screen.getByText("Aucune société disponible")).toBeTruthy();
 
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
     rerender(<CompanySwitcher companies={[]} currentId={undefined} onSelect={vi.fn()} loading />);
-    expect(screen.getByRole("status").textContent).toContain("Chargement des sociétés…");
+    // Same persistent live region, its text changes (review F3).
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("Chargement des sociétés…");
   });
 });

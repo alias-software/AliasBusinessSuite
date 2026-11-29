@@ -58,7 +58,9 @@ describe("AppShell", () => {
     const menuButton = screen.getByRole("button", { name: "Ouvrir le menu de navigation" });
     expect(menuButton.className).toMatch(/\blg:hidden\b/);
     await user.click(menuButton);
-    const drawer = screen.getByRole("dialog", { name: "Navigation principale" });
+    const drawer = screen.getByRole("dialog", { name: "Menu" });
+    // The dialog and the navigation landmark inside it have distinct names (review F13).
+    expect(within(drawer).getByRole("navigation", { name: "Navigation principale" })).toBeTruthy();
     // Start side: the left in French, the right in Arabic.
     expect(drawer.className).toMatch(/\bstart-0\b/);
     await user.click(within(drawer).getByRole("link", { name: "Contacts" }));

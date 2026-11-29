@@ -3,7 +3,6 @@
     "home": "ALIAS — الصفحة الرئيسية"
   },
   "actions": {
-    "close": "إغلاق",
     "retry": "إعادة المحاولة"
   },
   "select": {
@@ -16,6 +15,7 @@
     "close": "إغلاق اللوحة"
   },
   "toast": {
+    "label": "إشعار",
     "region": "الإشعارات ({{hotkey}})",
     "close": "إغلاق الإشعار",
     "tone": {
@@ -59,7 +59,7 @@
     "skipToContent": "الانتقال إلى المحتوى الرئيسي",
     "navigation": "التنقل الرئيسي",
     "openNavigation": "فتح قائمة التنقل",
-    "closeNavigation": "إغلاق قائمة التنقل"
+    "menu": "القائمة"
   },
   "language": {
     "change": "تغيير اللغة — اللغة الحالية: {{language}}"

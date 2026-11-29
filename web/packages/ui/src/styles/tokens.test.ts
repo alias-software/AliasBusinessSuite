@@ -94,4 +94,21 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
       /:focus-visible\s*\{[^}]*outline:\s*var\(--alias-focus-ring-width\) solid var\(--alias-color-focus\)/,
     );
   });
+
+  it("reduces motion when the user asks for it (WCAG 2.3.3)", () => {
+    expect(baseCss).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{[^]*animation-duration:\s*1ms !important[^]*transition-duration:\s*1ms !important/,
+    );
+  });
+
+  it("keeps focused elements clear of the sticky header (review F5, WCAG 2.4.11)", () => {
+    expect(baseCss).toMatch(
+      /scroll-padding-block-start:\s*calc\(\s*var\(--alias-shell-header-height\) \+ var\(--alias-scroll-padding-gap\)\s*\)/,
+    );
+    expect(resolve("--alias-shell-header-height")).toBe("3.5rem");
+  });
+
+  it("applies the Inter stylistic sets to Latin text only (review F13)", () => {
+    expect(baseCss).toMatch(/html:not\(:lang\(ar\)\)\s*\{\s*font-feature-settings/);
+  });
 });

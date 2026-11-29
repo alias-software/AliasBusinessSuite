@@ -1,5 +1,7 @@
 import { useTranslation } from "@alias/i18n";
+import { useEffect } from "react";
 import { cn } from "../cn";
+import { useAnnounce } from "./announcer-context";
 
 export interface SkeletonProps {
   /** Size and shape with utilities, e.g. "h-4 w-32". */
@@ -24,12 +26,24 @@ export interface LoadingStateProps {
   readonly className?: string;
 }
 
-/** Loading state of a view: skeleton lines plus a polite status message for screen readers. */
+/**
+ * Loading state of a view: skeleton lines; the loading text is announced through the app's persistent
+ * live region (AnnouncerProvider, part of AppShell) and cleared when loading ends. Outside a provider the
+ * text is only available as visually hidden content.
+ */
 export function LoadingState({ label, lines = 3, className }: LoadingStateProps) {
   const { t } = useTranslation("ui");
+  const announce = useAnnounce();
+  const text = label ?? t("loading.label");
+  useEffect(() => {
+    announce?.(text);
+    return () => {
+      announce?.("");
+    };
+  }, [announce, text]);
   return (
-    <div role="status" aria-live="polite" className={cn("flex flex-col gap-3", className)}>
-      <span className="sr-only">{label ?? t("loading.label")}</span>
+    <div className={cn("flex flex-col gap-3", className)}>
+      <span className="sr-only">{text}</span>
       {Array.from({ length: lines }, (_, index) => (
         <Skeleton key={index} className={cn("h-4", index === lines - 1 ? "w-2/3" : "w-full")} />
       ))}

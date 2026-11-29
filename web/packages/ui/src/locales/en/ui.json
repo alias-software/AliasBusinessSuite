@@ -3,7 +3,6 @@
     "home": "ALIAS — home"
   },
   "actions": {
-    "close": "Close",
     "retry": "Try again"
   },
   "select": {
@@ -16,6 +15,7 @@
     "close": "Close panel"
   },
   "toast": {
+    "label": "Notification",
     "region": "Notifications ({{hotkey}})",
     "close": "Close notification",
     "tone": {
@@ -59,7 +59,7 @@
     "skipToContent": "Skip to main content",
     "navigation": "Main navigation",
     "openNavigation": "Open navigation menu",
-    "closeNavigation": "Close navigation menu"
+    "menu": "Menu"
   },
   "language": {
     "change": "Change language — current language: {{language}}"
