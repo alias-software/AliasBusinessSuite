@@ -1,6 +1,6 @@
 // Shared classes of the dropdown menus (language and company switchers).
 export const menuContentClassName =
-  "z-50 min-w-48 max-w-[min(calc(100vw_-_2rem),var(--alias-dialog-width))] rounded-container border border-border bg-surface p-1 text-fg shadow-overlay";
+  "z-50 min-w-48 max-w-[min(calc(100vw_-_var(--alias-overlay-viewport-gap)),var(--alias-dialog-width))] rounded-container border border-border bg-surface p-1 text-fg shadow-overlay";
 
 export const menuLabelClassName = "px-2 py-1.5 text-xs font-semibold text-fg-muted";
 

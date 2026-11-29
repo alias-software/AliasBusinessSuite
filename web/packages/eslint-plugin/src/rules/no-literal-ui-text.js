@@ -1,8 +1,12 @@
 // @ts-check
 /**
- * alias/no-literal-ui-text — every user-visible string goes through i18n (fr/en/ar). Reports JSX text and
- * user-visible string attributes (`aria-label`, `title`, `placeholder`, `alt`, …) that contain letters.
- * Brand names and other untranslatable words can be allowed with the `allow` option.
+ * alias/no-literal-ui-text — every user-visible string goes through i18n (fr/en/ar). Reports text that
+ * contains letters in:
+ *   - JSX text and JSX child expressions: `<p>Texte</p>`, `{"Texte"}`, `` {`Texte`} ``, `{ok ? "Oui" : "Non"}`;
+ *   - user-visible attributes of DOM elements and text props of components (`aria-label`, `title`,
+ *     `placeholder`, `alt`, `label`, `description`, `hint`, `caption`, `header`, `message`, …).
+ * Template literals with expressions are not reported (they usually wrap t() calls). Brand names and other
+ * untranslatable words can be allowed with the `allow` option.
  */
 
 const visibleAttributes = new Set([
@@ -15,9 +19,52 @@ const visibleAttributes = new Set([
   "placeholder",
   "alt",
   "label",
+  // Text props of the ALIAS components and common component conventions.
+  "description",
+  "hint",
+  "caption",
+  "header",
+  "heading",
+  "message",
+  "text",
+  "subtitle",
+  "tooltip",
+  "emptyLabel",
+  "loadingLabel",
 ]);
 
 const letters = /\p{L}/u;
+
+/**
+ * String values a JSX expression can show directly: literals, template literals without expressions, and
+ * the branches of conditional / logical expressions.
+ * @param {any} expression
+ * @returns {Array<{ node: any; text: string }>}
+ */
+function literalTexts(expression) {
+  if (!expression) return [];
+  switch (expression.type) {
+    case "Literal":
+      return typeof expression.value === "string"
+        ? [{ node: expression, text: expression.value }]
+        : [];
+    case "TemplateLiteral":
+      return expression.expressions.length === 0
+        ? [
+            {
+              node: expression,
+              text: expression.quasis.map((/** @type {any} */ q) => q.value.cooked ?? "").join(""),
+            },
+          ]
+        : [];
+    case "ConditionalExpression":
+      return [...literalTexts(expression.consequent), ...literalTexts(expression.alternate)];
+    case "LogicalExpression":
+      return literalTexts(expression.right);
+    default:
+      return [];
+  }
+}
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -40,7 +87,7 @@ export default {
     const options = /** @type {{ allow?: string[] } | undefined} */ (context.options[0]);
     const allow = new Set(options?.allow ?? []);
     /**
-     * @param {import("eslint").Rule.Node} node
+     * @param {any} node
      * @param {string} raw
      */
     const check = (node, raw) => {
@@ -54,18 +101,20 @@ export default {
         check(node, String(node.value));
       },
       /** @param {any} node */
+      JSXExpressionContainer(node) {
+        // Children only; attribute values are handled below.
+        if (node.parent?.type !== "JSXElement" && node.parent?.type !== "JSXFragment") return;
+        for (const { node: textNode, text } of literalTexts(node.expression)) check(textNode, text);
+      },
+      /** @param {any} node */
       JSXAttribute(node) {
-        const attribute = /** @type {any} */ (node);
-        const name = attribute.name?.name;
+        const name = node.name?.name;
         if (typeof name !== "string" || !visibleAttributes.has(name)) return;
-        const value = attribute.value;
+        const value = node.value;
         if (value?.type === "Literal" && typeof value.value === "string") check(value, value.value);
-        if (
-          value?.type === "JSXExpressionContainer" &&
-          value.expression.type === "Literal" &&
-          typeof value.expression.value === "string"
-        ) {
-          check(value.expression, value.expression.value);
+        if (value?.type === "JSXExpressionContainer") {
+          for (const { node: textNode, text } of literalTexts(value.expression))
+            check(textNode, text);
         }
       },
     };

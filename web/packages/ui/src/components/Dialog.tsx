@@ -40,7 +40,7 @@ export function DialogContent({
       <DialogPrimitive.Content
         className={cn(
           // Centred with inset + auto margins: no translate, so it is direction-independent.
-          "fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh_-_2rem)] w-[min(calc(100vw_-_2rem),var(--alias-dialog-width))] flex-col",
+          "fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh_-_var(--alias-overlay-viewport-gap))] w-[min(calc(100vw_-_var(--alias-overlay-viewport-gap)),var(--alias-dialog-width))] flex-col",
           "rounded-overlay border border-border bg-surface text-fg shadow-overlay",
           className,
         )}

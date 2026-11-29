@@ -25,7 +25,8 @@ export function tokenViolation(utility) {
   if (paletteUtility.test(utility)) return "palette";
   const arbitrary = utility.match(arbitraryValue);
   if (arbitrary) {
-    const value = arbitrary[1] ?? "";
+    // In Tailwind arbitrary values `_` stands for a space: `calc(100dvh_-_2rem)` contains `2rem`.
+    const value = (arbitrary[1] ?? "").replaceAll("_", " ");
     if (colorLiteral.test(value)) return "color";
     if (hardLength.test(value)) return "length";
   }

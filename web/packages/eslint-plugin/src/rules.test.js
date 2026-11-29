@@ -21,9 +21,9 @@ const tester = new RuleTester({
 describe("classTokens", () => {
   it("strips variants, the important flag and the negative prefix", () => {
     expect(classTokens("md:hover:!-ml-2  rtl:rotate-180 [margin-left:2px]")).toEqual([
-      { raw: "md:hover:!-ml-2", utility: "ml-2" },
-      { raw: "rtl:rotate-180", utility: "rotate-180" },
-      { raw: "[margin-left:2px]", utility: "[margin-left:2px]" },
+      { raw: "md:hover:!-ml-2", utility: "ml-2", variants: ["md", "hover"] },
+      { raw: "rtl:rotate-180", utility: "rotate-180", variants: ["rtl"] },
+      { raw: "[margin-left:2px]", utility: "[margin-left:2px]", variants: [] },
     ]);
   });
 });

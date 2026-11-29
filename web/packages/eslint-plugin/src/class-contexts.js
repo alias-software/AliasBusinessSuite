@@ -7,7 +7,11 @@
  *   - the arguments of a class helper call (`cn`, `clsx`, `twMerge`, `cva`, `tv`),
  *   - the initialiser of a variable or property whose name ends in `className(s)` / `classes`.
  * Every string literal and template-literal chunk inside such a context is checked (including nested
- * conditionals, arrays and objects such as variant maps).
+ * conditionals, arrays and objects such as variant maps). Identifiers used in a context are resolved to
+ * their `const` initialiser in the same file (`cn(base, variants[size])` checks `base` and `variants`), so
+ * class strings cannot escape the rules through a local constant (review M-1). Imported constants are not
+ * followed: shared class strings must live in a file whose constant names end in `className(s)`/`classes`,
+ * or be passed through `cn()` in the file that defines them.
  */
 
 /** @typedef {import("eslint").Rule.RuleContext} RuleContext */
@@ -24,16 +28,81 @@ function isNode(value) {
   return typeof value === "object" && value !== null && "type" in value;
 }
 
+// Initialisers worth following: class strings and the containers/expressions that build them.
+const resolvableInit = new Set([
+  "Literal",
+  "TemplateLiteral",
+  "ObjectExpression",
+  "ArrayExpression",
+  "ConditionalExpression",
+  "LogicalExpression",
+  "BinaryExpression",
+  "TSAsExpression",
+  "TSSatisfiesExpression",
+]);
+
 /**
- * Collects the string literals and template chunks below `root`.
+ * The `const` initialiser an identifier refers to (same file), when it can hold class strings.
+ * @param {RuleContext} context
+ * @param {Node} identifier
+ * @returns {Node | undefined}
+ */
+function resolveConst(context, identifier) {
+  if (identifier.type !== "Identifier") return undefined;
+  const parent = /** @type {any} */ (identifier).parent;
+  // `obj.prop` (non-computed) and object keys are names, not references.
+  if (parent?.type === "MemberExpression" && parent.property === identifier && !parent.computed) {
+    return undefined;
+  }
+  let scope = /** @type {import("eslint").Scope.Scope | null} */ (
+    context.sourceCode.getScope(identifier)
+  );
+  while (scope) {
+    const variable = scope.set.get(identifier.name);
+    if (variable) {
+      const def = variable.defs[0];
+      const declarator = /** @type {any} */ (def?.node);
+      if (
+        def?.type === "Variable" &&
+        /** @type {any} */ (def.parent)?.kind === "const" &&
+        declarator?.id?.type === "Identifier" &&
+        declarator.init
+      ) {
+        const init = /** @type {Node} */ (declarator.init);
+        const isHelperCall =
+          init.type === "CallExpression" &&
+          init.callee.type === "Identifier" &&
+          classHelpers.has(init.callee.name);
+        if (resolvableInit.has(init.type) || isHelperCall) return init;
+      }
+      return undefined;
+    }
+    scope = scope.upper;
+  }
+  return undefined;
+}
+
+/**
+ * Collects the string literals and template chunks below `root` (following same-file constants).
+ * @param {RuleContext} context
  * @param {Node} root
  * @returns {Array<{ node: Node; value: string }>}
  */
-function collectStrings(root) {
+function collectStrings(context, root) {
   /** @type {Array<{ node: Node; value: string }>} */
   const found = [];
+  /** @type {Set<Node>} */
+  const followed = new Set();
   /** @param {Node} node */
   const visit = (node) => {
+    if (node.type === "Identifier") {
+      const init = resolveConst(context, node);
+      if (init && !followed.has(init)) {
+        followed.add(init);
+        visit(init);
+      }
+      return;
+    }
     if (node.type === "Literal" && typeof node.value === "string") {
       found.push({ node, value: node.value });
       return;
@@ -65,7 +134,7 @@ function collectStrings(root) {
  * the negative prefix, so `md:hover:!-ml-2` is checked as `ml-2`.
  * Variant separators inside arbitrary values (`[margin-left:2px]`) are kept.
  * @param {string} value
- * @returns {Array<{ raw: string; utility: string }>}
+ * @returns {Array<{ raw: string; utility: string; variants: string[] }>}
  */
 export function classTokens(value) {
   return value
@@ -82,9 +151,10 @@ export function classTokens(value) {
         else if (ch === "]" || ch === ")") depth -= 1;
         else if (ch === ":" && depth === 0) lastColon = i;
       }
+      const variants = lastColon > 0 ? utility.slice(0, lastColon).split(":") : [];
       utility = utility.slice(lastColon + 1);
       utility = utility.replace(/^!/, "").replace(/!$/, "").replace(/^-/, "");
-      return { raw, utility };
+      return { raw, utility, variants };
     });
 }
 
@@ -95,14 +165,13 @@ export function classTokens(value) {
  * @returns {Record<string, (node: any) => void>}
  */
 export function onClassStrings(context, check) {
-  void context;
   // A string can sit in two contexts at once (`className={cn("…")}`): check it once.
   /** @type {WeakSet<Node>} */
   const seen = new WeakSet();
   /** @param {Node | null | undefined} node */
   const inspect = (node) => {
     if (!node) return;
-    for (const { node: stringNode, value } of collectStrings(node)) {
+    for (const { node: stringNode, value } of collectStrings(context, node)) {
       if (seen.has(stringNode)) continue;
       seen.add(stringNode);
       check(stringNode, value);

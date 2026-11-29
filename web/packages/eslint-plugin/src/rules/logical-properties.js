@@ -52,6 +52,20 @@ const physicalStyleKeys = new Map([
   ["borderBottomRightRadius", "borderEndEndRadius"],
 ]);
 
+// Utilities with a horizontal direction but no logical equivalent: allowed only with an ltr:/rtl: variant
+// (e.g. `ltr:translate-x-full rtl:-translate-x-full`), so both directions are handled explicitly.
+const directionalUtilities = [/^translate-x-/, /^bg-(linear|gradient)-to-(l|r|tl|tr|bl|br)$/];
+
+/**
+ * @param {string} utility
+ * @param {readonly string[]} variants
+ * @returns {boolean} true when a horizontal-direction utility is used without an ltr:/rtl: variant
+ */
+export function unpairedDirectional(utility, variants) {
+  if (variants.includes("ltr") || variants.includes("rtl")) return false;
+  return directionalUtilities.some((pattern) => pattern.test(utility));
+}
+
 /**
  * @param {string} utility
  * @returns {string | undefined} suggested replacement when the utility is physical
@@ -74,6 +88,8 @@ export default {
     },
     schema: [],
     messages: {
+      directional:
+        "'{{token}}' moves or points horizontally and is not mirrored in Arabic (RTL); add the ltr:/rtl: variant pair.",
       physicalClass:
         "'{{token}}' is a physical-direction utility and breaks the Arabic (RTL) layout; use {{replacement}} instead.",
       physicalStyle:
@@ -84,14 +100,21 @@ export default {
   },
   create(context) {
     const classListener = onClassStrings(context, (node, value) => {
-      for (const { raw, utility } of classTokens(value)) {
+      for (const { raw, utility, variants } of classTokens(value)) {
+        if (unpairedDirectional(utility, variants)) {
+          context.report({ node, messageId: "directional", data: { token: raw } });
+          continue;
+        }
         const replacement = physicalReplacement(utility);
         if (replacement) {
           context.report({
             node,
             messageId: "physicalClass",
             // Utility prefixes are quoted; explanations ("the logical CSS property …") are not.
-            data: { token: raw, replacement: replacement.includes(" ") ? replacement : `'${replacement}'` },
+            data: {
+              token: raw,
+              replacement: replacement.includes(" ") ? replacement : `'${replacement}'`,
+            },
           });
         }
       }

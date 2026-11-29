@@ -160,7 +160,8 @@
   --alias-shell-nav-width: 16rem;
   --alias-shell-content-max-width: 90rem;
 
-  /* Overlays */
+  /* Overlays: dialogs and menus keep this total gap to the viewport edges (1rem each side) */
+  --alias-overlay-viewport-gap: 2rem;
   --alias-dialog-width: 32rem;
   --alias-drawer-width: 30rem;
   --alias-toast-width: 24rem;
