@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.6, and T07a review round 1): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan. Publication cut-offs (at least two weeks before adoption): T01 packages on or before 2026-11-13, T07a packages (§7.6) on or before 2026-11-14. No paid dependency is added without product-owner approval.
+Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.7, and T07a review round 1): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan. Publication cut-offs (at least two weeks before adoption): T01 packages on or before 2026-11-13, T07a packages (§7.6) on or before 2026-11-14. No paid dependency is added without product-owner approval.
 
 ## 1. Development tools (machine)
 
@@ -175,7 +175,7 @@ Added by the `database` agent. Versions published on or before 2026-11-14; licen
 
 Transitive packages new in the lock files (all MIT unless noted): Testcontainers chain — `Docker.DotNet.Enhanced*` 4.3.3, `BouncyCastle.Cryptography` 2.7.0, `SSH.NET` 2026.0.0, `SharpZipLib` 1.4.2, `Newtonsoft.Json` 13.0.4 (tests only); EF Design chain (seeder/design time only) — `Microsoft.CodeAnalysis.*` 5.0.0 / Analyzers 3.11.0, `Microsoft.Build.Framework` 18.0.2, `Microsoft.VisualStudio.SolutionPersistence` 1.0.52, `Mono.TextTemplating` 3.0.0, `System.CodeDom` 6.0.0, `System.Composition*` 9.0.0, `Humanizer.Core` 2.14.1; runtime chain — `Microsoft.Extensions.*` 10.0.15, `System.Security.Cryptography.Xml/Pkcs` 10.0.15.
 
-### 7.6 T07a — web foundation (npm, fonts, icons; 2026-11-29)
+### 7.7 T07a — web foundation (npm, fonts, icons; 2026-11-29)
 
 Added in branch `m1/07a-web-foundation` (pnpm `catalog:`, exact versions, `minimumReleaseAge` 14 days respected: `pnpm install` reports "Lockfile passes supply-chain policies"). Every version was published on or before 2026-11-14 (npm registry `time` field, checked 2026-11-29). All packages are on the §3 proposal list (or are the required peer/plugin of one) — no paid dependency, no avoid-list (§5) package.
 

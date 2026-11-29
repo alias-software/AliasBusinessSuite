@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Review S3: the self-hosted fonts are the unmodified upstream files recorded in docs/DEPENDENCIES.md §7.6.
+// Review S3: the self-hosted fonts are the unmodified upstream files recorded in docs/DEPENDENCIES.md §7.7.
 // The base is a variable: Vite rewrites `new URL("literal", import.meta.url)` into a served asset URL.
 const here = import.meta.url;
 const fontsDir = new URL("../../fonts/", here).href;
