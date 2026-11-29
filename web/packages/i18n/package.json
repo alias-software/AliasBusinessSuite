@@ -10,7 +10,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && node scripts/i18n-completeness.mjs",
+    "i18n:check": "node scripts/i18n-completeness.mjs",
     "test": "vitest run"
   },
   "devDependencies": {

@@ -14,7 +14,8 @@
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "i18n:check": "node web/packages/i18n/scripts/i18n-completeness.mjs"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
