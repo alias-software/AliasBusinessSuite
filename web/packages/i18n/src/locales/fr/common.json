@@ -1,7 +1,6 @@
 {
   "locale": {
     "label": "Langue",
-    "current": "Langue : {{language}}",
     "fr": "Français",
     "en": "English",
     "ar": "العربية"

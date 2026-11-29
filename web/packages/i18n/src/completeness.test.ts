@@ -48,7 +48,11 @@ describe("i18n completeness gate", () => {
   });
 
   it("requires the plural categories of each locale", () => {
-    const fr = { items_one: "{{count}} élément", items_many: "{{count}} d'éléments", items_other: "{{count}} éléments" };
+    const fr = {
+      items_one: "{{count}} élément",
+      items_many: "{{count}} d'éléments",
+      items_other: "{{count}} éléments",
+    };
     const en = { items_one: "{{count}} item", items_other: "{{count}} items" };
     const ar = { items_one: "عنصر واحد", items_other: "{{count}} عنصر" };
     const problems = checkBundle({ fr: { n: fr }, en: { n: en }, ar: { n: ar } }, "t").problems;

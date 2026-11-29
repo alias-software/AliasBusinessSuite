@@ -33,12 +33,47 @@ function dateFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.D
   return format;
 }
 
+// A calendar date without time ("2026-11-28") is parsed by `Date` as UTC midnight; formatting it in the
+// browser time zone would show the previous day west of Greenwich. Such values are formatted in UTC.
+const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
+
 function toDate(value: DateInput): Date {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) {
     throw new RangeError(`Invalid date: ${String(value)}`);
   }
   return date;
+}
+
+// Options that select date/time components; when none is given the default style applies. `dateStyle`
+// and `timeStyle` cannot be combined with them (Intl throws), so defaults are only added when absent.
+const componentOptions = [
+  "dateStyle",
+  "timeStyle",
+  "weekday",
+  "era",
+  "year",
+  "month",
+  "day",
+  "dayPeriod",
+  "hour",
+  "minute",
+  "second",
+  "fractionalSecondDigits",
+  "timeZoneName",
+] as const;
+
+function withDefaults(
+  options: Intl.DateTimeFormatOptions,
+  defaults: Intl.DateTimeFormatOptions,
+  value: DateInput,
+): Intl.DateTimeFormatOptions {
+  const hasComponents = componentOptions.some((key) => options[key] !== undefined);
+  const merged = hasComponents ? { ...options } : { ...defaults, ...options };
+  if (merged.timeZone === undefined && typeof value === "string" && dateOnly.test(value)) {
+    merged.timeZone = "UTC";
+  }
+  return merged;
 }
 
 /** Formats a number for the UI locale (grouping and decimal separators follow the locale). */
@@ -64,21 +99,35 @@ export function formatCurrency(
   );
 }
 
-/** Formats a calendar date (default: medium date style). */
+function format(
+  value: DateInput,
+  locale: Locale,
+  options: Intl.DateTimeFormatOptions & FormatOptions,
+  defaults: Intl.DateTimeFormatOptions,
+): string {
+  const { digits, ...intl } = options;
+  return dateFormat(intlLocale(locale, digits), withDefaults(intl, defaults, value)).format(
+    toDate(value),
+  );
+}
+
+/**
+ * Formats a calendar date. Default: medium date style, kept when only `digits` or `timeZone` is given.
+ * A date-only ISO string ("2026-11-28") is formatted in UTC so it never shifts by a day.
+ */
 export function formatDate(
   value: DateInput,
   locale: Locale,
-  options: Intl.DateTimeFormatOptions & FormatOptions = { dateStyle: "medium" },
+  options: Intl.DateTimeFormatOptions & FormatOptions = {},
 ): string {
-  const { digits, ...intl } = options;
-  return dateFormat(intlLocale(locale, digits), intl).format(toDate(value));
+  return format(value, locale, options, { dateStyle: "medium" });
 }
 
-/** Formats a date and time (default: medium date, short time). */
+/** Formats a date and time (default: medium date, short time; same merging rules as `formatDate`). */
 export function formatDateTime(
   value: DateInput,
   locale: Locale,
-  options: Intl.DateTimeFormatOptions & FormatOptions = { dateStyle: "medium", timeStyle: "short" },
+  options: Intl.DateTimeFormatOptions & FormatOptions = {},
 ): string {
-  return formatDate(value, locale, options);
+  return format(value, locale, options, { dateStyle: "medium", timeStyle: "short" });
 }

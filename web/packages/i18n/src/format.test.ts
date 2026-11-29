@@ -67,6 +67,30 @@ describe("formatDate", () => {
     ).toMatch(/Nov 28, 2026.*10:05/);
   });
 
+  it("keeps the default style when only digits or timeZone is given (review M-2)", () => {
+    expect(formatDate(instant, "en", { timeZone: "UTC" })).toBe("Nov 28, 2026");
+    expect(formatDate(instant, "ar", { digits: "arab", timeZone: "UTC" })).toMatch(/[٠-٩]/);
+    expect(formatDate(instant, "ar", { digits: "arab", timeZone: "UTC" })).toBe(
+      formatDate(instant, "ar", { dateStyle: "medium", digits: "arab", timeZone: "UTC" }),
+    );
+    expect(formatDateTime(instant, "en", { timeZone: "UTC" })).toMatch(/Nov 28, 2026.*10:05/);
+  });
+
+  it("uses component options without adding the default style", () => {
+    expect(formatDate(instant, "en", { month: "long", year: "numeric", timeZone: "UTC" })).toBe(
+      "November 2026",
+    );
+  });
+
+  it("formats date-only strings in UTC so they never shift by a day (review L-5)", () => {
+    expect(formatDate("2026-11-28", "en")).toBe("Nov 28, 2026");
+    expect(formatDate("2026-11-28", "fr")).toBe(
+      formatDate("2026-11-28T00:00:00Z", "fr", { timeZone: "UTC" }),
+    );
+    // An explicit time zone is respected.
+    expect(formatDate("2026-11-28", "en", { timeZone: "America/New_York" })).toBe("Nov 27, 2026");
+  });
+
   it("rejects invalid dates instead of printing 'Invalid Date'", () => {
     expect(() => formatDate("not a date", "fr")).toThrow(RangeError);
   });
