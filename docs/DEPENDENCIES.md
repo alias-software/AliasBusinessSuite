@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Status 2026-11-27 (M1 T01 scaffold): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan; all versions were published on or before 2026-11-13. No paid dependency is added without product-owner approval.
+Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.6): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan; all versions were published on or before 2026-11-13. No paid dependency is added without product-owner approval.
 
 ## 1. Development tools (machine)
 
@@ -174,3 +174,46 @@ Added by the `database` agent. Versions published on or before 2026-11-14; licen
 **S-02 resolved for this PC and CI (D-20, 2026-11-29):** SDK 10.0.404 with shared runtimes `Microsoft.NETCore.App` / `Microsoft.AspNetCore.App` / `Microsoft.WindowsDesktop.App` 10.0.15 (released 2026-11-10, more than two weeks before adoption) installed on the development PC via `winget install Microsoft.DotNet.SDK.10 --version 10.0.404` (installer hash verified). `global.json` and the `actions/setup-dotnet` step pin SDK 10.0.404 exactly (`rollForward: disable`; action unchanged, v6.1.0 by SHA). The "toolchain versions" gate of `scripts/ci.sh` and `scripts/ci.ps1` now also fails when the highest installed 10.0.x `Microsoft.NETCore.App` or `Microsoft.AspNetCore.App` runtime — the one framework-dependent build/test hosts roll forward to — is below 10.0.15. Older runtimes 10.0.11/10.0.12 remain installed on the PC until D-22 but are not selected while 10.0.15 is present. Not covered by this check: demo, customer and Windows on-prem hosts — their runtime minimum (>= 10.0.15) still has to be enforced by the deployment runbook / installer before T03 Data Protection is used there. Package alignment: `Microsoft.AspNetCore.Mvc.Testing` is still 10.0.12 (tests/Alias.Crm.IntegrationTests only). It pulls `Microsoft.AspNetCore.TestHost` 10.0.12 and several `Microsoft.Extensions.*` 10.0.12 packages transitively; the `Microsoft.Extensions.*` assemblies are part of the 10.0.15 shared framework, which wins conflict resolution, while TestHost 10.0.12 is used as is (no advisory at the time of writing; NuGet audit passes). Mvc.Testing 10.0.15 is published on NuGet — align it in a separate dependency change.
 
 Transitive packages new in the lock files (all MIT unless noted): Testcontainers chain — `Docker.DotNet.Enhanced*` 4.3.3, `BouncyCastle.Cryptography` 2.7.0, `SSH.NET` 2026.0.0, `SharpZipLib` 1.4.2, `Newtonsoft.Json` 13.0.4 (tests only); EF Design chain (seeder/design time only) — `Microsoft.CodeAnalysis.*` 5.0.0 / Analyzers 3.11.0, `Microsoft.Build.Framework` 18.0.2, `Microsoft.VisualStudio.SolutionPersistence` 1.0.52, `Mono.TextTemplating` 3.0.0, `System.CodeDom` 6.0.0, `System.Composition*` 9.0.0, `Humanizer.Core` 2.14.1; runtime chain — `Microsoft.Extensions.*` 10.0.15, `System.Security.Cryptography.Xml/Pkcs` 10.0.15.
+
+### 7.6 T07a — web foundation (npm, fonts, icons; 2026-11-29)
+
+Added in branch `m1/07a-web-foundation` (pnpm `catalog:`, exact versions, `minimumReleaseAge` 14 days respected: `pnpm install` reports "Lockfile passes supply-chain policies"). Every version was published on or before 2026-11-14 (npm registry `time` field, checked 2026-11-29). All packages are on the §3 proposal list (or are the required peer/plugin of one) — no paid dependency, no avoid-list (§5) package.
+
+| Package | Version | Published | License | Ships to customers? | Purpose / §3 entry |
+|---|---|---|---|---|---|
+| tailwindcss | 4.3.5 | 2026-11-06 | MIT | build only (CSS output) | styling (§3 "tailwindcss v4") |
+| @tailwindcss/vite | 4.3.5 | 2026-11-06 | MIT | build only | Tailwind v4 Vite plugin (same project as tailwindcss) |
+| @radix-ui/react-dialog | 1.3.1 | 2026-10-12 | MIT | yes | Dialog, Drawer (§3 "@radix-ui/*") |
+| @radix-ui/react-dropdown-menu | 2.2.1 | 2026-10-12 | MIT | yes | LanguageSwitcher, CompanySwitcher menus |
+| @radix-ui/react-checkbox | 1.4.1 | 2026-10-12 | MIT | yes | Checkbox |
+| @radix-ui/react-toast | 1.3.1 | 2026-10-12 | MIT | yes | Toast |
+| @radix-ui/react-slot | 1.5.0 | 2026-10-12 | MIT | yes | Button `asChild` |
+| @tanstack/react-table | 9.3.1 | 2026-10-12 | MIT | yes | DataTable (§3) |
+| i18next | 27.1.1 | 2026-11-10 | MIT | yes | i18n (§3, ADR-0009) |
+| react-i18next | 18.0.1 | 2026-11-08 | MIT | yes | i18n React bindings (§3, ADR-0009) |
+| lucide-react | 1.73.0 | 2026-11-14 | ISC | yes | icons (§3, ADR-0009) |
+| clsx | 2.1.1 | 2024-04-23 | MIT | yes | class utilities (§3) |
+| tailwind-merge | 3.7.0 | 2026-09-12 | MIT | yes | class utilities (§3) |
+| @testing-library/react | 16.3.3 | 2026-08-27 | MIT | no (dev) | component tests (§3) |
+| @testing-library/dom | 10.4.2 | 2026-09-13 | MIT | no (dev) | required peer of @testing-library/react |
+| @testing-library/user-event | 14.6.10 | 2026-11-12 | MIT | no (dev) | keyboard/pointer simulation in tests (Testing Library, brief §7) |
+| jsdom | 29.1.1 | 2026-04-30 | MIT | no (dev) | DOM for Vitest (§3) |
+| axe-core | 4.14.0 | 2026-10-05 | **MPL-2.0** | no (dev) | accessibility assertions in unit tests (brief §7 "vitest-axe or @axe-core/react"; axe-core used directly, no wrapper). Reciprocal licence, dev-only, unmodified — allowed by docs/REVIEW-GATES.md §1 |
+
+Considered and **not kept**: `@radix-ui/react-select` 2.4.1 (was in the uncommitted WIP; removed — a styled native `<select>` gives full keyboard support, native mobile pickers and RTL without the dependency). `class-variance-authority` (§3) not added — variant maps are plain objects. `vitest-axe` / `@axe-core/react` not added (axe-core is called directly). `@types/node` not added (a 3-line `node:fs` declaration in `web/packages/ui/src/test/node-fs.d.ts` covers the one test that reads CSS).
+
+Transitive: the lockfile grows from 207 to 331 package entries (+124, 0 removed). Runtime (bundled into the CRM app) transitive packages are MIT: Radix internals (`@radix-ui/primitive`, `react-primitive`, `react-presence`, `react-portal`, `react-focus-scope`, `react-dismissable-layer`, `react-menu`, `react-popper`, `react-roving-focus`, `react-collection`, `react-direction`, `react-id`, `react-context`, `react-compose-refs`, `react-use-*`, `react-visually-hidden`, `react-arrow`, `rect`), `@floating-ui/*`, `aria-hidden`, `react-remove-scroll` (+ `react-remove-scroll-bar`, `react-style-singleton`, `use-callback-ref`, `use-sidecar`, `get-nonce`, `detect-node-es`), `@tanstack/table-core`, `@tanstack/react-store`, `@tanstack/store`, `use-sync-external-store`, `html-parse-stringify`, `@babel/runtime`. Dev/build-only transitive: `@tailwindcss/node`, `@tailwindcss/oxide` (+ platform binaries, MIT; no install script — `strictDepBuilds` unchanged), `enhanced-resolve`, `tapable`, `jiti`, `graceful-fs`; jsdom stack (`undici`, `parse5`, `entities` BSD-2-Clause, `tough-cookie` BSD-3-Clause, `tldts`, `whatwg-url`, `css-tree`, `mdn-data` CC0-1.0, `@csstools/*`, `@asamuzakjp/*`, `decimal.js`, …); Testing Library stack (`aria-query` Apache-2.0, `dom-accessibility-api`, `lz-string`, `pretty-format`, `react-is`, `ansi-*`). The Trivy licence gate checks every installed package against `trivy.yaml` (result in docs/milestones/M1-tasks/T07a-handover.md).
+
+#### Fonts (self-hosted, `web/packages/ui/fonts/`; no font CDN)
+
+| Font | Version / source | Files | License | Verification |
+|---|---|---|---|---|
+| Inter | 4.1 (rsms/inter release v4.1; same files as npm `inter-ui` 4.1.1, published 2025-06-22) | `inter/InterVariable.woff2` (variable, wght 100–900) | SIL OFL-1.1 — `inter/LICENSE.txt` (identical to `LICENSE.txt` at tag v4.1) | SHA-256 `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`, byte-identical to `variable/InterVariable.woff2` in `inter-ui` 4.1.1 |
+| IBM Plex Sans Arabic | 1.1.0 (npm `@ibm/plex-sans-arabic`, published 2024-11-11) | `ibm-plex-sans-arabic/IBMPlexSansArabic-{Regular,Medium,SemiBold,Bold}.woff2` | SIL OFL-1.1 with Reserved Font Name "Plex" — `ibm-plex-sans-arabic/LICENSE.txt` (identical to the package `LICENSE.txt`) | byte-identical to `fonts/complete/woff2/*` of the package (Regular `74112e1b…199d`, Medium `c72f6986…1dd2`, SemiBold `869b2acd…8063`, Bold `db6650a0…75b4`). Unmodified files: the Reserved Font Name clause (renaming required only for modified versions) does not apply; do not subset or convert without renaming |
+
+OFL-1.1 allows bundling and redistribution with commercial software; the fonts may not be sold by themselves and the licence file must ship with them (it does, inside the package).
+
+#### Icons
+
+`lucide-react` 1.73.0 (ISC; see table above). Icons are imported per name (tree-shaken).
+
