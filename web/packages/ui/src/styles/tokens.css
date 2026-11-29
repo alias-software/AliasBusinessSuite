@@ -1,0 +1,171 @@
+/*
+ * ALIAS design tokens — DRAFT (ADR-0009, docs/design/DESIGN-BRIEF.md, docs/design/TOKENS.md).
+ * Not final until the product owner approves the representative screens at the end of M1.
+ *
+ * Three layers, each only referencing the layer above it:
+ *   1. primitive  (--alias-<palette>-<step>, raw values; never used by components directly)
+ *   2. semantic   (--alias-color-*, --alias-radius-*, --alias-shadow-*, --alias-font-*; meaning, theme-able)
+ *   3. component  (--alias-<component>-*; sizes and choices of one component, built from semantic tokens)
+ * Components consume semantic tokens through the Tailwind theme (theme.css) and component tokens through
+ * `utility-(--alias-…)` arbitrary properties. A dark theme only re-maps layer 2 under [data-theme="dark"].
+ * Contrast of the semantic pairs is verified by src/styles/tokens.test.ts (WCAG 2.2 AA).
+ */
+
+/* ---------------------------------------------------------------------------- 1. primitive */
+:root {
+  /* Sky — brand accent */
+  --alias-sky-50: #f0f9ff;
+  --alias-sky-100: #e0f2fe;
+  --alias-sky-200: #bae6fd;
+  --alias-sky-300: #7dd3fc;
+  --alias-sky-400: #38bdf8;
+  --alias-sky-500: #0ea5e9;
+  --alias-sky-600: #0284c7;
+  --alias-sky-700: #0369a1;
+  --alias-sky-800: #035a8a;
+  --alias-sky-900: #0c4a6e;
+  --alias-sky-950: #082f49;
+
+  /* Neutral — cool grey surfaces and text */
+  --alias-neutral-0: #ffffff;
+  --alias-neutral-25: #fafbfc;
+  --alias-neutral-50: #f6f8fa;
+  --alias-neutral-100: #eef1f5;
+  --alias-neutral-200: #e1e6ec;
+  --alias-neutral-300: #cbd3dc;
+  --alias-neutral-400: #7c8797;
+  --alias-neutral-500: #657385;
+  --alias-neutral-600: #4f5b6b;
+  --alias-neutral-700: #3a4452;
+  --alias-neutral-800: #262e3a;
+  --alias-neutral-900: #171d26;
+  --alias-neutral-950: #0d1117;
+
+  /* Status palettes — distinct from the accent */
+  --alias-green-50: #ecfdf3;
+  --alias-green-200: #a6f4c5;
+  --alias-green-700: #116932;
+  --alias-amber-50: #fffaeb;
+  --alias-amber-200: #fedf89;
+  --alias-amber-700: #93370d;
+  --alias-red-50: #fef3f2;
+  --alias-red-200: #fecdca;
+  --alias-red-700: #b42318;
+  --alias-red-800: #912018;
+  --alias-indigo-50: #eef2ff;
+  --alias-indigo-200: #c7d2fe;
+  --alias-indigo-700: #4338ca;
+
+  /* Scales */
+  --alias-radius-2: 0.25rem;
+  --alias-radius-3: 0.375rem;
+  --alias-radius-4: 0.5rem;
+  --alias-radius-6: 0.75rem;
+  --alias-radius-round: 9999px;
+  --alias-duration-1: 120ms;
+  --alias-duration-2: 200ms;
+}
+
+/* ----------------------------------------------------------------------------- 2. semantic */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --alias-color-canvas: var(--alias-neutral-50);
+  --alias-color-surface: var(--alias-neutral-0);
+  --alias-color-surface-sunken: var(--alias-neutral-100);
+  --alias-color-surface-hover: var(--alias-neutral-50);
+  --alias-color-overlay: rgb(13 17 23 / 0.48);
+
+  /* Text */
+  --alias-color-fg: var(--alias-neutral-900);
+  --alias-color-fg-muted: var(--alias-neutral-600);
+  --alias-color-fg-subtle: var(--alias-neutral-500);
+  --alias-color-fg-link: var(--alias-sky-700);
+
+  /* Borders: "border" is decorative (dividers); "border-input" identifies controls (>= 3:1) */
+  --alias-color-border: var(--alias-neutral-200);
+  --alias-color-border-strong: var(--alias-neutral-300);
+  --alias-color-border-input: var(--alias-neutral-400);
+
+  /* Brand accent (decorative: brand mark, illustrations — never the only cue, < 3:1 on white) */
+  --alias-color-accent: var(--alias-sky-500);
+  --alias-color-accent-subtle: var(--alias-sky-50);
+
+  /* Actions (text on actions >= 4.5:1) */
+  --alias-color-action: var(--alias-sky-700);
+  --alias-color-action-hover: var(--alias-sky-800);
+  --alias-color-action-active: var(--alias-sky-900);
+  --alias-color-on-action: var(--alias-neutral-0);
+  --alias-color-action-danger: var(--alias-red-700);
+  --alias-color-action-danger-hover: var(--alias-red-800);
+
+  /* Selection and focus */
+  --alias-color-selected: var(--alias-sky-100);
+  --alias-color-on-selected: var(--alias-sky-800);
+  --alias-color-focus: var(--alias-sky-600);
+
+  /* Status: fg on bg >= 4.5:1; always paired with an icon and text (non-colour cue) */
+  --alias-color-success-fg: var(--alias-green-700);
+  --alias-color-success-bg: var(--alias-green-50);
+  --alias-color-success-border: var(--alias-green-200);
+  --alias-color-warning-fg: var(--alias-amber-700);
+  --alias-color-warning-bg: var(--alias-amber-50);
+  --alias-color-warning-border: var(--alias-amber-200);
+  --alias-color-danger-fg: var(--alias-red-700);
+  --alias-color-danger-bg: var(--alias-red-50);
+  --alias-color-danger-border: var(--alias-red-200);
+  --alias-color-info-fg: var(--alias-indigo-700);
+  --alias-color-info-bg: var(--alias-indigo-50);
+  --alias-color-info-border: var(--alias-indigo-200);
+
+  /* Shape and elevation */
+  --alias-radius-control: var(--alias-radius-3);
+  --alias-radius-container: var(--alias-radius-4);
+  --alias-radius-overlay: var(--alias-radius-6);
+  --alias-shadow-raised: 0 1px 2px rgb(13 17 23 / 0.06), 0 1px 3px rgb(13 17 23 / 0.08);
+  --alias-shadow-overlay: 0 12px 32px rgb(13 17 23 / 0.16), 0 2px 6px rgb(13 17 23 / 0.08);
+
+  /* Typography: Inter for Latin, IBM Plex Sans Arabic for Arabic (fonts.css) */
+  --alias-font-latin: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --alias-font-arabic: "IBM Plex Sans Arabic", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --alias-font-sans: var(--alias-font-latin);
+  --alias-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Consolas", monospace;
+
+  /* Motion */
+  --alias-motion-fast: var(--alias-duration-1);
+  --alias-motion-normal: var(--alias-duration-2);
+}
+
+/* Arabic text uses the Arabic face first (its Latin glyphs match the Arabic design). */
+:root:lang(ar) {
+  --alias-font-sans: var(--alias-font-arabic);
+}
+
+/* ---------------------------------------------------------------------------- 3. component */
+:root {
+  /* Focus ring (WCAG 2.4.7 / 2.4.13): 2px ring with 2px offset, >= 3:1 against the surface */
+  --alias-focus-ring-width: 2px;
+  --alias-focus-ring-offset: 2px;
+
+  /* Controls (target size >= 24px, WCAG 2.5.8; default 40px) */
+  --alias-control-height-sm: 2rem;
+  --alias-control-height-md: 2.5rem;
+  --alias-control-height-lg: 3rem;
+  --alias-control-padding-x: 0.875rem;
+
+  /* Application shell */
+  --alias-shell-header-height: 3.5rem;
+  --alias-shell-nav-width: 16rem;
+  --alias-shell-content-max-width: 90rem;
+
+  /* Overlays */
+  --alias-dialog-width: 32rem;
+  --alias-drawer-width: 30rem;
+  --alias-toast-width: 24rem;
+
+  /* Data table */
+  --alias-table-row-height: 2.75rem;
+  --alias-table-header-bg: var(--alias-color-surface-sunken);
+}

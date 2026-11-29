@@ -1,0 +1,66 @@
+/*
+ * Tailwind v4 theme: exposes only the ALIAS semantic tokens (tokens.css) as utilities. The default Tailwind
+ * colour palette, fonts, radii and shadows are removed (`initial`), so components cannot use hard-coded
+ * colours such as `bg-red-500`; arbitrary colour values are rejected by the alias/no-hardcoded-colors lint rule.
+ * `inline` makes utilities reference the semantic variables directly, so a re-mapped theme (dark, later)
+ * also applies inside sub-trees.
+ */
+@theme inline {
+  --color-*: initial;
+  --font-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --color-canvas: var(--alias-color-canvas);
+  --color-surface: var(--alias-color-surface);
+  --color-surface-sunken: var(--alias-color-surface-sunken);
+  --color-surface-hover: var(--alias-color-surface-hover);
+  --color-overlay: var(--alias-color-overlay);
+
+  --color-fg: var(--alias-color-fg);
+  --color-fg-muted: var(--alias-color-fg-muted);
+  --color-fg-subtle: var(--alias-color-fg-subtle);
+  --color-fg-link: var(--alias-color-fg-link);
+
+  --color-border: var(--alias-color-border);
+  --color-border-strong: var(--alias-color-border-strong);
+  --color-border-input: var(--alias-color-border-input);
+
+  --color-accent: var(--alias-color-accent);
+  --color-accent-subtle: var(--alias-color-accent-subtle);
+
+  --color-action: var(--alias-color-action);
+  --color-action-hover: var(--alias-color-action-hover);
+  --color-action-active: var(--alias-color-action-active);
+  --color-on-action: var(--alias-color-on-action);
+  --color-action-danger: var(--alias-color-action-danger);
+  --color-action-danger-hover: var(--alias-color-action-danger-hover);
+
+  --color-selected: var(--alias-color-selected);
+  --color-on-selected: var(--alias-color-on-selected);
+  --color-focus: var(--alias-color-focus);
+
+  --color-success-fg: var(--alias-color-success-fg);
+  --color-success-bg: var(--alias-color-success-bg);
+  --color-success-border: var(--alias-color-success-border);
+  --color-warning-fg: var(--alias-color-warning-fg);
+  --color-warning-bg: var(--alias-color-warning-bg);
+  --color-warning-border: var(--alias-color-warning-border);
+  --color-danger-fg: var(--alias-color-danger-fg);
+  --color-danger-bg: var(--alias-color-danger-bg);
+  --color-danger-border: var(--alias-color-danger-border);
+  --color-info-fg: var(--alias-color-info-fg);
+  --color-info-bg: var(--alias-color-info-bg);
+  --color-info-border: var(--alias-color-info-border);
+
+  --font-sans: var(--alias-font-sans);
+  --font-mono: var(--alias-font-mono);
+
+  --radius-control: var(--alias-radius-control);
+  --radius-container: var(--alias-radius-container);
+  --radius-overlay: var(--alias-radius-overlay);
+  --radius-full: var(--alias-radius-round);
+
+  --shadow-raised: var(--alias-shadow-raised);
+  --shadow-overlay: var(--alias-shadow-overlay);
+}

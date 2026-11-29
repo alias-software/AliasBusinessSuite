@@ -1,0 +1,11 @@
+/*
+ * ALIAS UI styles. Import from the application's Tailwind entry *after* `@import "tailwindcss";`
+ * and register the UI sources, e.g.:
+ *   @import "tailwindcss";
+ *   @import "@alias/ui/styles.css";
+ *   @source "../../../packages/ui/src";
+ */
+@import "./tokens.css";
+@import "./fonts.css";
+@import "./theme.css";
+@import "./base.css";

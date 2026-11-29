@@ -1,0 +1,28 @@
+/* Base element styles (Tailwind preflight runs first). Logical properties only (RTL). */
+@layer base {
+  html {
+    font-family: var(--alias-font-sans);
+    color: var(--alias-color-fg);
+    background-color: var(--alias-color-canvas);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* One consistent, always-visible keyboard focus indicator (WCAG 2.4.7, 2.4.11). */
+  :focus-visible {
+    outline: var(--alias-focus-ring-width) solid var(--alias-color-focus);
+    outline-offset: var(--alias-focus-ring-offset);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
