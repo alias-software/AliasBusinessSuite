@@ -10,7 +10,8 @@ namespace Alias.Core.AspNetCore.Persistence.Database;
 /// <c>pg_catalog</c> functions</b> — never a table, view or function in the module schemas or any other schema a less
 /// privileged role controls, because a migrator-owned view or function would run its code with superuser rights. The
 /// <c>search_path</c> is pinned to <c>pg_catalog, pg_temp</c> (startup parameter and first statement), and provisioning
-/// fails (<c>AL013</c>) if an enabled event trigger runs a function owned by a non-superuser.</para>
+/// fails (<c>AL013</c>) if an enabled event trigger runs a function owned by a non-superuser; on PostgreSQL 17+ the
+/// session also starts with <c>event_triggers=off</c>, so no event trigger runs on it at all.</para>
 /// Serialised <b>per database</b> with a transaction-level
 /// advisory lock (advisory locks are database-local, while the roles are cluster-global: concurrent provisioning of two
 /// databases of one cluster is not serialised and may fail, e.g. with a duplicate-role error; rerun it).
@@ -36,9 +37,10 @@ namespace Alias.Core.AspNetCore.Persistence.Database;
 /// grant (<c>pg_shdepend</c> ACL dependency) other than on the module schemas and the relations, functions and types inside
 /// them, so grants on catalog functions, other schemas, large objects, languages, foreign servers or default privileges of
 /// other roles fail; any shared-object grant other than on databases (e.g. tablespaces); and for <c>alias_migrator</c>,
-/// default privileges (<c>pg_default_acl</c>) other than the rows in <c>expected_migrator_default_acls</c> (today only the
-/// S-05 global <c>REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC</c>), all of which must be present once the migrator owns
-/// schema <c>core</c> (catalog check, no history-table read);</item>
+/// default privileges (<c>pg_default_acl</c>) outside <see cref="RequiredMigratorDefaultAcls"/> (the S-05 global
+/// <c>REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC</c>, which must be present once the migrator owns schema <c>core</c>) and
+/// <see cref="AllowedMigratorDefaultAcls"/> (rows of later migrations: permitted, not required) — catalog check, no
+/// history-table read;</item>
 /// <item>sets the password from a SCRAM-SHA-256 verifier computed client-side.</item>
 /// </list>
 /// Finally it revokes database privileges from PUBLIC and lets only the migrator create schemas. Schema and table grants
@@ -60,9 +62,30 @@ public static class DatabaseRoleProvisioner
     private const string StageVerifiersSql =
         "SELECT set_config('alias.provision.migrator', @migrator, true), " +
         "set_config('alias.provision.app', @app, true), " +
-        "set_config('alias.provision.audit_reader', @audit_reader, true)";
+        "set_config('alias.provision.audit_reader', @audit_reader, true), " +
+        "set_config('alias.provision.acl_required', @acl_required::text, true), " +
+        "set_config('alias.provision.acl_allowed', @acl_allowed::text, true)";
 
-    private const string ProvisionSql = """
+    /// <summary>
+    /// Default privileges <c>alias_migrator</c> must have once it owns schema <c>core</c>, as
+    /// <c>'&lt;schema or -&gt; &lt;object type&gt; &lt;acl&gt;'</c>: migration <c>RevokeDefaultFunctionExecute</c> (S-05,
+    /// global, functions, PUBLIC EXECUTE removed). Change only together with a migration (T02 handover, "New migration").
+    /// </summary>
+    internal static readonly string[] RequiredMigratorDefaultAcls = { "- f {alias_migrator=X/alias_migrator}" };
+
+    /// <summary>
+    /// Default-privilege rows a migration added after the baseline: permitted, never required (deploy order is
+    /// provision-roles, then migrate). Add the new row here in the same change as the migration that creates it.
+    /// </summary>
+    internal static readonly string[] AllowedMigratorDefaultAcls = Array.Empty<string>();
+
+    // PostgreSQL 17+: no event trigger (login, ddl_command_*) runs on the superuser session (review round 4, R4-01).
+    private const string EventTriggersOffOption = "-c event_triggers=off";
+
+    // SQLSTATE of "unrecognized configuration parameter" (event_triggers does not exist before PostgreSQL 17).
+    private const string UndefinedObject = "42704";
+
+    internal const string ProvisionSql = """
         DO $provision$
         DECLARE
             role_name text;
@@ -70,10 +93,10 @@ public static class DatabaseRoleProvisioner
             db_oid oid := (SELECT oid FROM pg_database WHERE datname = current_database());
             module_schemas text[] := ARRAY['core', 'connect', 'crm'];
             allowed_schemas text[] := ARRAY['core', 'connect', 'crm', 'pg_toast'];
-            -- Expected pg_default_acl rows of alias_migrator, as '<schema or -> <object type> <acl>'. The single place to
-            -- update when a migration adds ALTER DEFAULT PRIVILEGES (see the T02 handover, "New migration").
-            -- Migration RevokeDefaultFunctionExecute (S-05): global, functions, PUBLIC EXECUTE removed.
-            expected_migrator_default_acls text[] := ARRAY['- f {alias_migrator=X/alias_migrator}'];
+            -- pg_default_acl rows of alias_migrator as '<schema or -> <object type> <acl>', staged from
+            -- DatabaseRoleProvisioner.RequiredMigratorDefaultAcls / AllowedMigratorDefaultAcls (review round 4, R4-1).
+            required_migrator_default_acls text[] := current_setting('alias.provision.acl_required')::text[];
+            allowed_migrator_default_acls text[] := current_setting('alias.provision.acl_allowed')::text[];
         BEGIN
             -- Invariant: this block reads only pg_catalog objects and calls only pg_catalog functions (search_path is
             -- pinned by ProvisionAsync). It never reads or calls anything in the migrator-owned module schemas.
@@ -102,7 +125,7 @@ public static class DatabaseRoleProvisioner
             -- before a reload) and the value a new session of this administrator starts with (command line, role
             -- settings, connection options). The runtime session itself is asserted by the host (T03 follow-up).
             IF EXISTS (SELECT 1 FROM pg_file_settings
-                       WHERE lower(name) = 'session_replication_role' AND applied AND setting <> 'origin')
+                       WHERE lower(name) = 'session_replication_role' AND applied AND lower(setting) <> 'origin')
                OR (SELECT reset_val FROM pg_settings WHERE name = 'session_replication_role') <> 'origin' THEN
                 RAISE EXCEPTION 'session_replication_role defaults to a value other than origin; ordinary triggers would not fire'
                     USING ERRCODE = 'AL012';
@@ -193,27 +216,29 @@ public static class DatabaseRoleProvisioner
                         USING ERRCODE = 'AL013';
                 END IF;
 
-                -- Default privileges of the migrator: exactly expected_migrator_default_acls. Before the first migration
-                -- (no schema core yet) none exist; once core exists (migrations applied; no earlier release to upgrade
-                -- from) all must be present, so reverting S-05 fails. Catalog-only (review round 3, R3-01).
+                -- Default privileges of the migrator: every row must be in the allowed set (required baseline plus rows
+                -- later migrations may add). Before the first migration (no schema core yet) none exist; once core exists
+                -- the required baseline must be present, so reverting S-05 fails, while a row added by a newer migration
+                -- is permitted but not required, because an existing database is provisioned before it is migrated.
+                -- Catalog-only (review rounds 3 and 4, R3-01 / R4-1).
                 IF role_name = 'alias_migrator' THEN
                     IF EXISTS (
                         SELECT 1 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
                         WHERE d.defaclrole = role_oid
                           AND coalesce(n.nspname::text, '-') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text
-                              <> ALL (expected_migrator_default_acls)) THEN
-                        RAISE EXCEPTION 'role % has unexpected default privileges (ALTER DEFAULT PRIVILEGES FOR ROLE %); expected only %', role_name, role_name, expected_migrator_default_acls
+                              <> ALL (allowed_migrator_default_acls)) THEN
+                        RAISE EXCEPTION 'role % has unexpected default privileges (ALTER DEFAULT PRIVILEGES FOR ROLE %); allowed only %', role_name, role_name, allowed_migrator_default_acls
                             USING ERRCODE = 'AL013';
                     END IF;
 
                     IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'core' AND nspowner = role_oid)
                        AND EXISTS (
-                           SELECT 1 FROM unnest(expected_migrator_default_acls) AS e(acl)
+                           SELECT 1 FROM unnest(required_migrator_default_acls) AS e(acl)
                            WHERE NOT EXISTS (
                                SELECT 1 FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
                                WHERE d.defaclrole = role_oid
                                  AND coalesce(n.nspname::text, '-') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text = e.acl)) THEN
-                        RAISE EXCEPTION 'role % lacks expected default privileges % (migration RevokeDefaultFunctionExecute reverted, or migrations incomplete: run db migrate)', role_name, expected_migrator_default_acls
+                        RAISE EXCEPTION 'role % lacks required default privileges % (migration RevokeDefaultFunctionExecute reverted, or migrations incomplete: run db migrate)', role_name, required_migrator_default_acls
                             USING ERRCODE = 'AL013';
                     END IF;
                 END IF;
@@ -231,20 +256,28 @@ public static class DatabaseRoleProvisioner
         $provision$
         """;
 
-    public static async Task ProvisionAsync(string adminConnectionString, DatabaseRolePasswords passwords, CancellationToken cancellationToken)
+    public static Task ProvisionAsync(string adminConnectionString, DatabaseRolePasswords passwords, CancellationToken cancellationToken) =>
+        ProvisionAsync(adminConnectionString, passwords, Array.Empty<string>(), cancellationToken);
+
+    /// <param name="adminConnectionString">Superuser connection to the product database.</param>
+    /// <param name="passwords">Role passwords.</param>
+    /// <param name="additionalAllowedMigratorDefaultAcls">Tests only: extra permitted default-privilege rows.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    internal static async Task ProvisionAsync(
+        string adminConnectionString,
+        DatabaseRolePasswords passwords,
+        IReadOnlyCollection<string> additionalAllowedMigratorDefaultAcls,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(passwords);
+        ArgumentNullException.ThrowIfNull(additionalAllowedMigratorDefaultAcls);
         var verifiers = (
             Migrator: ScramSha256Verifier.Create(passwords.Migrator),
             App: ScramSha256Verifier.Create(passwords.App),
             AuditReader: ScramSha256Verifier.Create(passwords.AuditReader));
+        var allowedAcls = RequiredMigratorDefaultAcls.Concat(AllowedMigratorDefaultAcls).Concat(additionalAllowedMigratorDefaultAcls).ToArray();
 
-        // Pinned search_path (startup parameter, so it already applies to Npgsql's own catalog queries, and again as the
-        // first statement): unqualified functions and operators resolve only in pg_catalog, never in a schema the
-        // migrator can create, such as one named after the administrator ("$user") (review round 3, R3-01).
-        var pinned = new NpgsqlConnectionStringBuilder(adminConnectionString) { SearchPath = "pg_catalog, pg_temp" };
-        await using var connection = new NpgsqlConnection(pinned.ConnectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await OpenAdminConnectionAsync(adminConnectionString, cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         await using (var pin = new NpgsqlCommand(PinSearchPathSql, connection, transaction))
@@ -262,6 +295,8 @@ public static class DatabaseRoleProvisioner
             stage.Parameters.AddWithValue("migrator", verifiers.Migrator);
             stage.Parameters.AddWithValue("app", verifiers.App);
             stage.Parameters.AddWithValue("audit_reader", verifiers.AuditReader);
+            stage.Parameters.AddWithValue("acl_required", RequiredMigratorDefaultAcls);
+            stage.Parameters.AddWithValue("acl_allowed", allowedAcls);
             await stage.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -271,5 +306,54 @@ public static class DatabaseRoleProvisioner
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Opens the superuser connection with a pinned <c>search_path</c> (startup parameter, so it already applies to
+    /// Npgsql's own catalog queries; review round 3, R3-01) and, on PostgreSQL 17+, <c>event_triggers=off</c> appended to
+    /// the caller's <c>Options</c> (honoured by login triggers too; review round 4, R4-01). Before 17 the parameter does
+    /// not exist and the server rejects the startup packet with 42704; only then is the connection retried without it,
+    /// and that retry is accepted only if the server really is older than 17 (fail-safe: a 17+ server never runs without
+    /// it). Before 17 there are no login triggers, and the AL013 check runs before the only DDL that could fire one.
+    /// </summary>
+    private static async Task<NpgsqlConnection> OpenAdminConnectionAsync(string adminConnectionString, CancellationToken cancellationToken)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(adminConnectionString) { SearchPath = "pg_catalog, pg_temp" };
+        var callerOptions = builder.Options;
+        builder.Options = string.IsNullOrWhiteSpace(callerOptions) ? EventTriggersOffOption : callerOptions + " " + EventTriggersOffOption;
+
+        var connection = new NpgsqlConnection(builder.ConnectionString);
+        try
+        {
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return connection;
+        }
+        catch (PostgresException exception) when (exception.SqlState == UndefinedObject)
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        builder.Options = callerOptions;
+        var fallback = new NpgsqlConnection(builder.ConnectionString);
+        try
+        {
+            await fallback.OpenAsync(cancellationToken).ConfigureAwait(false);
+            if (fallback.PostgreSqlVersion.Major >= 17)
+            {
+                throw new InvalidOperationException("PostgreSQL 17+ rejected event_triggers=off; refusing to provision with event triggers enabled.");
+            }
+
+            return fallback;
+        }
+        catch
+        {
+            await fallback.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

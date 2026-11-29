@@ -249,6 +249,49 @@ public sealed class RoleProvisioningTests : IAsyncLifetime
         Assert.False(await Sql.ScalarAsync<bool>(Admin, "SELECT rolsuper FROM pg_roles WHERE rolname = 'alias_migrator'"));
     }
 
+    [Fact(DisplayName = "AT-M1-18 provisioning permits but does not require default privileges added by a later migration")]
+    public async Task ProvisioningPermitsButDoesNotRequireDefaultPrivilegesAddedByALaterMigration()
+    {
+        // Review round 4 R4-1: a row in the allowed set (simulating a newer migration) passes whether present or not;
+        // the same row outside the allowed set fails.
+        string[] allowed = ["core r {alias_test_grantee=r/alias_migrator}"];
+        await ProvisionAndMigrateAsync();
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, allowed, TestContext.Current.CancellationToken);
+
+        await Sql.ExecAsync(Admin, "CREATE ROLE alias_test_grantee NOLOGIN; ALTER DEFAULT PRIVILEGES FOR ROLE alias_migrator IN SCHEMA core GRANT SELECT ON TABLES TO alias_test_grantee");
+        Assert.Contains(
+            allowed[0],
+            await Sql.ColumnAsync(Admin, "SELECT coalesce(n.nspname::text, '-') || ' ' || d.defaclobjtype::text || ' ' || d.defaclacl::text FROM pg_default_acl d LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace"));
+
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, allowed, TestContext.Current.CancellationToken);
+        await Sql.FailsWithAsync("AL013", () => DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken));
+    }
+
+    [Fact(DisplayName = "AT-M1-18 no event trigger runs on the provisioning session on PostgreSQL 17 and later")]
+    public async Task NoEventTriggerRunsOnTheProvisioningSession()
+    {
+        // Review round 4 R4-01: superuser-owned (so not refused by AL013) login and ddl_command_start triggers that count
+        // calls from sessions with the provisioner's pinned search_path.
+        await Sql.ExecAsync(
+            Admin,
+            "CREATE SEQUENCE public.alias_test_evt_calls; " +
+            "CREATE FUNCTION public.alias_test_evt() RETURNS event_trigger LANGUAGE plpgsql AS $f$ BEGIN " +
+            "IF current_setting('search_path') LIKE 'pg_catalog%' THEN PERFORM nextval('public.alias_test_evt_calls'); END IF; END $f$; " +
+            "CREATE EVENT TRIGGER alias_test_evt_login ON login EXECUTE FUNCTION public.alias_test_evt(); " +
+            "CREATE EVENT TRIGGER alias_test_evt_ddl ON ddl_command_start EXECUTE FUNCTION public.alias_test_evt()");
+        const string Calls = "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM public.alias_test_evt_calls";
+
+        // Control: the same session settings without event_triggers=off fire both triggers.
+        var pinnedOnly = new NpgsqlConnectionStringBuilder(Admin) { SearchPath = "pg_catalog, pg_temp" }.ConnectionString;
+        await Sql.ExecAsync(pinnedOnly, "REVOKE CREATE ON SCHEMA public FROM PUBLIC");
+        var before = await Sql.ScalarAsync<long>(Admin, Calls);
+        Assert.Equal(2L, before);
+
+        await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
+
+        Assert.Equal(before, await Sql.ScalarAsync<long>(Admin, Calls));
+    }
+
     private async Task ProvisionAndMigrateAsync()
     {
         await DatabaseRoleProvisioner.ProvisionAsync(Admin, _passwords, TestContext.Current.CancellationToken);
