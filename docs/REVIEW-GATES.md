@@ -76,7 +76,7 @@ Deferred from M1 by the owner (D-01/D-02, 2026-11-25). None may be waived withou
 
 | ID | Gate | Source | Target |
 |---|---|---|---|
-| PP-01 | PostgreSQL row-level security on every company-owned table; isolation tests pass with EF filters disabled | ADR-0004 | before CRM pilot (Feb 2027) |
+| PP-01 | PostgreSQL row-level security on every company-owned table, **including audit records**; company isolation enforced at the database level from a **non-spoofable company security context**; isolation tests pass with EF filters disabled; verified that a compromised application database role cannot access another company's audit records; automated negative security tests required | ADR-0004; extended by owner decision D-21, 2026-11-29 (T02 finding S-03) | before CRM pilot (Feb 2027) |
 | PP-02 | TOTP MFA mandatory for administrators and administrative roles | ADR-0005 | before CRM pilot |
 | PP-03 | Data Protection key ring encrypted at rest; rotation and key backup/restore tested | ADR-0005 | before CRM pilot |
 | PP-04 | Upgrade from previous release, rollback, and per-product backup/restore tests | ADR-0002, QUALITY.md | before CRM pilot |
@@ -87,3 +87,5 @@ Deferred from M1 by the owner (D-01/D-02, 2026-11-25). None may be waived withou
 | PP-09 | Independent (non-AI) security review and authorized OWASP ZAP scan on staging | SECURITY.md | before commercial launch |
 | PP-10 | Signed licence verification (ADR-0010) | COMMERCIAL.md | before commercial launch |
 | PP-11 | No customer data reaches external AI assistants through MCP until the legal review (D-12) and the ADR-0012 security requirements are met (independent security review, authorization tests) | ADR-0012, D-19 | before any customer enables MCP |
+| PP-12 | **Audit integrity:** audit table ownership separated from the business database migration role; unauthorized audit modification, deletion and trigger disabling prevented; tamper detection by hash chaining or independently protected audit storage; server-side logging of audit schema DDL operations; audit integrity verified by automated tests | Owner decision D-21, 2026-11-29 (T02 finding S-04) | before production deployment or real customer data |
+| PP-13 | **Secure database provisioning:** sensitive statement and parameter logging disabled during database role provisioning; `pg_stat_statements` and `auto_explain` configurations verified not to expose credential material; database server logs protected by restricted access and secure retention; credential rotation required if sensitive provisioning logs are exposed; provisioning procedure documented and tested | Owner decision D-21, 2026-11-29 (T02 finding S-08) | before production deployment or real customer data |

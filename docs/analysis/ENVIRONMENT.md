@@ -8,7 +8,7 @@ Inspected 2026-11-25 (read-only; no global settings changed). Machine: Windows 1
 |---|---|---|---|
 | Claude Code | 2.1.158 | all work | OK |
 | Git | 2.55.0.windows.5 (`core.autocrlf=true`) | VCS | OK — add `.gitattributes` to normalise line endings |
-| .NET SDK | 10.0.400, 10.0.401 | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
+| .NET SDK | 10.0.400, 10.0.401 (2026-11-25; see update 2026-11-29 below) | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
 | Node.js | 24.14.0 | frontend tooling | OK (Node 24 LTS line) |
 | npm / pnpm | 11.9.0 / 12.8.1 | packages | OK — pnpm proposed |
 | PostgreSQL | 18 (Windows service `postgresql-x64-18`, running) | local dev DB | OK for dev; `psql` not on PATH |
@@ -44,6 +44,16 @@ Also present but unrelated to ALIAS: Oracle XE 21c, SQL Server 2025 client tools
 | Scanner / Testcontainers images reachable | `docker manifest inspect` (no pull) | zricethezav/gitleaks, semgrep/semgrep, aquasec/trivy, testcontainers/ryuk:0.11.0 — all available |
 | Resources | `docker system df` | 6 images 2.3 GB; 3 pre-existing running containers from other work (not touched); 21.45 GB reclaimable build cache; 1.3 GB reclaimable volumes |
 Not yet verified: the .NET Testcontainers integration test itself (needs M1 code; runs on M1 day 2). Licensing: Docker Desktop Personal (owner confirmed eligibility, D-13). Owner rule: at most two build-heavy agents at once; never replace mandatory PostgreSQL integration tests with mocks.
+
+## .NET update (D-20) — 2026-11-29
+`winget install Microsoft.DotNet.SDK.10 --version 10.0.404` (run by the lead, installer hash verified). Installed side by side afterwards (`dotnet --list-sdks`, `dotnet --list-runtimes`, `winget list --id Microsoft.DotNet`):
+
+| Component | Versions installed | Selected for ALIAS |
+|---|---|---|
+| .NET SDK (winget id `Microsoft.DotNet.SDK.10`) | 10.0.400, 10.0.401, 10.0.404 | 10.0.404 (`global.json`, `rollForward: disable`) |
+| Microsoft.NETCore.App / Microsoft.AspNetCore.App / Microsoft.WindowsDesktop.App | 10.0.11, 10.0.12, 10.0.15 | 10.0.15 (highest patch; checked >= 10.0.15 by the "toolchain versions" gate) |
+
+The runtimes are components of the SDK bundles (no separate `Microsoft.DotNet.Runtime.10` / `AspNetCore.10` / `DesktopRuntime.10` winget packages): 10.0.11 came with SDK 10.0.400, 10.0.12 with SDK 10.0.401, 10.0.15 with SDK 10.0.404. Removal of the old versions is owner decision D-22 (uninstall the SDK bundles 10.0.400 and 10.0.401; their runtimes go with them unless another bundle references them). Also found: Visual Studio Build Tools 2026 18.10 (no .NET SDK component; MSBuild resolves SDKs from `C:\Program Files\dotnet`) and SSMS 22, which ships its own private .NET runtimes (10.0.12, 8.0.31) under its install directory, independent of the shared installation.
 
 ## Consequences / actions
 1. ~~Start Docker Desktop~~ — done and verified 2026-11-25 (see above). Keep it running throughout M1.

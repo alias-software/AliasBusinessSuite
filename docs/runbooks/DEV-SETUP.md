@@ -6,7 +6,8 @@ Applies from M1 T01 (scaffold). Windows 11 (PowerShell 7 or Git Bash) and Linux 
 
 | Tool | Pinned in | Version |
 |---|---|---|
-| .NET SDK | `global.json` (`rollForward: disable` — exact version; bump the pin deliberately for SDK patches) | 10.0.401 |
+| .NET SDK | `global.json` (`rollForward: disable` — exact version; bump the pin deliberately for SDK patches) | 10.0.404 (runtime 10.0.15) |
+| .NET shared runtimes (`Microsoft.NETCore.App`, `Microsoft.AspNetCore.App`) | `DOTNET_RUNTIME_MIN` in `scripts/ci.sh` / `$DotnetRuntimeMin` in `scripts/ci.ps1` | highest installed 10.0.x patch >= 10.0.15 |
 | Node.js | `.node-version`, `package.json` `engines` | 24.14.0 |
 | pnpm | `package.json` `packageManager` | 12.8.1 |
 | Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the security gates |
@@ -42,7 +43,7 @@ Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL
 
 | Gate | Command (inside the scripts) |
 |---|---|
-| toolchain versions | exact match: `node --version` = `.node-version`, `pnpm --version` = `packageManager`, `dotnet --version` = `global.json` `sdk.version` (a newer patch SDK selected by roll-forward fails the gate) |
+| toolchain versions | exact match: `node --version` = `.node-version`, `pnpm --version` = `packageManager`, `dotnet --version` = `global.json` `sdk.version` (a newer patch SDK selected by roll-forward fails the gate); minimum shared runtime: the highest installed 10.0.x `Microsoft.NETCore.App` and `Microsoft.AspNetCore.App` (what build/test roll forward to) must be >= 10.0.15 |
 | exception expiry | `node scripts/check-exceptions.mjs`: FAIL when an approved exception in `docs/exceptions.json` is past its expiry while its "still present" check matches, or when the JSON and docs/REVIEW-GATES.md §5 disagree; WARN (printed after the summary table) within 14 days of an expiry or review date. `ALIAS_EXCEPTIONS_TODAY=YYYY-MM-DD` overrides the date for negative tests only (refused when `CI=true`) |
 | dotnet restore --locked-mode | `dotnet restore AliasBusinessSuite.slnx --locked-mode` (NuGet lock files committed; NuGet audit warnings are errors) |
 | dotnet format --verify-no-changes | `dotnet format AliasBusinessSuite.slnx --verify-no-changes --no-restore` |
@@ -71,5 +72,5 @@ Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgre
 - Scanner images: update tag **and** digest in `scripts/tool-images.env`.
 - Semgrep registry baseline (after reviewing removed/modified rules reported by the gate): `docker run --rm -v "<repo>:/src:ro" -w /src <SEMGREP_IMAGE> python3 /src/scripts/semgrep-registry.py --print-baseline p/csharp p/typescript p/react p/secrets > .semgrep/registry-baseline.txt`, then commit it in a PR.
 - GitHub Actions: update the full commit SHA and the `# vX.Y.Z` comment in `.github/workflows/ci.yml` (Dependabot proposes these).
-- .NET SDK: `global.json` and `dotnet-version` in `.github/workflows/ci.yml` together. Node: `.node-version` and `engines`.
+- .NET SDK: `global.json` and `dotnet-version` in `.github/workflows/ci.yml` together; raise the runtime minimum in `scripts/ci.sh` and `scripts/ci.ps1` together when a runtime patch fixes an advisory. Node: `.node-version` and `engines`.
 - Every change: version published at least two weeks earlier, licence checked against docs/DEPENDENCIES.md §5, entry updated in docs/DEPENDENCIES.md.

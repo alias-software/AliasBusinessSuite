@@ -10,7 +10,7 @@ ARCHITECTURE.md baseline: React + TypeScript + Tailwind; ASP.NET Core supported 
 
 | Layer | Choice | Version policy |
 |---|---|---|
-| Backend runtime | .NET 10 (LTS) / ASP.NET Core 10 | `global.json` pinned to the exact SDK 10.0.401 with `rollForward: disable` (2026-11-28: GitHub runners ship newer patches, which `latestPatch` silently picked up; patch updates are now deliberate pin bumps, checked monthly per DEV-SETUP) |
+| Backend runtime | .NET 10 (LTS) / ASP.NET Core 10 | `global.json` pinned to the exact SDK 10.0.404 (runtime 10.0.15; was 10.0.401 until 2026-11-29, D-20) with `rollForward: disable` (2026-11-28: GitHub runners ship newer patches, which `latestPatch` silently picked up; patch updates are now deliberate pin bumps, checked monthly per DEV-SETUP) |
 | ORM / DB driver | EF Core 10 + Npgsql EF provider | same major as runtime |
 | Database | PostgreSQL 18 (dev, CI) ; support matrix for customers 17–18 to be confirmed | Testcontainers image pinned by tag |
 | Auth | ASP.NET Core Identity + cookie auth (ADR-0005) | framework |
