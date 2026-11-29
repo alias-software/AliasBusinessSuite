@@ -19,6 +19,9 @@ TRIVY_CACHE_VOLUME="alias-trivy-cache"
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 SEMGREP_REGISTRY_PACKS=(p/csharp p/typescript p/react p/secrets)
+# Minimum shared .NET runtime patch (Microsoft.NETCore.App and Microsoft.AspNetCore.App): 10.0.15 fixes the
+# System.Security.Cryptography.Xml/Pkcs advisories of 10.0.12 (docs/DEPENDENCIES.md §7.6). Same value in ci.ps1.
+DOTNET_RUNTIME_MIN="10.0.15"
 
 image() { grep -E "^$1=" "$ROOT/scripts/tool-images.env" | head -n 1 | cut -d= -f2- | tr -d '\r'; }
 GITLEAKS_IMAGE="$(image GITLEAKS_IMAGE)"
@@ -76,6 +79,18 @@ toolchain() {
   want="$(node -p "require('./global.json').sdk.version" 2>/dev/null)"
   have_v="$(dotnet --version 2>/dev/null)" || have_v=""
   echo "dotnet required ${want:-?}, found ${have_v:-none}"; [ -n "$want" ] && [ "$have_v" = "$want" ] || rc=1
+  # Shared runtimes: build/test hosts roll forward to the highest installed patch of the same major.minor,
+  # which must be at least DOTNET_RUNTIME_MIN (docs/DEPENDENCIES.md §7.6, T02 review S-02).
+  local fw runtimes line="${DOTNET_RUNTIME_MIN%.*}" min_patch="${DOTNET_RUNTIME_MIN##*.}"
+  runtimes="$(dotnet --list-runtimes 2>/dev/null)" || runtimes=""
+  for fw in Microsoft.NETCore.App Microsoft.AspNetCore.App; do
+    have_v="$(printf '%s\n' "$runtimes" | awk -v fw="$fw" -v line="$line." '
+      $1 == fw && index($2, line) == 1 && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+$/ {
+        split($2, v, "."); if (best == "" || v[3] + 0 > max) { max = v[3] + 0; best = $2 } }
+      END { print best }')"
+    echo "runtime $fw required >= $DOTNET_RUNTIME_MIN (highest $line.x), found ${have_v:-none}"
+    [ -n "$have_v" ] && [ "${have_v##*.}" -ge "$min_patch" ] || rc=1
+  done
   return $rc
 }
 

@@ -32,6 +32,9 @@ $TrivyCacheVolume = 'alias-trivy-cache'
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 $SemgrepRegistryPacks = @('p/csharp', 'p/typescript', 'p/react', 'p/secrets')
+# Minimum shared .NET runtime patch (Microsoft.NETCore.App and Microsoft.AspNetCore.App): 10.0.15 fixes the
+# System.Security.Cryptography.Xml/Pkcs advisories of 10.0.12 (docs/DEPENDENCIES.md section 7.6). Same value in ci.sh.
+$DotnetRuntimeMin = [version]'10.0.15'
 
 function Get-ToolImage([string]$Key) {
     $line = Get-Content (Join-Path $Root 'scripts/tool-images.env') | Where-Object { $_ -match "^$Key=" } | Select-Object -First 1
@@ -97,6 +100,18 @@ function Test-Toolchain {
     $have = (dotnet --version).Trim()
     Write-Host "dotnet required $want, found $have"
     if ($have -ne $want) { $ok = $false }
+    # Shared runtimes: build/test hosts roll forward to the highest installed patch of the same major.minor,
+    # which must be at least $DotnetRuntimeMin (docs/DEPENDENCIES.md section 7.6, T02 review S-02).
+    $line = "$($DotnetRuntimeMin.Major).$($DotnetRuntimeMin.Minor)"
+    $runtimes = @(dotnet --list-runtimes)
+    foreach ($fw in 'Microsoft.NETCore.App', 'Microsoft.AspNetCore.App') {
+        $found = $runtimes |
+            ForEach-Object { if ($_ -match "^$([regex]::Escape($fw)) (\d+\.\d+\.\d+) ") { [version]$Matches[1] } } |
+            Where-Object { $_.Major -eq $DotnetRuntimeMin.Major -and $_.Minor -eq $DotnetRuntimeMin.Minor } |
+            Sort-Object -Descending | Select-Object -First 1
+        Write-Host "runtime $fw required >= $DotnetRuntimeMin (highest $line.x), found $(if ($found) { $found } else { 'none' })"
+        if (-not $found -or $found -lt $DotnetRuntimeMin) { $ok = $false }
+    }
     if (-not $ok) { throw 'toolchain versions do not match the pins' }
 }
 
