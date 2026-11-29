@@ -1,0 +1,9 @@
+{
+  "app": {
+    "name": "ALIAS CRM"
+  },
+  "home": {
+    "title": "Welcome to ALIAS CRM",
+    "description": "Sign-in, company selection and customer accounts arrive in the next steps of version 1."
+  }
+}

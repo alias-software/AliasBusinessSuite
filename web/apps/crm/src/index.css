@@ -1,0 +1,7 @@
+/* CRM styles: Tailwind CSS v4 + the ALIAS design system (tokens, fonts, theme, base). */
+@import "tailwindcss";
+@import "@alias/ui/styles.css";
+
+/* Generate the utilities used by the shared UI package as well. */
+@source "../../../packages/ui/src";
+@source "../../../packages/ui/brand";
