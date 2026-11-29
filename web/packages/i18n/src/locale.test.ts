@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultLocale, isSupportedLocale, supportedLocales, textDirection } from "./index";
+import { defaultLocale, isSupportedLocale, supportedLocales, textDirection } from "./locale";
 
 describe("i18n locales", () => {
   it("defaults to French", () => {

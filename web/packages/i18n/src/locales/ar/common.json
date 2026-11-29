@@ -1,0 +1,16 @@
+{
+  "locale": {
+    "label": "اللغة",
+    "current": "اللغة: {{language}}",
+    "fr": "Français",
+    "en": "English",
+    "ar": "العربية"
+  },
+  "validation": {
+    "required": "هذا الحقل مطلوب.",
+    "email": "أدخل عنوان بريد إلكتروني صالحًا.",
+    "minLength": "أدخل {{min}} أحرف على الأقل.",
+    "maxLength": "أدخل {{max}} أحرف على الأكثر.",
+    "invalid": "هذه القيمة غير صالحة."
+  }
+}
