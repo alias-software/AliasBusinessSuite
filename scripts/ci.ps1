@@ -144,7 +144,7 @@ function Invoke-Trivy {
         @cacheArgs $TrivyImage @args
 }
 $TrivyFs = @('fs', '--cache-dir', '/cache', '--disable-telemetry', '--skip-version-check', '--config', '/src/trivy.yaml',
-    '--include-dev-deps', '--skip-dirs', '**/bin', '--skip-dirs', '**/obj', '--skip-dirs', 'artifacts', '--quiet')
+    '--include-dev-deps', '--skip-dirs', '**/bin', '--skip-dirs', '**/obj', '--skip-dirs', 'artifacts', '--skip-dirs', '.claude/worktrees', '--quiet')
 # Report conversion runs offline (no network: no telemetry or version checks; convert has no flags for them).
 function Invoke-TrivyConvert {
     docker run --rm --network none -v "$(ConvertTo-HostPath $Artifacts):/artifacts:ro" $TrivyImage convert --quiet @args

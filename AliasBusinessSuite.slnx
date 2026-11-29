@@ -16,6 +16,9 @@
     <Project Path="src/crm/Alias.Crm.Host/Alias.Crm.Host.csproj" />
     <Project Path="src/crm/Alias.Crm/Alias.Crm.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Alias.Seed/Alias.Seed.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Alias.Architecture.Tests/Alias.Architecture.Tests.csproj" />
     <Project Path="tests/Alias.Core.Tests/Alias.Core.Tests.csproj" />

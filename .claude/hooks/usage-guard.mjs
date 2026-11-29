@@ -8,8 +8,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-const WARN = 80;
-const STOP = 90;
+// Exact status-line data: warn 80 / pause 90. Estimated data (usage-estimator.mjs, VS Code panel): warn 60 /
+// pause 70 until the estimate is proven (28 Nov: usage outside Claude Code shares the quota and is invisible
+// to the estimator, which then underestimates).
+const EXACT = { WARN: 80, STOP: 90 };
+const ESTIMATED = { WARN: 60, STOP: 70 };
 const MAX_AGE_MS = 20 * 60 * 1000; // ignore snapshots older than 20 minutes
 
 const raw = await new Promise((resolve) => {
@@ -26,6 +29,8 @@ const now = Number(process.env.ALIAS_NOW_MS || Date.now()); // ALIAS_NOW_MS: tes
 
 let snap;
 try { snap = JSON.parse(readFileSync(file, "utf8")); } catch { process.exit(0); }
+const { WARN, STOP } = snap?.source === "estimate" ? ESTIMATED : EXACT;
+const kind = snap?.source === "estimate" ? "estimated " : "";
 const fh = snap?.five_hour;
 const pct = Number(fh?.used_percentage);
 const resetsAt = Number(fh?.resets_at) * 1000;
@@ -54,7 +59,7 @@ if (pct >= STOP) {
       hookEventName: "PreToolUse",
       permissionDecision: "deny",
       permissionDecisionReason:
-        `[alias usage-guard] PAUSED: ${Math.round(pct)}% of the 5-hour session limit is used (pause threshold ${STOP}%). ` +
+        `[alias usage-guard] PAUSED: ${kind}${Math.round(pct)}% of the 5-hour session limit is used (pause threshold ${STOP}%). ` +
         `Do not start or continue work. Only the handover is allowed: update STATUS.md (what is done, what is in progress, exact next step), ` +
         `git add/commit it, post a short Control Room message, stop background agents, then tell the owner work is paused until ${resetText}.`,
     },
@@ -66,7 +71,7 @@ if (pct >= WARN) {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
       additionalContext:
-        `[alias usage-guard] WARNING: ${Math.round(pct)}% of the 5-hour session limit is used (pause at ${STOP}%, resets ${resetText}). ` +
+        `[alias usage-guard] WARNING: ${kind}${Math.round(pct)}% of the 5-hour session limit is used (pause at ${STOP}%, resets ${resetText}). ` +
         `Finish the current small step, commit, and keep STATUS.md current; do not start large new work or new subagents.`,
     },
   });

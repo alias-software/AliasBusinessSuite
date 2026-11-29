@@ -1,6 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Alias.Core.Domain\Alias.Core.Domain.csproj" />
     <ProjectReference Include="..\Alias.Core.Companies\Alias.Core.Companies.csproj" />
   </ItemGroup>

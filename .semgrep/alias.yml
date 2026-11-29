@@ -16,10 +16,9 @@ rules:
     # (interpolation, concatenation, StringBuilder, Replace, helper methods, parameters...). Literals and
     # constants (including const locals/fields, via constant propagation) are accepted. Covers the
     # extension-call form, the static form (incl. fully qualified and `using static`) and generic SqlQueryRaw<T>.
-    # Reviewed infrastructure exceptions only via the anchored allow-list path below.
-    paths:
-      exclude:
-        - /src/core/Alias.Core.Companies/Persistence/
+    # No allow-list (F-05, M1 T02): role/trigger/grant DDL lives in EF migrations (migrationBuilder.Sql, literal
+    # raw strings) and the role provisioner uses literal Npgsql commands with parameters, so no file needs a *Raw
+    # API with non-literal SQL. A future exception must name a single reviewed file here, never a directory.
     patterns:
       - pattern-either:
           - patterns:

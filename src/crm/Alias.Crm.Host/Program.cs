@@ -1,4 +1,12 @@
+using Alias.Crm.Host.Database;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// Deploy-time database commands (migration bundle): `db provision-roles`, `db migrate`. They exit without starting the web host.
+if (DatabaseCommands.IsDatabaseCommand(args))
+{
+    return await DatabaseCommands.RunAsync(args, builder.Configuration, Console.Out, CancellationToken.None).ConfigureAwait(false);
+}
 
 builder.Services.AddHealthChecks();
 
@@ -11,3 +19,4 @@ app.MapHealthChecks("/health/live", new() { Predicate = static _ => false })
     .AllowAnonymous();
 
 await app.RunAsync().ConfigureAwait(false);
+return 0;

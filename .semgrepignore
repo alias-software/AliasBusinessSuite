@@ -9,3 +9,5 @@ artifacts/
 TestResults/
 # Rule-test fixtures contain intentionally vulnerable code; they are exercised by `semgrep --test .semgrep/`.
 .semgrep/
+# Other worktrees of this repository (parallel agent work) are scanned by their own branch CI.
+.claude/worktrees/

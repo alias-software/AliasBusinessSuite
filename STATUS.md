@@ -1,14 +1,15 @@
 # Project status
 
-## Current state
-- **Status:** Planning, documentation and tooling setup complete. **Architecture accepted** (ADR-0001…0009, with D-01 corrections), **M1 approved** (D-02). No application code written; no application tests run.
-- **Current milestone:** M1 — CRM vertical slice ([docs/milestones/M1-crm-vertical-slice.md](docs/milestones/M1-crm-vertical-slice.md)), 2026-11-30 → 2026-12-11, 21 acceptance tests (AT-M1-01…21).
-- **Repository:** https://github.com/alias-software/AliasBusinessSuite (private, org `alias-software`, GitHub Free). `main` pushed (aa5e8c3). All further changes via branch + PR; **only the owner merges** (branch protection unavailable on Free — manual merge control; agents are denied PR merges).
-- **Coding:** **not started — waits for the owner's start signal** (Control Room `meta/go`, or explicit instruction in chat).
-- **Next task:** owner merges the GitHub-setup PR and answers D-15; then the start signal → M1 day 1 (scaffold, CI workflow with SHA-pinned actions, Dependabot version updates, local CI gates) by the `devops` agent.
-- **Blockers:** start signal.
-- **Control Room (shared tracker with the product owner):** https://claude.ai/artifact/V1FjeP84Fam9eNGax2tcA2 — source `docs/tracker/control-room.html`. Its database holds approvals/answers (`items`), the start signal (`meta/go`), plan (`tasks`, `roadmap`), review `findings` and `messages`. **At the start of every session, read `items`, `meta/go` and `messages` with the ArtifactData tool**, set `ackAt`/`ackNote` on items you have read, reply in `messages`, and keep `tasks`/`findings`/`meta/state` in sync with this file. Coding starts only when `meta/go.go == true` (or the owner says so in chat).
-- **Session-start checks:** Playwright MCP and Context7 tools are available (owner completed the /mcp step on 2026-11-25); frontend-design skill listed; confirm security-guidance hooks run; `node .claude/hooks/test-hooks.mjs` passes. Note: the ArtifactData tool was not available in the session after the restart — if it is missing, ask the owner to re-enable it so the Control Room can be read.
+## Current state (2026-11-29 ~12:20 UTC)
+- **M1 in progress** (started 27 Nov; target 11 Dec, contingency to 15 Dec per D-15). Architecture accepted (ADR-0001…0009, 0012 in principle). Repo: https://github.com/alias-software/AliasBusinessSuite (private, GitHub Free: owner merges every PR; agents are denied merges).
+- **Done:** T01 scaffold + 19 CI gates — PR #2 merged (1cd28dd).
+- **T02 database (branch `m1/02-schema`, HEAD after this commit; PR #3):** five review rounds done (T02-handover.md "Review round 1–4" + final checks). Round 3 found 1 HIGH (R3-01, superuser connection reading migrator-owned objects) → fixed 157007b plus search_path pin, event-trigger checks; round 4 Lows fixed 6297a18/0483201 (required vs allowed default ACLs, `event_triggers=off` on PG17+, SQL invariant test). Final checks: code APPROVE WITH NITS, security no Critical/High. **Lead-verified on 5f9765c: `bash scripts/ci.sh` PASS 19/19, `pwsh -NoProfile -File scripts/ci.ps1` PASS 19/19, dotnet test 128 / 0 failed.** NEXT: owner reviews and squash-merges PR #3 (check GitHub Actions green first). Follow-ups (in handover): T03 MANDATORY host-startup assertion `SHOW session_replication_role = origin`; F-6 for T06; R3-3 + R5-01/R5-02/R5-03/N-a/N-b; owner decision D-21 (3 proposed gates).
+- **T07a web foundation (worktree `.claude/worktrees/m1-07a`, branch `m1/07a-web-foundation`):** `frontend-ui` agent stopped mid-work at the 93% pause; 24 files UNCOMMITTED, unreviewed (i18n gate was passing). NEXT (only after T02 is in PR): start a new `frontend-ui` agent in that worktree with docs/milestones/M1-tasks/T07a-web-foundation.md, telling it to inspect `git status` there, keep/repair the WIP and commit in small steps.
+- **D-20 (owner-approved) — PC part DONE 2026-11-29 11:50 UTC:** `winget install Microsoft.DotNet.SDK.10 --version 10.0.404` (installer hash verified) → SDKs 10.0.400/401/404, runtimes 10.0.11/12/15 side by side. NEXT (separate branch after PR #3): pin 10.0.404 in global.json + CI setup-dotnet, add a CI runtime-version check (>= 10.0.15), update DEPENDENCIES §7.6. Removing the old runtimes/SDKs is owner decision **D-22** (Control Room).
+- **Usage guard — FIXED 2026-11-28 ~20:45 UTC (verified, not yet owner-confirmed in a real limit):** `.claude/hooks/usage-estimator.mjs` now (1) anchors 5-hour windows on real reset times parsed from Claude Code's synthetic limit-error messages (`resets 8:30pm (Africa/Casablanca)`), plus manual anchors (`--anchor-reset ISO`); (2) turns every logged limit error into a 100% calibration point and uses the lowest capacity of the last 7 days (points: 27 Nov 21:34 = 12.73M units, 28 Nov 13:20 = 13.45M, 28 Nov 17:20 = 10.09M ← used; old manual 93% point kept as `manual-v1`); (3) reports at least 100% while a logged limit is in force; guard thresholds for estimates are now warn 60 / pause 70. `--report` reproduces all three real windows exactly (18:30–23:30, 08:30–13:30, 14:30–19:30 UTC). Hook self-test `node .claude/hooks/test-hooks.mjs`: 205 passed, 0 failed (4 new estimator cases). Daemon restarted (pid file). Limitation: usage outside Claude Code (claude.ai, app, Remote Control) is still invisible between limit errors; owner agreed to avoid it during long sessions.
+- **Cost note:** run reviewers/implementers as subagents; keep lead replies short; start a fresh session when context gets long.
+- **Control Room:** https://claude.ai/artifact/V1FjeP84Fam9eNGax2tcA2 — read `items`, `meta/go`, `messages` at session start (ArtifactData tool); D-20 acknowledged.
+- **Open decisions:** D-05 (ERP versions/sandbox, partly open), D-07 (hosting region, after legal review), D-11 (AI/PB repos, partly open).
 
 ## Where things are
 | What | File |
@@ -34,6 +35,14 @@
 - Weekly capacity review (D-06): one human owner, 15–20 h/week.
 
 ## Handovers (newest first)
+
+### 2026-11-28 ~11:15 — PAUSED at 93% of the 5-hour limit (owner report) — `m1/02-schema` + worktree `m1/07a-web-foundation`
+- The usage guard did not trigger: the VS Code panel does not run the status line, so no usage snapshot exists. Owner had to flag it.
+- Both agents were stopped by the lead mid-work. Their work is UNCOMMITTED and UNREVIEWED:
+  - T02 (database agent, main tree, branch m1/02-schema): was writing CoreDbContext; packages not yet referenced (IDE shows missing EF/Identity references). Commits so far: 36bbf2e, 9da28ea (lead).
+  - T07a (frontend-ui agent, worktree .claude/worktrees/m1-07a): i18n gate passing; first commit not yet made.
+- Resume (after the reset): resume each agent with SendMessage asking it to run `git status`, continue from its brief, commit in small steps; the lead reviews before any PR.
+- Open fix: make the pause work in VS Code (see next task); until then the owner tells the lead when usage passes 80%.
 
 ### 2026-11-28 — T01 final security review and fixes — `m1/01-scaffold`
 - Final security-reviewer pass on `1115564..HEAD`: **no Critical/High**. Fixed by the lead: **F-01 (Medium)** reviewer read-only shell — allow-list shrunk (env, sed, rg, tree, uniq, sort, less/more, date removed; reviewers use Read/Grep tools) and a strict option-by-option `docker run` parse (image at the image position, attached `-v` forms, no `--entrypoint`/`--cap-add`/`--pid`/non-`none` network); **F-02 (Low)** status-line and interrupt scripts resolve `pwsh`/`git` from absolute PATH entries only (lstat-based so Store app aliases work); **F-03 (Low)** interruption notice sanitised, capped at 20 entries and labelled as data; **F-04 (Low)** exception-expiry gate: override refused whenever `CI` or `GITHUB_ACTIONS` is set, impossible dates rejected, Expiry column compared exactly (null ⇔ none/standing), `docs/REVIEW-GATES.md` added to the workflow gate-file summary. F-06 (Info) accepted: usage-guard env overrides are test-only and the guard can only deny.

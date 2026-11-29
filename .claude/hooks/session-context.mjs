@@ -3,6 +3,13 @@
 // and report a previous session that was cut off by a usage limit (written by limit-interrupt.mjs).
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
+
+// Start the usage estimator daemon (single instance; it exits at once if one is already running).
+try {
+  const est = path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), ".claude", "hooks", "usage-estimator.mjs");
+  spawn(process.execPath, [est, "--daemon"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+} catch { /* the guard then falls back to fail-open */ }
 
 const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const MAX_CHARS = 6000; // keep well below the size at which Claude Code truncates hook output
@@ -39,7 +46,7 @@ if (existsSync(interruptedFile)) {
 parts.push(
   "ALIAS session handover — 'Current state' of STATUS.md below. Read the rest of STATUS.md and the files it points to before acting.",
   "Rules: approved milestone only; review agents (code-reviewer, security-reviewer, qa) run in separate contexts; record ACTUAL command results in STATUS.md (`handover` skill).",
-  "Usage rule (owner, 2026-11-28): at 80% of the 5-hour limit finish the current step and hand over; at 90% pause (usage-guard hook) until the reset. Work in small commits.",
+  "Usage rule (owner, 2026-11-28): at 80% of the 5-hour limit finish the current step and hand over; at 90% pause (usage-guard hook) until the reset. With the VS Code estimate (source: estimate) the guard warns at 60% and pauses at 70%. Work in small commits.",
   "----",
   excerpt,
 );

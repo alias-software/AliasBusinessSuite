@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Alias.Crm\Alias.Crm.csproj" />
     <ProjectReference Include="..\..\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />
   </ItemGroup>
 
 </Project>
