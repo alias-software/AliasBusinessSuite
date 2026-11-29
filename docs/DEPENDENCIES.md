@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.6): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan; all versions were published on or before 2026-11-13. No paid dependency is added without product-owner approval.
+Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.6, and T07a review round 1): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan. Publication cut-offs (at least two weeks before adoption): T01 packages on or before 2026-11-13, T07a packages (§7.6) on or before 2026-11-14. No paid dependency is added without product-owner approval.
 
 ## 1. Development tools (machine)
 
@@ -208,8 +208,25 @@ Transitive: the lockfile grows from 207 to 331 package entries (+124, 0 removed)
 
 | Font | Version / source | Files | License | Verification |
 |---|---|---|---|---|
-| Inter | 4.1 (rsms/inter release v4.1; same files as npm `inter-ui` 4.1.1, published 2025-06-22) | `inter/InterVariable.woff2` (variable, wght 100–900) | SIL OFL-1.1 — `inter/LICENSE.txt` (identical to `LICENSE.txt` at tag v4.1) | SHA-256 `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3`, byte-identical to `variable/InterVariable.woff2` in `inter-ui` 4.1.1 |
-| IBM Plex Sans Arabic | 1.1.0 (npm `@ibm/plex-sans-arabic`, published 2024-11-11) | `ibm-plex-sans-arabic/IBMPlexSansArabic-{Regular,Medium,SemiBold,Bold}.woff2` | SIL OFL-1.1 with Reserved Font Name "Plex" — `ibm-plex-sans-arabic/LICENSE.txt` (identical to the package `LICENSE.txt`) | byte-identical to `fonts/complete/woff2/*` of the package (Regular `74112e1b…199d`, Medium `c72f6986…1dd2`, SemiBold `869b2acd…8063`, Bold `db6650a0…75b4`). Unmodified files: the Reserved Font Name clause (renaming required only for modified versions) does not apply; do not subset or convert without renaming |
+| Inter | 4.1 (rsms/inter release v4.1; same files as npm `inter-ui` 4.1.1, published 2025-06-22) | `inter/InterVariable.woff2` (variable, wght 100–900) | SIL OFL-1.1 — `inter/LICENSE.txt` (identical to `LICENSE.txt` at tag v4.1) | byte-identical to `package/variable/InterVariable.woff2` in `inter-ui-4.1.1.tgz` |
+| IBM Plex Sans Arabic | 1.1.0 (npm `@ibm/plex-sans-arabic`, published 2024-11-11) | `ibm-plex-sans-arabic/IBMPlexSansArabic-{Regular,Medium,SemiBold,Bold}.woff2` | SIL OFL-1.1 with Reserved Font Name "Plex" — `ibm-plex-sans-arabic/LICENSE.txt` (identical to the package `LICENSE.txt`) | byte-identical to `package/fonts/complete/woff2/*` in `plex-sans-arabic-1.1.0.tgz`. Unmodified files: the Reserved Font Name clause (renaming required only for modified versions) does not apply; do not subset or convert without renaming |
+
+Upstream references (npm registry `dist`, checked 2026-11-29):
+
+| Package | Tarball | Integrity |
+|---|---|---|
+| `inter-ui@4.1.1` | `https://registry.npmjs.org/inter-ui/-/inter-ui-4.1.1.tgz` | `sha512-451h0J29HyOmA+JXgSi/6M12tL7ZCZ8arYKZUXiOXTJpJbAKqJvFh3k5SiV3x7tKe0C0KyrKUUiQIvvZ2PQDcA==` |
+| `@ibm/plex-sans-arabic@1.1.0` | `https://registry.npmjs.org/@ibm/plex-sans-arabic/-/plex-sans-arabic-1.1.0.tgz` | `sha512-u8wIS6szLAOFvlBjCFZmtpKIqbhuIuniG2N0J+sio8vV6INH58hP0t0QNYrSl9SZtCv2Fwb4oQGuZJY3kJ4+QA==` |
+
+Full SHA-256 of the shipped files (also in `web/packages/ui/fonts/SHA256SUMS`, verified by `web/packages/ui/src/styles/fonts.test.ts` on every `pnpm test`):
+
+| File | SHA-256 | Upstream path in the tarball |
+|---|---|---|
+| `inter/InterVariable.woff2` | `693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3` | `package/variable/InterVariable.woff2` |
+| `ibm-plex-sans-arabic/IBMPlexSansArabic-Regular.woff2` | `74112e1b7bf2e2c547989a4e947a60cba6cd1f9156e0065670134636e717199d` | `package/fonts/complete/woff2/IBMPlexSansArabic-Regular.woff2` |
+| `ibm-plex-sans-arabic/IBMPlexSansArabic-Medium.woff2` | `c72f6986f50ded745d06e71e508096209c52a55a6b3a81029954e33c52ba1dd2` | `package/fonts/complete/woff2/IBMPlexSansArabic-Medium.woff2` |
+| `ibm-plex-sans-arabic/IBMPlexSansArabic-SemiBold.woff2` | `869b2acd0a9660607a2025f0fe1c640110bf23d33417509328f07722922b8063` | `package/fonts/complete/woff2/IBMPlexSansArabic-SemiBold.woff2` |
+| `ibm-plex-sans-arabic/IBMPlexSansArabic-Bold.woff2` | `db6650a05969c144ab5ab9bb6c3beca6ca4dbb3537bb5f2311c878dd293875b4` | `package/fonts/complete/woff2/IBMPlexSansArabic-Bold.woff2` |
 
 OFL-1.1 allows bundling and redistribution with commercial software; the fonts may not be sold by themselves and the licence file must ship with them (it does, inside the package).
 

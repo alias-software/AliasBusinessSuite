@@ -24,6 +24,8 @@ Applies to every branch merged into `main`. One script, `scripts/ci.ps1` (and `s
 
 Rules: tool versions and images pinned; no `continue-on-error` on mandatory gates; no blanket suppressions. Each suppression is inline, justified, and listed in §5.
 
+Licence rule MIT-0 (owner decision D-23, 2026-11-29): MIT-0 is allowed for **test-only** dependencies (development and test tooling that never reaches a shipped artefact), subject to the normal dependency review. Any MIT-0 package that reaches a shipped artefact (bundled into an app, installed on a customer server) needs its own row in docs/DEPENDENCIES.md and its own approval. `trivy.yaml` lists MIT-0 as `unencumbered`; this scope rule is enforced by review (Trivy does not distinguish dev from shipped packages).
+
 ## 2. AI review gate (mandatory, separate contexts — `review-gate` skill)
 1. `code-reviewer` (read-only) → verdict APPROVE / APPROVE WITH NITS / CHANGES REQUIRED.
 2. `security-reviewer` (read-only) → findings by severity with file:line, evidence, remediation.
