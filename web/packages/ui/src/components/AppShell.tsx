@@ -1,0 +1,145 @@
+import { useTranslation } from "@alias/i18n";
+import { Menu as MenuIcon, type LucideIcon } from "lucide-react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { Logo } from "../../brand/Logo";
+import { cn } from "../cn";
+import { Drawer, DrawerContent, DrawerTrigger } from "./Drawer";
+import { IconButton } from "./IconButton";
+import { OfflineBanner } from "./OfflineBanner";
+
+export interface NavigationItem {
+  readonly id: string;
+  /** Visible label (translated). */
+  readonly label: string;
+  readonly href: string;
+  readonly icon?: LucideIcon;
+  /** The page currently shown (`aria-current="page"`). */
+  readonly current?: boolean;
+}
+
+export interface AppShellProps {
+  /** Main navigation; omitted or empty: no navigation column and no menu button. */
+  readonly navigation?: readonly NavigationItem[];
+  /** Header controls at the end side: company switcher, language switcher, user menu. */
+  readonly headerEnd?: ReactNode;
+  /** Link of the wordmark (default "/"). */
+  readonly homeHref?: string;
+  /** Called when a navigation link is activated (client-side routing, T07b); default: normal link. */
+  readonly onNavigate?: (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => void;
+  readonly children: ReactNode;
+}
+
+export const mainContentId = "alias-main";
+
+function NavigationList({
+  items,
+  onActivate,
+}: {
+  readonly items: readonly NavigationItem[];
+  readonly onActivate: (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {items.map((item) => {
+        const Icon = item.icon;
+        return (
+          <li key={item.id}>
+            <a
+              href={item.href}
+              aria-current={item.current ? "page" : undefined}
+              onClick={(event) => {
+                onActivate(item, event);
+              }}
+              className={cn(
+                "flex min-h-10 items-center gap-3 rounded-control border-s-4 border-transparent px-3 text-sm font-medium text-fg-muted",
+                "hover:bg-surface-sunken hover:text-fg",
+                // Current page: colour, weight and the start bar (not colour alone, WCAG 1.4.1).
+                "aria-[current=page]:border-action aria-[current=page]:bg-selected aria-[current=page]:font-semibold aria-[current=page]:text-on-selected",
+              )}
+            >
+              {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
+              <span className="truncate">{item.label}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * Application frame: skip link, header (menu button, wordmark, end-side controls), offline banner, main
+ * navigation and content. Desktop (≥ 1024 px): persistent navigation column on the start side; tablet and
+ * mobile: the navigation opens in a start-side drawer. Content width is capped for readability.
+ */
+export function AppShell({
+  navigation = [],
+  headerEnd,
+  homeHref = "/",
+  onNavigate,
+  children,
+}: AppShellProps) {
+  const { t } = useTranslation("ui");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const hasNavigation = navigation.length > 0;
+  const activate = (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => {
+    setMenuOpen(false);
+    onNavigate?.(item, event);
+  };
+
+  return (
+    <div className="min-h-dvh bg-canvas text-fg">
+      <a
+        href={`#${mainContentId}`}
+        className="sr-only rounded-control bg-surface px-4 py-2 text-sm font-semibold text-fg shadow-overlay focus:not-sr-only focus:fixed focus:start-4 focus:top-2 focus:z-50"
+      >
+        {t("shell.skipToContent")}
+      </a>
+
+      <header className="sticky top-0 z-30 flex h-(--alias-shell-header-height) items-center gap-2 border-b border-border bg-surface px-3 md:px-4">
+        {hasNavigation ? (
+          <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
+            <DrawerTrigger asChild>
+              <IconButton
+                label={t("shell.openNavigation")}
+                icon={<MenuIcon />}
+                className="lg:hidden"
+              />
+            </DrawerTrigger>
+            <DrawerContent side="start" title={t("shell.navigation")}>
+              <nav aria-label={t("shell.navigation")}>
+                <NavigationList items={navigation} onActivate={activate} />
+              </nav>
+            </DrawerContent>
+          </Drawer>
+        ) : null}
+        <a
+          href={homeHref}
+          aria-label={t("brand.home")}
+          className="inline-flex h-(--alias-control-height-md) items-center rounded-control px-2"
+        >
+          <Logo />
+        </a>
+        <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-2">{headerEnd}</div>
+      </header>
+
+      <OfflineBanner />
+
+      <div className="flex">
+        {hasNavigation ? (
+          <nav
+            aria-label={t("shell.navigation")}
+            className="sticky top-(--alias-shell-header-height) hidden h-[calc(100dvh_-_var(--alias-shell-header-height))] w-(--alias-shell-nav-width) shrink-0 overflow-y-auto border-e border-border bg-surface p-3 lg:block"
+          >
+            <NavigationList items={navigation} onActivate={activate} />
+          </nav>
+        ) : null}
+        <main id={mainContentId} tabIndex={-1} className="min-w-0 flex-1">
+          <div className="mx-auto w-full max-w-(--alias-shell-content-max-width) px-4 py-6 md:px-6 lg:px-8">
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,192 @@
+import { useTranslation } from "@alias/i18n";
+import { createColumnHelper, tableFeatures, useTable, type RowData } from "@tanstack/react-table";
+import { useMemo, type ReactNode } from "react";
+import { cn } from "../cn";
+import { EmptyState } from "./EmptyState";
+import { Skeleton } from "./Skeleton";
+
+export interface DataTableColumn<TRow extends RowData> {
+  readonly id: string;
+  /** Column header (translated); also the field label in the mobile cards. */
+  readonly header: string;
+  readonly cell: (row: TRow) => ReactNode;
+  /** Numbers and amounts align to the end (right in LTR, left in RTL). */
+  readonly align?: "start" | "end";
+  /** The column used as the title of each mobile card (default: the first column). */
+  readonly primary?: boolean;
+}
+
+export interface DataTableProps<TRow extends RowData> {
+  readonly columns: readonly DataTableColumn<TRow>[];
+  readonly data: readonly TRow[];
+  readonly getRowId: (row: TRow) => string;
+  /** Accessible name of the table (translated). Visually hidden unless `showCaption`. */
+  readonly caption: string;
+  readonly showCaption?: boolean;
+  /** Shows skeleton rows and announces the loading state. */
+  readonly loading?: boolean;
+  /** Rendered instead of the table when `data` is empty (default: a generic EmptyState). */
+  readonly empty?: ReactNode;
+  readonly className?: string;
+}
+
+// Core features only (no client-side sorting/filtering: the API pages, sorts and filters).
+const features = tableFeatures({});
+const skeletonRows = 5;
+
+/**
+ * Data table (TanStack Table, headless): a semantic `<table>` from the tablet width (768 px) up, and a
+ * list of cards on mobile, so the desktop grid is never forced onto a phone. Sorting, filtering and paging
+ * happen on the server (pair with `Pagination`). Error and permission states are rendered by the page.
+ */
+export function DataTable<TRow extends RowData>({
+  columns,
+  data,
+  getRowId,
+  caption,
+  showCaption = false,
+  loading = false,
+  empty,
+  className,
+}: DataTableProps<TRow>) {
+  const { t } = useTranslation("ui");
+  const tableColumns = useMemo(() => {
+    const helper = createColumnHelper<typeof features, TRow>();
+    return helper.columns(
+      columns.map((column) =>
+        helper.display({
+          id: column.id,
+          header: column.header,
+          cell: (context) => column.cell(context.row.original),
+        }),
+      ),
+    );
+  }, [columns]);
+  const table = useTable({
+    features,
+    columns: tableColumns,
+    data,
+    getRowId: (row) => getRowId(row),
+  });
+  const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
+  const primaryId = (columns.find((column) => column.primary) ?? columns[0])?.id;
+
+  if (!loading && data.length === 0) {
+    return <div className={className}>{empty ?? <EmptyState />}</div>;
+  }
+
+  const alignClass = (id: string) => (byId.get(id)?.align === "end" ? "text-end" : "text-start");
+
+  return (
+    <div className={className} aria-busy={loading || undefined}>
+      {loading ? (
+        <p role="status" className="sr-only">
+          {t("table.loading")}
+        </p>
+      ) : null}
+
+      {/* Tablet and desktop: semantic table */}
+      <div className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block">
+        <table className="w-full border-collapse text-sm">
+          <caption
+            className={showCaption ? "px-4 py-3 text-start font-semibold text-fg" : "sr-only"}
+          >
+            {caption}
+          </caption>
+          <thead className="bg-(--alias-table-header-bg)">
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id}>
+                {group.headers.map((header) => (
+                  <th
+                    key={header.id}
+                    scope="col"
+                    className={cn(
+                      "h-(--alias-table-row-height) border-b border-border px-4 font-semibold whitespace-nowrap text-fg-muted",
+                      alignClass(header.column.id),
+                    )}
+                  >
+                    {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                  </th>
+                ))}
+              </tr>
+            ))}
+          </thead>
+          <tbody>
+            {loading
+              ? Array.from({ length: skeletonRows }, (_, index) => (
+                  <tr key={`skeleton-${String(index)}`} aria-hidden="true">
+                    {columns.map((column) => (
+                      <td
+                        key={column.id}
+                        className="h-(--alias-table-row-height) border-b border-border px-4"
+                      >
+                        <Skeleton className="h-4 w-full" />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} className="hover:bg-surface-hover">
+                    {row.getAllCells().map((cell) => (
+                      <td
+                        key={cell.id}
+                        className={cn(
+                          "h-(--alias-table-row-height) border-b border-border px-4 text-fg",
+                          alignClass(cell.column.id),
+                        )}
+                      >
+                        <table.FlexRender cell={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile: one card per row, header labels repeated as field names */}
+      <ul aria-label={caption} className="flex flex-col gap-3 md:hidden">
+        {loading
+          ? Array.from({ length: 3 }, (_, index) => (
+              <li
+                key={`skeleton-${String(index)}`}
+                aria-hidden="true"
+                className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4"
+              >
+                <Skeleton className="h-5 w-1/2" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </li>
+            ))
+          : table.getRowModel().rows.map((row) => {
+              const cells = row.getAllCells();
+              const primary = cells.find((cell) => cell.column.id === primaryId);
+              return (
+                <li
+                  key={row.id}
+                  className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4 shadow-raised"
+                >
+                  {primary ? (
+                    <div className="text-base font-semibold text-fg">
+                      <table.FlexRender cell={primary} />
+                    </div>
+                  ) : null}
+                  <dl className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 text-sm">
+                    {cells
+                      .filter((cell) => cell.column.id !== primaryId)
+                      .map((cell) => (
+                        <div key={cell.id} className="contents">
+                          <dt className="text-fg-muted">{byId.get(cell.column.id)?.header}</dt>
+                          <dd className="min-w-0 text-fg">
+                            <table.FlexRender cell={cell} />
+                          </dd>
+                        </div>
+                      ))}
+                  </dl>
+                </li>
+              );
+            })}
+      </ul>
+    </div>
+  );
+}

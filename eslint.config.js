@@ -8,7 +8,12 @@ import tseslint from "typescript-eslint";
 import alias from "./web/packages/eslint-plugin/src/index.js";
 
 // Product UI code checked by the ALIAS rules.
-const uiSources = ["web/apps/*/src", "web/packages/ui/src", "web/packages/i18n/src"];
+const uiSources = [
+  "web/apps/*/src",
+  "web/packages/ui/src",
+  "web/packages/ui/brand",
+  "web/packages/i18n/src",
+];
 
 export default defineConfig(
   { ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**"] },

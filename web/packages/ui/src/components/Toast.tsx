@@ -1,0 +1,80 @@
+import { useTranslation } from "@alias/i18n";
+import * as ToastPrimitive from "@radix-ui/react-toast";
+import { X } from "lucide-react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { cn } from "../cn";
+import { toneClasses, toneIcons } from "./tone";
+import { ToastContext, type ToastApi, type ToastMessage } from "./toast-context";
+
+interface ToastEntry extends ToastMessage {
+  readonly id: number;
+}
+
+export interface ToastProviderProps {
+  readonly children: ReactNode;
+}
+
+/** Hosts the notification region (bottom end corner; F8 moves focus to it). Wrap the app once. */
+export function ToastProvider({ children }: ToastProviderProps) {
+  const { t } = useTranslation("ui");
+  const [toasts, setToasts] = useState<readonly ToastEntry[]>([]);
+  const nextId = useRef(1);
+
+  const show = useCallback((message: ToastMessage) => {
+    const id = nextId.current;
+    nextId.current += 1;
+    setToasts((current) => [...current, { ...message, id }]);
+  }, []);
+  const api = useMemo<ToastApi>(() => ({ show }), [show]);
+
+  const remove = (id: number) => {
+    setToasts((current) => current.filter((toast) => toast.id !== id));
+  };
+
+  return (
+    <ToastContext.Provider value={api}>
+      <ToastPrimitive.Provider label={t("toast.region", { hotkey: "F8" })} duration={6000}>
+        {children}
+        {toasts.map((toast) => {
+          const tone = toast.tone ?? "info";
+          const Icon = toneIcons[tone];
+          return (
+            <ToastPrimitive.Root
+              key={toast.id}
+              type={tone === "danger" ? "foreground" : "background"}
+              {...(toast.duration === undefined ? {} : { duration: toast.duration })}
+              onOpenChange={(open) => {
+                if (!open) remove(toast.id);
+              }}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-container border p-4 shadow-overlay",
+                toneClasses[tone],
+              )}
+            >
+              <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <ToastPrimitive.Title className="text-sm font-semibold">
+                  <span className="sr-only">{`${t(`toast.tone.${tone}`)} — `}</span>
+                  {toast.title}
+                </ToastPrimitive.Title>
+                {toast.description ? (
+                  <ToastPrimitive.Description className="text-sm text-fg">
+                    {toast.description}
+                  </ToastPrimitive.Description>
+                ) : null}
+              </div>
+              <ToastPrimitive.Close
+                aria-label={t("toast.close")}
+                title={t("toast.close")}
+                className="-m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-control hover:bg-surface-sunken"
+              >
+                <X aria-hidden="true" className="size-4" />
+              </ToastPrimitive.Close>
+            </ToastPrimitive.Root>
+          );
+        })}
+        <ToastPrimitive.Viewport className="fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4" />
+      </ToastPrimitive.Provider>
+    </ToastContext.Provider>
+  );
+}

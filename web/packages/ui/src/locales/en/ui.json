@@ -1,0 +1,74 @@
+{
+  "brand": {
+    "home": "ALIAS — home"
+  },
+  "actions": {
+    "close": "Close",
+    "retry": "Try again"
+  },
+  "select": {
+    "placeholder": "Select…"
+  },
+  "dialog": {
+    "close": "Close dialog"
+  },
+  "drawer": {
+    "close": "Close panel"
+  },
+  "toast": {
+    "region": "Notifications ({{hotkey}})",
+    "close": "Close notification",
+    "tone": {
+      "success": "Success",
+      "info": "Information",
+      "warning": "Warning",
+      "danger": "Error"
+    }
+  },
+  "loading": {
+    "label": "Loading…"
+  },
+  "empty": {
+    "title": "Nothing to show yet",
+    "description": "Items will appear here as soon as they are created."
+  },
+  "error": {
+    "title": "This content could not be displayed",
+    "description": "Something went wrong while loading. Please try again in a moment.",
+    "reference": "Error reference: {{reference}}"
+  },
+  "permissionDenied": {
+    "title": "Access not allowed",
+    "description": "Your role does not allow you to view this content. Contact your company administrator if you need it."
+  },
+  "offline": {
+    "title": "You are offline.",
+    "description": "The data shown may be out of date and changes cannot be saved."
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "status": "Page {{page}} of {{pageCount}}",
+    "range": "{{from}}–{{to}} of {{total}}"
+  },
+  "table": {
+    "loading": "Loading data…"
+  },
+  "shell": {
+    "skipToContent": "Skip to main content",
+    "navigation": "Main navigation",
+    "openNavigation": "Open navigation menu",
+    "closeNavigation": "Close navigation menu"
+  },
+  "language": {
+    "change": "Change language — current language: {{language}}"
+  },
+  "company": {
+    "label": "Company",
+    "current": "Company: {{company}}",
+    "change": "Change company — current company: {{company}}",
+    "none": "No company available",
+    "loading": "Loading companies…"
+  }
+}

@@ -1,0 +1,71 @@
+import {
+  isSupportedLocale,
+  supportedLocales,
+  textDirection,
+  useLocale,
+  useTranslation,
+} from "@alias/i18n";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Check, Languages } from "lucide-react";
+import { Button } from "./Button";
+import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+
+export interface LanguageSwitcherProps {
+  readonly className?: string;
+}
+
+/**
+ * Switches the UI language (fr/en/ar). Each language is shown in its own name and marked with its `lang`
+ * (WCAG 3.1.2); choosing Arabic switches the whole page to right-to-left.
+ */
+export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
+  const { t } = useTranslation(["ui", "common"]);
+  const { locale, direction, setLocale } = useLocale();
+  const current = t(`common:locale.${locale}`);
+
+  return (
+    <Menu.Root dir={direction}>
+      <Menu.Trigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={className}
+          aria-label={t("ui:language.change", { language: current })}
+          icon={<Languages aria-hidden="true" />}
+        >
+          <span lang={locale} className="hidden sm:inline">
+            {current}
+          </span>
+        </Button>
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content align="end" sideOffset={4} className={menuContentClassName}>
+          <Menu.Label className={menuLabelClassName}>{t("common:locale.label")}</Menu.Label>
+          <Menu.RadioGroup
+            value={locale}
+            onValueChange={(value) => {
+              if (isSupportedLocale(value)) void setLocale(value);
+            }}
+          >
+            {supportedLocales.map((option) => (
+              <Menu.RadioItem
+                key={option}
+                value={option}
+                lang={option}
+                dir={textDirection(option)}
+                className={menuItemClassName}
+              >
+                <span className="flex size-4 items-center justify-center">
+                  <Menu.ItemIndicator>
+                    <Check aria-hidden="true" className="size-4" />
+                  </Menu.ItemIndicator>
+                </span>
+                {t(`common:locale.${option}`)}
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}

@@ -1,0 +1,11 @@
+// Shared classes of the dropdown menus (language and company switchers).
+export const menuContentClassName =
+  "z-50 min-w-48 max-w-[min(calc(100vw_-_2rem),var(--alias-dialog-width))] rounded-container border border-border bg-surface p-1 text-fg shadow-overlay";
+
+export const menuLabelClassName = "px-2 py-1.5 text-xs font-semibold text-fg-muted";
+
+// Menu items keep the global focus ring (inset so it is not clipped) in addition to the highlight.
+export const menuItemClassName =
+  "flex min-h-9 cursor-default items-center gap-2 rounded-control px-2 text-sm text-fg select-none " +
+  "-outline-offset-2 data-highlighted:bg-surface-sunken data-[state=checked]:font-semibold " +
+  "data-disabled:pointer-events-none data-disabled:opacity-60";
