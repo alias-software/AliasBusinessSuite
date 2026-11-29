@@ -6,6 +6,7 @@
 # Base: Trivy v0.76.2 defaults (pkg/licensing/expression/category.go), changed as follows (T01 brief):
 #   - forbidden: + GPL family (moved from restricted), SSPL-1.0, PolyForm-Noncommercial/Strict, more CC-BY-NC ids
 #   - notice: + BlueOak-1.0.0 (OSI-approved permissive licence that requires keeping the licence notice)
+#   - unencumbered: + MIT-0 (MIT No Attribution, OSI-approved; owner decision D-23, 2026-11-29)
 # Reciprocal (MPL-2.0 etc.) is MEDIUM: allowed for development tools only (docs/REVIEW-GATES.md §1); review
 # any reciprocal licence that reaches a shipped artefact.
 license:
@@ -161,3 +162,4 @@ license:
     - CC0-1.0
     - Unlicense
     - 0BSD
+    - MIT-0

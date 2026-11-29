@@ -19,7 +19,7 @@ Applies to every branch merged into `main`. One script, `scripts/ci.ps1` (and `s
 | E2E + a11y | Playwright (1440/768/390 × fr/en/ar) + axe (0 serious/critical) | M1 d9 |
 | Secret scan | gitleaks (pinned image) on full history | M1 d1 |
 | SAST | Semgrep CE (pinned image) with C#/TS/React rule packs + ALIAS custom rules (no raw SQL, no `dangerouslySetInnerHTML`) | M1 d1 |
-| Dependency + license | Trivy fs scan (vulns ≥ High fail), license allow-list (MIT, Apache-2.0, BSD, ISC, PostgreSQL, OFL, MPL-2.0 dev-only) | M1 d1 |
+| Dependency + license | Trivy fs scan (vulns ≥ High fail), license allow-list (MIT, MIT-0 (D-23), Apache-2.0, BSD, ISC, PostgreSQL, OFL, MPL-2.0 dev-only) | M1 d1 |
 | Container scan | Trivy image scan of the host image | M1 d9 |
 
 Rules: tool versions and images pinned; no `continue-on-error` on mandatory gates; no blanket suppressions. Each suppression is inline, justified, and listed in §5.
