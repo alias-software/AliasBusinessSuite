@@ -77,3 +77,37 @@ Trivy licence finding (verbatim): `pnpm-lock.yaml (license) Total: 2 (UNKNOWN: 2
 2. Lead: review (code-reviewer, qa accessibility, security-reviewer light) and the CI follow-ups D1 and D2.
 3. T07b: Playwright screenshots at 1440/768/390 × fr/en/ar, browser axe, keyboard flows; API client with antiforgery; login and company switcher wiring.
 4. Owner: approve or replace the DRAFT tokens (accent/action hues) and supply the logo at the end-of-M1 screen review.
+
+## 8. Review round 1 (2026-11-29)
+
+Reviews: code-reviewer APPROVE WITH NITS; security no Critical/High/Medium; qa no Critical/High, 5 Medium. Fixes on `m1/07a-web-foundation` after the lead's `a51f3aa` (MIT-0, owner D-23) and `5aefaf1`: `05ab4e4`, `a13a3ba`, `023fa6d`, `641a0dc`, `f4baf1d` (+ this handover commit).
+
+| Finding | Fix | Proof (test) |
+|---|---|---|
+| QA F1 loading Button lost focus | `aria-disabled` + activation/submit ignored, stays focusable; persistent polite status next to the button announces the loading text | `review.test.tsx` "F1 — stays the active element…"; `controls.test.tsx` loading test |
+| QA F2 Pagination ends dropped focus | prev/next use `aria-disabled`, activation ignored | `review.test.tsx` "F2" (controlled wrapper to the last page; focus stays on Next inside the nav); `data.test.tsx` |
+| QA F3 live regions inserted with text / aria-busy around status | `AnnouncerProvider` (in AppShell) = one persistent polite region; LoadingState announces through it and clears on unmount; EmptyState no longer `role=status` (opt-in `announce`); DataTable and CompanySwitcher keep a persistent status outside `aria-busy` | `review.test.tsx` "F3" (same element before/after, text changes); `overlays.test.tsx` CompanySwitcher; `data.test.tsx` loading |
+| QA F4 table scroller not keyboard reachable | `role=region`, `aria-label`=caption, `tabIndex=0`, global focus ring | `review.test.tsx` "F4" |
+| QA F5 sticky header / toast viewport | `scroll-padding-block-start: calc(header-height + --alias-scroll-padding-gap)`; empty toast viewport `pointer-events-none`, toasts `pointer-events-auto` | `tokens.test.ts`; `review.test.tsx` toasts |
+| QA F6 weak tests | Drawer keyboard open + Tab cycle + focus return; Radix toast live region polite / assertive (danger) contains the title; Checkbox describedby target texts; CRM keyboard-only language switch; reduced-motion assertion; axe in `ar` for controls, states+data, overlays+shell | `review.test.tsx`, `tokens.test.ts`, `web/apps/crm/src/App.test.tsx` |
+| QA F7 / F8 | danger toasts `duration=Infinity` (documented: field errors stay inline in Field); `swipeDirection` left in RTL; toast region name now translated (it was Radix's English default) | `review.test.tsx` (fake timers: info closes, danger stays; `data-swipe-direction=left`; Arabic region name) |
+| QA F9 Checkbox | 24 px root around a 20 px box; description + error + external `aria-describedby` merged; optional `error` (FieldError) with `aria-invalid` | `review.test.tsx` "F9" |
+| QA F10 / code M-1 | class rules follow same-file `const` initialisers (incl. `as const`, member access, nested `cn()`); `translate-x-*` and horizontal gradients need an `ltr:`/`rtl:` pair; imported constants not followed (documented in `class-contexts.js`) | `eslint-plugin/src/review.test.js` |
+| QA F11 | `title` with the full text on truncated company and navigation names | `review.test.tsx` |
+| QA F12 | OfflineBanner inside the `<header>` (banner landmark) | `review.test.tsx` |
+| QA F13 | Inter `font-feature-settings` only for `html:not(:lang(ar))`; skip-link target `main` without ring; drawer dialog named "Menu" (nav landmark keeps "Navigation principale") | `tokens.test.ts`, `review.test.tsx`, `AppShell.test.tsx` |
+| Code M-2 / L-5 | date defaults merged (only `digits`/`timeZone` keeps `dateStyle`); `YYYY-MM-DD` formatted in UTC | `i18n/src/format.test.ts` |
+| Code L-1 | `_` read as a space in arbitrary values; 2rem overlay gap → `--alias-overlay-viewport-gap` | `review.test.js`; lint passes on Dialog/menu |
+| Code L-2 | literal JSX expression children, template literals without expressions, conditional/logical literals, component text props (`title`, `description`, `hint`, `caption`, `header`, …) | `review.test.js` |
+| Code L-4 | `ESLint.calculateConfigForFile` asserts the three rules are `error` in crm, ui/src, ui/brand, i18n/src and only literal-text is off in tests | `review.test.js` |
+| Code N-3 | unused keys removed (`common:locale.current`, `ui:actions.close`, `ui:shell.closeNavigation`); `ui:shell.menu`, `ui:toast.label` added | i18n completeness PASS |
+| Security S1 | REVIEW-GATES §1: MIT-0 allowed test-only (D-23); shipped MIT-0 needs its own row + approval; `trivy.yaml` unchanged | docs |
+| Security S3 | five full SHA-256 + tarball URL, integrity and path in DEPENDENCIES §7.6; `fonts/SHA256SUMS` | `ui/src/styles/fonts.test.ts` |
+| Security S4 | UI-UX.md: `t()` output only into React children/attributes, never HTML sinks; no markup in translations without review | docs |
+| Security S7 / N-2 | DEPENDENCIES header: cut-offs T01 ≤ 2026-11-13, T07a ≤ 2026-11-14 | docs |
+
+Not done: code nits N-1, N-4, N-5, N-6, N-7, N-9 — their text was not in the brief I received (only the IDs), so they need re-sending to be addressed.
+
+Results in the worktree at `f4baf1d` (run by `frontend-ui`): `pnpm lint` exit 0 (includes `i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **243 passed / 0 failed** (api-client 5, i18n 24, eslint-plugin 110, ui 101, crm 3); `pnpm run format:check` PASS; `pnpm build` PASS; `pnpm install --frozen-lockfile` PASS (no dependency change in this round). Both CI scripts: to be run by the lead from the full clone (not run by this agent in round 1).
+
+Follow-ups recorded (not implemented): **S2** CSP vs `react-style-singleton` (Radix scroll lock injects a `<style>`): in T07b/T09 provide a nonce via `get-nonce` or accept a degraded scroll lock — never `'unsafe-inline'`. **S5** navigation `href`s are app-defined only (never from API data without validation). **S6** T07b: server-side membership check on company switch; map problem details to message keys. **L-3 / D1** named i18n gate (devops). **D2** CI from a worktree (devops). **Playwright-only (T07b–T09)**: layout at 1440/768/390, rendered contrast and focus ring, zoom/reflow (400 %), target sizes in the browser, screen-reader announcements, Arabic font rendering. **N-8, N-10** as listed by the reviewer.
