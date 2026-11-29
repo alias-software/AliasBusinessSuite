@@ -17,7 +17,7 @@
 ## 2. Out of scope (M1)
 Contacts, leads, opportunities, pipeline, tasks, quotes, dashboard, CSV, account update/delete endpoints, licensing, notifications, real Sage adapters, cloud deployment, dark theme, any other product.
 
-Deferred but **mandatory before any real customer deployment** (pre-production gates, docs/REVIEW-GATES.md §7): PP-01 RLS, PP-02 admin MFA, PP-03 Data Protection keys encrypted at rest, PP-04 upgrade/restore per product, PP-05 durable jobs + scheduling + DLQ, PP-06 audit retention, PP-07 breached-password check, PP-08 legal/licence review, PP-09 independent human security review + authorized DAST.
+Deferred but **mandatory before any real customer deployment** (pre-production gates, docs/REVIEW-GATES.md §7): PP-01 RLS, PP-02 admin MFA, PP-03 Data Protection keys encrypted at rest, PP-04 upgrade/restore per product, PP-05 durable jobs + scheduling + DLQ, PP-06 audit retention, PP-07 breached-password check, PP-08 legal/licence review, PP-09 independent human security review + authorized DAST, PP-12 audit integrity, PP-13 secure database provisioning (PP-12/PP-13 and the PP-01 audit-isolation extension: owner decision D-21, 2026-11-29).
 
 ## 3. Account fields (D-10 — approved 2026-11-25)
 Rules confirmed by the owner: ICE optional, **exactly 15 digits when provided, stored as text (leading zeros preserved)**; default country `MA`; code unique per company when provided; ERP references live in the Connect external-link table (ADR-0007), not on the account; company ownership and created/updated metadata are server-managed. Deferred to later CRM milestones: RC, IF, Patente, detailed addresses, credit limits, payment terms and other commercial fields.

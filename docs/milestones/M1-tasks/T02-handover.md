@@ -87,7 +87,9 @@ AT-M1-14: host `db provision-roles` + `db migrate` on an empty DB (order, histor
 - **F-6** recorded as a T06 follow-up (no T06 brief exists yet).
 - **N-4 (docs)** stale lines fixed (suppression wording, review status); results below are from this round.
 
-## Proposed gate changes (owner decision — not applied to docs/REVIEW-GATES.md)
+## Gate changes — APPROVED (owner decision D-21, 2026-11-29)
+Registered in docs/REVIEW-GATES.md §7 with final ids: S-03 → **PP-01 (extended)**, S-04 → **PP-12** (audit integrity), S-08 → **PP-13** (secure database provisioning). The owner's approved wording in REVIEW-GATES.md supersedes the proposals below, which are kept as the original T02 text. No M1 scope change.
+
 - **PP-01 (extend):** "… and the audit read path: `core.company_audit_events` (or its replacement) enforces the company in the database from a non-spoofable context (RLS policy or `SECURITY DEFINER` function), so a compromised runtime role cannot read another company's audit events (T02 S-03)."
 - **PP-06 (extend) or new PP-12 — audit integrity:** "The audit table is not owned by the deploy-time migrator used for business schemas (separate audit-owner role, or an event trigger rejecting `ALTER TABLE … DISABLE TRIGGER` / `DROP` on it), audit tampering is detectable (hash chain or export to write-once storage, verified by a test), and DDL on the audit schema is logged server-side (pgaudit) (T02 S-04)."
 - **New gate (S-08) — provisioning log hygiene:** "Deployment runbook verified: `log_statement` not `all`/`mod`, `pg_stat_statements.track` not `all` and `auto_explain` off while `db provision-roles` runs; server logs access-controlled and retained like secrets; role passwords rotated if logs were exposed."
