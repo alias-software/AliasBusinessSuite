@@ -106,8 +106,21 @@ Reviews: code-reviewer APPROVE WITH NITS; security no Critical/High/Medium; qa n
 | Security S4 | UI-UX.md: `t()` output only into React children/attributes, never HTML sinks; no markup in translations without review | docs |
 | Security S7 / N-2 | DEPENDENCIES header: cut-offs T01 ≤ 2026-11-13, T07a ≤ 2026-11-14 | docs |
 
-Not done: code nits N-1, N-4, N-5, N-6, N-7, N-9 — their text was not in the brief I received (only the IDs), so they need re-sending to be addressed.
+Code nits N-1, N-4–N-7, N-9 (texts received after round 1; fixed on the rebased branch, base `ec1ccdf`):
 
-Results in the worktree at `f4baf1d` (run by `frontend-ui`): `pnpm lint` exit 0 (includes `i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **243 passed / 0 failed** (api-client 5, i18n 24, eslint-plugin 110, ui 101, crm 3); `pnpm run format:check` PASS; `pnpm build` PASS; `pnpm install --frozen-lockfile` PASS (no dependency change in this round). Both CI scripts: to be run by the lead from the full clone (not run by this agent in round 1).
+| Nit | Fix | Proof |
+|---|---|---|
+| N-1 theme.css named `alias/no-hardcoded-colors` | comment now names `alias/design-tokens` | `web/packages/ui/src/styles/theme.css` |
+| N-4 CRM "keyboard" test used `user.click` | verified: since round 1 (F6) the test is keyboard-only — Tab ×3, Enter, ArrowDown ×2, Enter; no `user.click` in `web/apps/crm/src/App.test.tsx` | CRM test "switches to Arabic right-to-left with the keyboard only" |
+| N-5 Button `asChild` silently ignored `icon`/`loading` | props are a discriminated union: with `asChild: true`, `icon`, `loading`, `loadingLabel` are `never` (type error), documented in the JSDoc | `review.test.tsx` "N-5" (renders only the child; two `@ts-expect-error` checked by `pnpm typecheck`) |
+| N-6 indeterminate dash only when controlled | both icons rendered; visibility follows the Radix root `data-state` (`group-data-[state=indeterminate]`) | `review.test.tsx` "N-6" (`defaultChecked="indeterminate"` → `aria-checked=mixed`, dash class driven by data-state) |
+| N-7 comparison operands linted as classes | `collectStrings` skips `BinaryExpression` comparison operands (`===`, `!==`, `<`, `in`, …) | `eslint-plugin/src/review.test.js` (valid `cn(v === "text-left" && "ps-2")`; invalid `cn(v === "x" && "pl-2")` still reports `pl-2`) |
+| N-9 completeness script not type-checked | `// @ts-check`, `allowJs`/`checkJs` with `scripts` in the i18n tsconfig, JSDoc types; `.d.mts` removed (no drift); `scripts/node-shim.d.ts` types the Node APIs; non-object namespace files reported | `pnpm typecheck`; `completeness.test.ts` new case |
+
+Also found and fixed while resuming: the `AnnouncerProvider`/`useAnnounce` exports of `@alias/ui` had been left uncommitted and an empty `src/components/index-exports.tmp` had been committed by mistake in the round-1 fix commit (`1e7efa1`).
+
+Results in the worktree at `f4baf1d` (run by `frontend-ui`): `pnpm lint` exit 0 (includes `i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **243 passed / 0 failed** (api-client 5, i18n 24, eslint-plugin 110, ui 101, crm 3); `pnpm run format:check` PASS; `pnpm build` PASS; `pnpm install --frozen-lockfile` PASS (no dependency change in this round). Lead CI on the rebased `ec1ccdf` from the full clone: `ci.sh` and `ci.ps1` 19/19 PASS, web 243/0, .NET 128/0 (reported by the lead).
+
+Results after the nits, worktree at `56e4fe4` (run by `frontend-ui`, 2026-11-30): `pnpm lint` exit 0 (`i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **248 passed / 0 failed** (api-client 5, eslint-plugin 112, i18n 25, ui 103, crm 3), `pnpm run format:check` exit 0. CI scripts not re-run by this agent.
 
 Follow-ups recorded (not implemented): **S2** CSP vs `react-style-singleton` (Radix scroll lock injects a `<style>`): in T07b/T09 provide a nonce via `get-nonce` or accept a degraded scroll lock — never `'unsafe-inline'`. **S5** navigation `href`s are app-defined only (never from API data without validation). **S6** T07b: server-side membership check on company switch; map problem details to message keys. **L-3 / D1** named i18n gate (devops). **D2** CI from a worktree (devops). **Playwright-only (T07b–T09)**: layout at 1440/768/390, rendered contrast and focus ring, zoom/reflow (400 %), target sizes in the browser, screen-reader announcements, Arabic font rendering. **N-8, N-10** as listed by the reviewer.
