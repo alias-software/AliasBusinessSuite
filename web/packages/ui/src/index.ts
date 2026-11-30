@@ -4,6 +4,8 @@ export { cn } from "./cn";
 export { uiNamespace, uiResources } from "./i18n";
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 
+export { AnnouncerProvider, type AnnouncerProviderProps } from "./components/Announcer";
+export { useAnnounce, type Announce } from "./components/announcer-context";
 export {
   AppShell,
   mainContentId,
