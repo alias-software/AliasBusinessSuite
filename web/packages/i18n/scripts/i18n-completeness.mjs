@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 /**
  * i18n completeness gate (ADR-0009, docs/REVIEW-GATES.md §1): every translation key must exist in fr, en and
  * ar, in every namespace of every package and app.
@@ -18,7 +19,15 @@ const referenceLocale = "fr";
 const pluralSuffix = /_(zero|one|two|few|many|other)$/;
 const skippedDirectories = new Set(["node_modules", "dist", "coverage", ".vite", ".git"]);
 
-/** Flattens a namespace tree into `a.b.c` -> value; reports values that are not non-empty strings. */
+/**
+ * Flattens a namespace tree into `a.b.c` -> value; reports values that are not non-empty strings.
+ * @param {Record<string, unknown>} tree
+ * @param {string} prefix
+ * @param {Map<string, string>} out
+ * @param {string[]} problems
+ * @param {string} where
+ * @returns {Map<string, string>}
+ */
 function flatten(tree, prefix, out, problems, where) {
   for (const [key, value] of Object.entries(tree)) {
     const path = prefix ? `${prefix}.${key}` : key;
@@ -26,7 +35,7 @@ function flatten(tree, prefix, out, problems, where) {
       if (value.trim() === "") problems.push(`${where}: "${path}" is empty`);
       out.set(path, value);
     } else if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      flatten(value, path, out, problems, where);
+      flatten(/** @type {Record<string, unknown>} */ (value), path, out, problems, where);
     } else {
       problems.push(
         `${where}: "${path}" must be a string or an object, found ${JSON.stringify(value)}`,
@@ -36,14 +45,23 @@ function flatten(tree, prefix, out, problems, where) {
   return out;
 }
 
+/**
+ * @param {string} text
+ * @returns {Set<string>}
+ */
 function variables(text) {
-  return new Set([...text.matchAll(/\{\{\s*([\w.]+)[^}]*\}\}/g)].map((m) => m[1]));
+  return new Set([...text.matchAll(/\{\{\s*([\w.]+)[^}]*\}\}/g)].map((m) => m[1] ?? ""));
 }
 
+/**
+ * @param {Set<string>} a
+ * @param {Set<string>} b
+ */
 function sameSet(a, b) {
   return a.size === b.size && [...a].every((item) => b.has(item));
 }
 
+/** @param {Set<string>} set */
 function format(set) {
   return [...set].sort().join(", ") || "none";
 }
@@ -74,9 +92,19 @@ export function checkBundle(bundle, label) {
         if (bundle[locale]) problems.push(`${label}: ${locale}/${namespace}.json is missing`);
         continue;
       }
+      if (tree === null || typeof tree !== "object" || Array.isArray(tree)) {
+        problems.push(`${label}: ${locale}/${namespace}.json must contain a JSON object`);
+        continue;
+      }
       keysByLocale.set(
         locale,
-        flatten(tree, "", new Map(), problems, `${label} ${locale}/${namespace}`),
+        flatten(
+          /** @type {Record<string, unknown>} */ (tree),
+          "",
+          new Map(),
+          problems,
+          `${label} ${locale}/${namespace}`,
+        ),
       );
     }
 
@@ -102,7 +130,7 @@ export function checkBundle(bundle, label) {
         const expected = reference?.get(key);
         if (locale !== referenceLocale && expected !== undefined) {
           const want = variables(expected);
-          const have = variables(keys.get(key));
+          const have = variables(keys.get(key) ?? "");
           if (!sameSet(want, have)) {
             problems.push(
               `${label}: "${namespace}:${key}" in ${locale} uses {{${format(have)}}}, French uses {{${format(want)}}}`,
@@ -140,9 +168,15 @@ export function checkBundle(bundle, label) {
   return { problems, keyCount, namespaces };
 }
 
-/** Finds every `locales` directory below `root` (skipping build output and dependencies). */
+/**
+ * Finds every `locales` directory below `root` (skipping build output and dependencies).
+ * @param {string} root
+ * @returns {string[]}
+ */
 export function findLocaleDirectories(root) {
+  /** @type {string[]} */
   const found = [];
+  /** @param {string} dir */
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       if (!entry.isDirectory() || skippedDirectories.has(entry.name)) continue;
@@ -155,8 +189,13 @@ export function findLocaleDirectories(root) {
   return found.sort();
 }
 
-/** Reads `<dir>/<locale>/<namespace>.json` into a bundle. */
+/**
+ * Reads `<dir>/<locale>/<namespace>.json` into a bundle.
+ * @param {string} localesDir
+ * @returns {Record<string, Record<string, unknown>>}
+ */
 export function readBundle(localesDir) {
+  /** @type {Record<string, Record<string, unknown>>} */
   const bundle = {};
   for (const locale of readdirSync(localesDir)) {
     const localeDir = join(localesDir, locale);

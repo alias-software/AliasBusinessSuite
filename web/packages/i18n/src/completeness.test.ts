@@ -58,4 +58,11 @@ describe("i18n completeness gate", () => {
     const problems = checkBundle({ fr: { n: fr }, en: { n: en }, ar: { n: ar } }, "t").problems;
     expect(problems).toEqual(['t: plural "n:items" in ar lacks _zero, _two, _few, _many']);
   });
+
+  it("fails on a namespace file that is not a JSON object", () => {
+    const bundle = { ...complete, en: { common: ["not", "an", "object"] } };
+    expect(checkBundle(bundle, "t").problems).toContain(
+      "t: en/common.json must contain a JSON object",
+    );
+  });
 });
