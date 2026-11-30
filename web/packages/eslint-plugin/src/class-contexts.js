@@ -28,6 +28,19 @@ function isNode(value) {
   return typeof value === "object" && value !== null && "type" in value;
 }
 
+const comparisonOperators = new Set([
+  "===",
+  "!==",
+  "==",
+  "!=",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "in",
+  "instanceof",
+]);
+
 // Initialisers worth following: class strings and the containers/expressions that build them.
 const resolvableInit = new Set([
   "Literal",
@@ -107,6 +120,8 @@ function collectStrings(context, root) {
       found.push({ node, value: node.value });
       return;
     }
+    // Comparison operands are values, not classes: `cn(v === "text-white" && "x")` (review N-7).
+    if (node.type === "BinaryExpression" && comparisonOperators.has(node.operator)) return;
     if (node.type === "TemplateElement") {
       found.push({ node, value: node.value.cooked ?? node.value.raw });
       return;

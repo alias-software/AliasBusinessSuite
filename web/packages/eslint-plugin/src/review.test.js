@@ -60,6 +60,8 @@ tester.run("logical-properties: same-file constants (M-1)", logicalProperties, {
     'const label = getLabel("ml-2"); const a = <div className={cn(label)} />;',
     'const a = <div className="ltr:translate-x-full rtl:-translate-x-full" />;',
     'let mutable = "ml-2"; const a = <div className={cn(mutable)} />;',
+    // Comparison operands are not class strings (review N-7).
+    'const a = <div className={cn(v === "text-left" && "ps-2", side !== "right-0" ? "ms-1" : "me-1")} />;',
   ],
   invalid: [
     {
@@ -76,6 +78,10 @@ tester.run("logical-properties: same-file constants (M-1)", logicalProperties, {
     },
     {
       code: 'const inner = cn("text-left"); const outer = cn(inner); const a = <p className={outer} />;',
+      errors: [{ messageId: "physicalClass" }],
+    },
+    {
+      code: 'const a = <div className={cn(v === "x" && "pl-2")} />;',
       errors: [{ messageId: "physicalClass" }],
     },
     {
