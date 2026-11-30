@@ -59,12 +59,14 @@ export function Checkbox({
             "group-aria-invalid:border-2 group-aria-invalid:border-danger-fg",
           )}
         >
-          <CheckboxPrimitive.Indicator>
-            {props.checked === "indeterminate" ? (
-              <Minus className="size-3.5" strokeWidth={3} />
-            ) : (
-              <Check className="size-3.5" strokeWidth={3} />
-            )}
+          {/* Both icons are rendered; Radix's data-state picks one, so controlled and uncontrolled
+              (`defaultChecked="indeterminate"`) indeterminate states show the dash (review N-6). */}
+          <CheckboxPrimitive.Indicator className="contents">
+            <Check className="size-3.5 group-data-[state=indeterminate]:hidden" strokeWidth={3} />
+            <Minus
+              className="hidden size-3.5 group-data-[state=indeterminate]:block"
+              strokeWidth={3}
+            />
           </CheckboxPrimitive.Indicator>
         </span>
       </CheckboxPrimitive.Root>

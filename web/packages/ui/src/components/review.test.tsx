@@ -8,7 +8,7 @@ import { expectNoSeriousA11yViolations } from "../test/axe";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
 import { AppShell } from "./AppShell";
-import { Button } from "./Button";
+import { Button, type ButtonProps } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { CompanySwitcher } from "./CompanySwitcher";
 import { DataTable, type DataTableColumn } from "./DataTable";
@@ -433,5 +433,43 @@ describe("F6 — axe in Arabic (RTL) per component group", () => {
     await expectNoSeriousA11yViolations();
     await user.click(screen.getByRole("button", { name: "فتح" }));
     await expectNoSeriousA11yViolations(screen.getByRole("dialog"));
+  });
+});
+
+describe("N-5 — Button asChild", () => {
+  it("renders only the child (no icon or loading status); those props are a type error", () => {
+    const { container } = renderWithI18n(
+      <Button asChild variant="secondary">
+        <a href="/accounts">Comptes</a>
+      </Button>,
+    );
+    const link = screen.getByRole("link", { name: "Comptes" });
+    expect(container.firstElementChild).toBe(link);
+    expect(link.querySelector("svg")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    // Compile-time guard (checked by `pnpm typecheck`).
+    // @ts-expect-error -- icon is not available with asChild
+    const withIcon: ButtonProps = { asChild: true, icon: "x" };
+    // @ts-expect-error -- loading is not available with asChild
+    const withLoading: ButtonProps = { asChild: true, loading: true };
+    expect([withIcon.asChild, withLoading.asChild]).toEqual([true, true]);
+  });
+});
+
+describe("N-6 — Checkbox indeterminate", () => {
+  it("shows the dash for an uncontrolled defaultChecked='indeterminate' (driven by Radix data-state)", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<Checkbox label="Tout sélectionner" defaultChecked="indeterminate" />);
+    const checkbox = screen.getByRole("checkbox", { name: "Tout sélectionner" });
+    expect(checkbox.getAttribute("aria-checked")).toBe("mixed");
+    expect(checkbox.getAttribute("data-state")).toBe("indeterminate");
+    const [check, dash] = [...checkbox.querySelectorAll("svg")];
+    // The visible icon follows the root's data-state, not the `checked` prop.
+    expect(check?.getAttribute("class")).toMatch(/group-data-\[state=indeterminate\]:hidden/);
+    expect(dash?.getAttribute("class")).toMatch(
+      /\bhidden\b.*group-data-\[state=indeterminate\]:block/,
+    );
+    await user.click(checkbox);
+    expect(checkbox.getAttribute("data-state")).toBe("checked");
   });
 });

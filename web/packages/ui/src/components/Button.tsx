@@ -4,9 +4,13 @@ import { LoaderCircle } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { buttonClassName, type ButtonSize, type ButtonVariant } from "./button-styles";
 
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+interface ButtonBaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly variant?: ButtonVariant;
   readonly size?: ButtonSize;
+  readonly ref?: Ref<HTMLButtonElement>;
+}
+
+interface NativeButtonProps extends ButtonBaseProps {
   /**
    * Shows a spinner and ignores activation (no second submission) while keeping the button focusable
    * (`aria-disabled`, not `disabled`, so keyboard focus is not lost). When the prop is set, a polite status
@@ -17,10 +21,22 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   readonly loadingLabel?: string;
   /** Icon before the label (mirrors automatically only if you add `rtl:-scale-x-100`). */
   readonly icon?: ReactNode;
-  /** Render the child element (e.g. a router link) with the button styles. */
-  readonly asChild?: boolean;
-  readonly ref?: Ref<HTMLButtonElement>;
+  readonly asChild?: false;
 }
+
+interface AsChildButtonProps extends ButtonBaseProps {
+  /**
+   * Render the single child element (e.g. a router link) with the button styles. The child supplies its
+   * own content, so `icon`, `loading` and `loadingLabel` are not available (type error, review N-5): put
+   * the icon inside the child, and use a real button for actions that load.
+   */
+  readonly asChild: true;
+  readonly loading?: never;
+  readonly loadingLabel?: never;
+  readonly icon?: never;
+}
+
+export type ButtonProps = NativeButtonProps | AsChildButtonProps;
 
 /**
  * Button with primary/secondary/ghost/danger variants; type="button" unless set otherwise. With

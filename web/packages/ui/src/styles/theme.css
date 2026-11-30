@@ -1,7 +1,7 @@
 /*
  * Tailwind v4 theme: exposes only the ALIAS semantic tokens (tokens.css) as utilities. The default Tailwind
  * colour palette, fonts, radii and shadows are removed (`initial`), so components cannot use hard-coded
- * colours such as `bg-red-500`; arbitrary colour values are rejected by the alias/no-hardcoded-colors lint rule.
+ * colours such as `bg-red-500`; arbitrary colour values are rejected by the alias/design-tokens lint rule.
  * `inline` makes utilities reference the semantic variables directly, so a re-mapped theme (dark, later)
  * also applies inside sub-trees.
  */
