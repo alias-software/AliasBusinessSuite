@@ -17,4 +17,5 @@ Tags used in ADRs: **[M1]** = implemented and tested in M1; **[PP-xx]** = mandat
 | 0009 | [i18n, RTL and design system foundation](0009-i18n-rtl-and-design-system.md) | Accepted 2026-11-25 (tokens remain draft until screen approval) |
 | 0010 | [Licensing entitlements](0010-licensing-entitlements.md) | Proposed (implementation M2) |
 | 0011 | [Hosting and deployment](0011-hosting-and-deployment.md) | Proposed (region open until legal review) |
-| 0012 | [MCP servers for ALIAS products](0012-mcp-servers-for-products.md) | Accepted in principle 2026-11-28 (D-19; read-only first) |
+| 0012 | [MCP servers for ALIAS products](0012-mcp-servers-for-products.md) | Accepted in principle 2026-11-28 (D-19; read-only first); extended by ADR-0013 (proposed) |
+| 0013 | [CLI and MCP compatibility for every ALIAS product](0013-cli-and-mcp-for-every-product.md) | Proposed (owner review) — requirements from D-24 |
