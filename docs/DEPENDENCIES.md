@@ -6,7 +6,7 @@ Status 2026-11-27 (M1 T01 scaffold): packages **actually in the repository** are
 
 | Tool | Version found | License | Shipped to customers? | Notes |
 |---|---|---|---|---|
-| .NET SDK | 10.0.404 (runtime 10.0.15; released 2026-11-10; pinned in `global.json`, D-20 2026-11-29) | MIT | runtime only | SDKs 10.0.400/10.0.401 and runtimes 10.0.11/10.0.12 still installed side by side until D-22 |
+| .NET SDK | 10.0.404 (runtime 10.0.15; released 2026-11-10; pinned in `global.json`, D-20 2026-11-29) | MIT | runtime only | Old SDKs 10.0.400/10.0.401 and runtimes 10.0.11/10.0.12 removed 2026-11-30 (D-22, winget); only 10.0.404 / 10.0.15 installed |
 | Node.js | 24.14.0 | MIT | no | |
 | pnpm | 12.8.1 (published 2026-09-28; pinned in `packageManager`) | MIT | no | |
 | PostgreSQL | 18 | PostgreSQL License (permissive) | yes (on-prem installs) | |
@@ -98,7 +98,7 @@ None of the packages below ships to customers yet: the CRM host currently uses o
 | Package | Version | Published | License | Purpose |
 |---|---|---|---|---|
 | xunit.v3 | 4.0.3 | 2026-11-09 | Apache-2.0 | test framework (Microsoft Testing Platform v2 runner; `global.json` `test.runner`) |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.12 | 2026-09-08 | MIT | `WebApplicationFactory` host tests; matches the installed ASP.NET Core 10.0.12 runtime |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | 2026-11-10 | MIT | `WebApplicationFactory` host tests; aligned with runtime 10.0.15 (Dependabot PR #4, 2026-11-29) |
 
 Transitive (from the lock files, 46 packages, test projects only): `xunit.v3.*` 4.0.3 and `xunit.analyzers` 2.3.0 (Apache-2.0); `Microsoft.Testing.Platform*` / `Microsoft.Testing.Extensions.*` 2.5.2 (MIT); `Microsoft.Extensions.*`, `Microsoft.AspNetCore.TestHost`, `System.Diagnostics.EventLog` 10.0.12 (MIT); `Microsoft.ApplicationInsights` 2.23.0 (MIT, pulled by the testing-platform telemetry extension — telemetry is disabled with `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` in the CI scripts); `Microsoft.Bcl.AsyncInterfaces` 6.0.0, `Microsoft.Win32.Registry` 5.0.0, `System.Security.AccessControl` 6.0.1 (MIT). Trivy licence scan: 48/48 licences resolved, all MIT or Apache-2.0. No package from the avoid list (§5).
 
