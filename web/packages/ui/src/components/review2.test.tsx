@@ -2,7 +2,8 @@
 // DataTable first-load announcement (N2), measured sticky-header offset (N3), inactive hover styles (N7),
 // the asChild aria-disabled guard (R2-2) and the overflow-only table scroller (N6/R2-4).
 import { createI18n, I18nProvider } from "@alias/i18n";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { uiResources } from "../i18n";
@@ -230,5 +231,46 @@ describe("N7 — inactive buttons keep their background on hover", () => {
     expect(classes).toContain(`aria-disabled:hover:${background}`);
     expect(classes).toContain(`aria-disabled:active:${background}`);
     expect(classes).toContain(`disabled:hover:${background}`);
+  });
+});
+
+describe("R2-2 — Button asChild honours aria-disabled", () => {
+  it("ignores activation of an aria-disabled link (click and Enter)", async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const onChildClick = vi.fn();
+    renderWithI18n(
+      <Button asChild aria-disabled onClick={onClick}>
+        <a href="#suite" onClick={onChildClick}>
+          Suite
+        </a>
+      </Button>,
+    );
+    const link = screen.getByRole("link", { name: "Suite" });
+    expect(link.getAttribute("aria-disabled")).toBe("true");
+    // fireEvent returns false when the default action (navigation) was prevented.
+    expect(fireEvent.click(link)).toBe(false);
+    link.focus();
+    await user.keyboard("{Enter}");
+    expect(onClick).not.toHaveBeenCalled();
+    expect(onChildClick).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("activates normally without aria-disabled", () => {
+    const onClick = vi.fn();
+    const onChildClick = vi.fn((event: { preventDefault: () => void }) => {
+      event.preventDefault();
+    });
+    renderWithI18n(
+      <Button asChild onClick={onClick}>
+        <a href="#suite" onClick={onChildClick}>
+          Suite
+        </a>
+      </Button>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Suite" }));
+    expect(onChildClick).toHaveBeenCalledOnce();
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });

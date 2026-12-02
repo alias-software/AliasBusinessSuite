@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import { Slot } from "@radix-ui/react-slot";
 import { LoaderCircle } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { buttonClassName, type ButtonSize, type ButtonVariant } from "./button-styles";
 
 interface ButtonBaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -28,7 +28,9 @@ interface AsChildButtonProps extends ButtonBaseProps {
   /**
    * Render the single child element (e.g. a router link) with the button styles. The child supplies its
    * own content, so `icon`, `loading` and `loadingLabel` are not available (type error, review N-5): put
-   * the icon inside the child, and use a real button for actions that load.
+   * the icon inside the child, and use a real button for actions that load. With `aria-disabled` the
+   * child stays focusable and its activation (click, Enter) is ignored, including the child's own
+   * onClick and a link's navigation.
    */
   readonly asChild: true;
   readonly loading?: never;
@@ -63,8 +65,23 @@ export function Button({
   const ariaDisabled = props["aria-disabled"];
   const inactive = busy || ariaDisabled === true || ariaDisabled === "true";
   if (asChild) {
+    const { onClickCapture, ...slotProps } = props;
     return (
-      <Slot className={classes} ref={ref} onClick={onClick} {...props}>
+      <Slot
+        className={classes}
+        ref={ref}
+        onClick={onClick}
+        {...slotProps}
+        onClickCapture={(event: MouseEvent<HTMLButtonElement>) => {
+          onClickCapture?.(event);
+          if (!inactive) return;
+          // Review R2-2: the capture phase runs before the child's own onClick (Slot calls the child's
+          // handlers first in the bubble phase); stopping here also stops them, and preventDefault stops
+          // the link navigation, also for Enter on a focused link.
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
         {children}
       </Slot>
     );
