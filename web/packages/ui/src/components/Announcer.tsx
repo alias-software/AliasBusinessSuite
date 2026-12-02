@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnnouncerContext, type Announce } from "./announcer-context";
+import { AnnouncerContext, announceDelayMs, type Announce } from "./announcer-context";
 
 export interface AnnouncerProviderProps {
   readonly children: ReactNode;
@@ -30,7 +30,7 @@ export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
     if (text) {
       timer.current = setTimeout(() => {
         setMessage(text);
-      }, 50);
+      }, announceDelayMs);
     }
     return () => {
       if (current.current !== id) return;

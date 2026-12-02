@@ -1,5 +1,5 @@
 import { useFormatters } from "@alias/i18n";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
@@ -62,7 +62,7 @@ describe("DataTable", () => {
     expect(screen.getByRole("table").parentElement?.className).toMatch(/\bhidden\b.*\bmd:block\b/);
   });
 
-  it("shows the loading state (busy, announced, skeleton rows)", () => {
+  it("shows the loading state (busy, announced, skeleton rows)", async () => {
     const { container } = renderWithI18n(
       <DataTable
         columns={columns}
@@ -73,7 +73,10 @@ describe("DataTable", () => {
       />,
     );
     const status = screen.getByRole("status");
-    expect(status.textContent).toBe("Chargement des données…");
+    // Set after a short delay, not together with the region (review round 3 L-1).
+    await waitFor(() => {
+      expect(status.textContent).toBe("Chargement des données…");
+    });
     // aria-busy marks the table area only, never the live region (review F3).
     expect(status.closest("[aria-busy]")).toBeNull();
     expect(container.querySelector("[aria-busy='true']")?.querySelector("table")).not.toBeNull();

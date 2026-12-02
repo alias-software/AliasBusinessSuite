@@ -2,7 +2,7 @@ import { useTranslation } from "@alias/i18n";
 import { createColumnHelper, tableFeatures, useTable, type RowData } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../cn";
-import { useAnnounce } from "./announcer-context";
+import { announceDelayMs, useAnnounce } from "./announcer-context";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 
@@ -100,7 +100,8 @@ export function DataTable<TRow extends RowData>({
 
   // Loading announcement (review N2): the text is never rendered together with the region, which a screen
   // reader would not announce on the first load. With an app announcer, its long-lived region is used;
-  // otherwise the local region mounts empty and receives the text after mount.
+  // otherwise the local region mounts empty and receives the text after a delay (a passive effect may run
+  // before the first paint after a discrete event, review round 3 L-1).
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // Review N6/R2-4: the scroller is a named, focusable region only when it scrolls (keyboard users can
   // then scroll it); otherwise it is not an extra tab stop.
@@ -113,8 +114,11 @@ export function DataTable<TRow extends RowData>({
     if (announce) return announce(loadingText);
     const status = statusRef.current;
     if (!status) return undefined;
-    status.textContent = loadingText;
+    const timer = setTimeout(() => {
+      status.textContent = loadingText;
+    }, announceDelayMs);
     return () => {
+      clearTimeout(timer);
       status.textContent = "";
     };
   }, [announce, loading, loadingText]);

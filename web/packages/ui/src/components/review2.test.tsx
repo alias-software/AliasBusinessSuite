@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { uiResources } from "../i18n";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
+import { announceDelayMs } from "./announcer-context";
 import { AppShell } from "./AppShell";
 import { Button } from "./Button";
 import { DataTable, type DataTableColumn } from "./DataTable";
@@ -143,7 +144,7 @@ describe("N1 — the announcer stays outside aria-hidden subtrees", () => {
 });
 
 describe("N2 — DataTable first load is announced", () => {
-  it("mounts the fallback status region empty and sets the loading text after mount", () => {
+  it("server-renders the fallback status region empty", () => {
     const i18n = createI18n({ locale: "fr", resources: [uiResources] });
     const markup = renderToStaticMarkup(
       <I18nProvider i18n={i18n}>
@@ -155,11 +156,45 @@ describe("N2 — DataTable first load is announced", () => {
       .querySelector('[role="status"]');
     expect(initialStatus).not.toBeNull();
     expect(initialStatus?.textContent).toBe("");
+  });
 
-    renderWithI18n(
-      <DataTable columns={columns} data={[]} getRowId={(r) => r.id} caption="Comptes" loading />,
-    );
-    expect(screen.getByRole("status").textContent).toBe("Chargement des données…");
+  // Review round 3 (L-1): a passive effect can run before paint after a discrete event, so the text is
+  // set after a delay, never in the frame that inserts the region.
+  it("sets the fallback text only after a delay, and nothing when loading ends or it unmounts first", () => {
+    vi.useFakeTimers();
+    try {
+      const table = (loading: boolean) => (
+        <DataTable
+          columns={columns}
+          data={[]}
+          getRowId={(r) => r.id}
+          caption="Comptes"
+          loading={loading}
+        />
+      );
+      const { rerender, unmount } = renderWithI18n(table(true));
+      const status = screen.getByRole("status");
+      expect(status.textContent).toBe("");
+      act(() => {
+        vi.advanceTimersByTime(announceDelayMs);
+      });
+      expect(status.textContent).toBe("Chargement des données…");
+
+      rerender(table(false));
+      expect(status.textContent).toBe("");
+      rerender(table(true));
+      rerender(table(false));
+      act(() => {
+        vi.advanceTimersByTime(announceDelayMs);
+      });
+      expect(status.textContent).toBe("");
+
+      rerender(table(true));
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("announces through the app announcer when there is one, and clears it when loading ends", async () => {

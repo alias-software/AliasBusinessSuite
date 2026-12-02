@@ -156,7 +156,7 @@ describe("F3 — persistent live regions", () => {
     });
   });
 
-  it("DataTable keeps one status region while loading toggles", () => {
+  it("DataTable keeps one status region while loading toggles", async () => {
     const { rerender } = renderWithI18n(
       <DataTable columns={columns} data={rows} getRowId={(r) => r.id} caption="Comptes" />,
     );
@@ -166,7 +166,9 @@ describe("F3 — persistent live regions", () => {
       <DataTable columns={columns} data={rows} getRowId={(r) => r.id} caption="Comptes" loading />,
     );
     expect(screen.getByRole("status")).toBe(status);
-    expect(status.textContent).toBe("Chargement des données…");
+    await waitFor(() => {
+      expect(status.textContent).toBe("Chargement des données…");
+    });
     rerender(<DataTable columns={columns} data={[]} getRowId={(r) => r.id} caption="Comptes" />);
     expect(screen.getByRole("status")).toBe(status);
     expect(status.textContent).toBe("");
