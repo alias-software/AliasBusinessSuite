@@ -119,29 +119,29 @@ describe("F3 — persistent live regions", () => {
 
   it("LoadingState announces through the provider's region, which outlives it", async () => {
     const user = userEvent.setup();
-    const { container } = renderWithI18n(
+    renderWithI18n(
       <AnnouncerProvider>
         <Loader />
       </AnnouncerProvider>,
     );
-    const region = container.querySelector("[data-alias-announcer]");
+    const region = document.querySelector("[data-alias-announcer]");
     expect(region?.getAttribute("role")).toBe("status");
     expect(region?.getAttribute("aria-live")).toBe("polite");
     await waitFor(() => {
       expect(region?.textContent).toBe("Chargement en cours…");
     });
     await user.click(screen.getByRole("button", { name: "done" }));
-    expect(container.querySelector("[data-alias-announcer]")).toBe(region);
+    expect(document.querySelector("[data-alias-announcer]")).toBe(region);
     expect(region?.textContent).toBe("");
   });
 
   it("EmptyState is not a live region; with `announce` it uses the provider", async () => {
-    const { container, rerender } = renderWithI18n(
+    const { rerender } = renderWithI18n(
       <AnnouncerProvider>
         <EmptyState title="Aucun résultat" />
       </AnnouncerProvider>,
     );
-    const region = container.querySelector("[data-alias-announcer]");
+    const region = document.querySelector("[data-alias-announcer]");
     expect(screen.getAllByRole("status")).toEqual([region]);
     rerender(
       <AnnouncerProvider>

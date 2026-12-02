@@ -5,6 +5,7 @@ import { act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
+import { Drawer, DrawerContent } from "./Drawer";
 import { LoadingState } from "./Skeleton";
 
 const announcerRegion = () => document.querySelector<HTMLElement>("[data-alias-announcer]");
@@ -56,5 +57,43 @@ describe("R2-1 — a LoadingState only clears its own announcement", () => {
     );
     await settle();
     expect(announcerRegion()?.textContent).toBe("");
+  });
+});
+
+describe("N1 — the announcer stays outside aria-hidden subtrees", () => {
+  it("is rendered in document.body and announces a LoadingState inside an open Drawer", async () => {
+    const { container } = renderWithI18n(
+      <AnnouncerProvider>
+        <main>Contenu</main>
+        <Drawer open>
+          <DrawerContent title="Filtres">
+            <LoadingState label="Chargement des filtres…" />
+          </DrawerContent>
+        </Drawer>
+      </AnnouncerProvider>,
+    );
+    // The modal hides the rest of the page from assistive technology…
+    await waitFor(() => {
+      expect(container.closest("[aria-hidden=true]")).not.toBeNull();
+    });
+    const region = announcerRegion();
+    // …but not the announcer, which is a direct child of <body>, outside the app root.
+    expect(region?.parentElement).toBe(document.body);
+    expect(container.contains(region)).toBe(false);
+    expect(region?.closest("[aria-hidden=true]")).toBeNull();
+    await waitFor(() => {
+      expect(region?.textContent).toBe("Chargement des filtres…");
+    });
+  });
+
+  it("removes the region with the provider", () => {
+    const { unmount } = renderWithI18n(
+      <AnnouncerProvider>
+        <p>Contenu</p>
+      </AnnouncerProvider>,
+    );
+    expect(announcerRegion()).not.toBeNull();
+    unmount();
+    expect(announcerRegion()).toBeNull();
   });
 });

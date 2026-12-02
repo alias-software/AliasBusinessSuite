@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AnnouncerContext, type Announce } from "./announcer-context";
 
 export interface AnnouncerProviderProps {
@@ -10,6 +11,9 @@ export interface AnnouncerProviderProps {
  * of a region that already exists, not regions inserted together with their text, so loading and result
  * messages of views that mount and unmount (LoadingState, EmptyState `announce`) go through it.
  * AppShell includes it; wrap other roots (e.g. the login page) yourself.
+ *
+ * The region is portalled to `document.body`, outside the app root: modal dialogs and drawers mark the
+ * rest of the page `aria-hidden`, and a region inside a hidden subtree would not be announced (review N1).
  */
 export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
   const [message, setMessage] = useState("");
@@ -42,18 +46,21 @@ export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
     [],
   );
 
+  const region = (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      className="sr-only"
+      data-alias-announcer=""
+    >
+      {message}
+    </div>
+  );
   return (
     <AnnouncerContext.Provider value={announce}>
       {children}
-      <div
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className="sr-only"
-        data-alias-announcer=""
-      >
-        {message}
-      </div>
+      {typeof document === "undefined" ? region : createPortal(region, document.body)}
     </AnnouncerContext.Provider>
   );
 }
