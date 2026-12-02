@@ -80,7 +80,7 @@ Trivy licence finding (verbatim): `pnpm-lock.yaml (license) Total: 2 (UNKNOWN: 2
 
 ## 8. Review round 1 (2026-11-29)
 
-Reviews: code-reviewer APPROVE WITH NITS; security no Critical/High/Medium; qa no Critical/High, 5 Medium. Fixes on `m1/07a-web-foundation` after the lead's `a51f3aa` (MIT-0, owner D-23) and `5aefaf1`: `05ab4e4`, `a13a3ba`, `023fa6d`, `641a0dc`, `f4baf1d` (+ this handover commit).
+Reviews: code-reviewer APPROVE WITH NITS; security no Critical/High/Medium; qa no Critical/High, 5 Medium. Fixes on `m1/07a-web-foundation` after the lead's `a51f3aa` (MIT-0, owner D-23) and `5aefaf1`: `a548ce9`, `7cb214e`, `eeb2989`, `ad7818b`, `30f48ef` (+ this handover commit).
 
 | Finding | Fix | Proof (test) |
 |---|---|---|
@@ -119,7 +119,7 @@ Code nits N-1, N-4–N-7, N-9 (texts received after round 1; fixed on the rebase
 
 Also found and fixed while resuming: the `AnnouncerProvider`/`useAnnounce` exports of `@alias/ui` had been left uncommitted and an empty `src/components/index-exports.tmp` had been committed by mistake in the round-1 fix commit (`1e7efa1`).
 
-Results in the worktree at `f4baf1d` (run by `frontend-ui`): `pnpm lint` exit 0 (includes `i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **243 passed / 0 failed** (api-client 5, i18n 24, eslint-plugin 110, ui 101, crm 3); `pnpm run format:check` PASS; `pnpm build` PASS; `pnpm install --frozen-lockfile` PASS (no dependency change in this round). Lead CI on the rebased `ec1ccdf` from the full clone: `ci.sh` and `ci.ps1` 19/19 PASS, web 243/0, .NET 128/0 (reported by the lead).
+Results in the worktree at `30f48ef` (run by `frontend-ui`): `pnpm lint` exit 0 (includes `i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **243 passed / 0 failed** (api-client 5, i18n 24, eslint-plugin 110, ui 101, crm 3); `pnpm run format:check` PASS; `pnpm build` PASS; `pnpm install --frozen-lockfile` PASS (no dependency change in this round). Lead CI on the rebased `ec1ccdf` from the full clone: `ci.sh` and `ci.ps1` 19/19 PASS, web 243/0, .NET 128/0 (reported by the lead).
 
 Results after the nits, worktree at `56e4fe4` (run by `frontend-ui`, 2026-11-30): `pnpm lint` exit 0 (`i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **248 passed / 0 failed** (api-client 5, eslint-plugin 112, i18n 25, ui 103, crm 3), `pnpm run format:check` exit 0. CI scripts not re-run by this agent.
 

@@ -1,6 +1,6 @@
 # Dependency and license inventory
 
-Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.7, and T07a review round 1): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan. Publication cut-offs (at least two weeks before adoption): T01 packages on or before 2026-11-13, T07a packages (§7.6) on or before 2026-11-14. No paid dependency is added without product-owner approval.
+Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation, §7.7, and T07a review round 1): packages **actually in the repository** are listed in §7 (exact versions from `Directory.Packages.props` / NuGet lock files, the pnpm `catalog:` / `pnpm-lock.yaml`, `scripts/tool-images.env` and `.github/workflows/ci.yml`). §2–§3 remain the proposal for later tasks. Licenses in §7 were checked at adoption against the registry metadata (NuGet `licenseExpression`, npm `license`, GitHub repository licence) and the Trivy licence scan. Publication cut-offs (at least two weeks before adoption): T01 packages on or before 2026-11-13, T07a packages (§7.7) on or before 2026-11-14. No paid dependency is added without product-owner approval.
 
 ## 1. Development tools (machine)
 
