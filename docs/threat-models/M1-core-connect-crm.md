@@ -63,18 +63,21 @@ To be expanded into its own threat model in the MCP design pack before implement
 | Silent data exfiltration | every call audited (incl. denials) with channel `mcp`; anomaly review; module off by default |
 | Personal data transferred to an external AI provider (Law 09-08 / CNDP) | gate PP-11: no customer-data access until legal review D-12 and security requirements are met |
 
-## 3c. Future interface — CLI and MCP for every product (ADR-0013 proposed, D-24, not in M1)
-Pointer only; the full model is part of the CLI/authorization-server design pack. New trust boundaries: **TB5** CLI client → product API (bearer token over HTTPS); **TB6** local operator → infrastructure commands on the product server.
+## 3c. Future interface — CLI and MCP for every product (ADR-0013 accepted 2026-11-30, D-24/D-25, not in M1)
+Pointer only; the full model is part of the CLI/authorization-server design pack. New trust boundaries: **TB5** CLI client (`aliasctl`) → product API (bearer token over HTTPS); **TB6** local operator → infrastructure commands on the product server.
 | Threat | Control (ADR-0013) |
 |---|---|
-| Token theft from disk, shell history or process list | OS credential store only, no plaintext fallback; tokens never in arguments, config files, logs or traces; short-lived access tokens; rotating refresh tokens with reuse detection (PP-14) |
-| Leaked personal access token used for long-term access | mandatory expiry, scopes and company set, hashed at rest, scanner-detectable prefix, user/admin revocation, last-used tracking (PP-14) |
+| Token theft from disk, shell history or process list | OS credential store only, no plaintext fallback; tokens never in arguments, shell history, config files, logs, traces, error messages or diagnostics; access tokens ≤ 10 min; rotating refresh tokens (≤ 30 days, ≤ 12 h with admin scopes) with reuse detection (PP-14) |
+| Leaked personal access token used for long-term access | user-bound only, mandatory expiry (≤ 90 days, ≤ 30 days admin), minimum scopes and explicit company set, hashed at rest, scanner-detectable prefix, immediate user/admin revocation, last-used tracking, non-admin tokens preferred for scripts (PP-14) |
+| Token replay against another product or service (confused deputy) | tokens audience-bound to one product deployment; never forwarded to another product, ERP, external service or AI provider; MCP token passthrough prohibited (PP-14) |
 | Device-code phishing | verification page shows client, scopes, companies and host; ≤ 10 min codes; tenant can disable device flow |
 | CSRF through the new bearer path | antiforgery kept for cookie writes; bearer only from the `Authorization` header; cookie + bearer together rejected |
-| CLI as an administrative bypass | CLI calls only the public API; architecture test forbids persistence references in `*.Cli`; parity tests web/CLI/MCP |
+| CLI as an administrative bypass | CLI calls only the public API; architecture test forbids persistence references in `*.Cli`; parity tests web/CLI/MCP; server-side permission revalidation on every request |
 | Bulk exfiltration via scripted paging | rate limits per credential/user/client type; `--all` hard cap; exports need separate permission and are audited |
-| Malicious plugin executable (PATH hijack) | plugins resolved only from the installation directory and verified by signature/checksum |
-| Infrastructure command misuse (restore over the wrong deployment, credential leak, data dump) | local only, OS privilege + `--confirm <deployment-id>`, secrets from env/secret store/stdin, no business data in output, encrypted backups, operator + product audit (PP-15, PP-13) |
+| Malicious or tampered plugin executable (PATH hijack, replaced binary) | plugins resolved only from administrator-restricted directories (refused if writable by non-admins); signature verified against trusted ALIAS signing keys or a signed release manifest — an adjacent checksum is not accepted as authentication (PP-14) |
+| Rogue or unapproved MCP client | administrator pre-registration only, dynamic registration disabled; per-client and per-user approve/restrict/disable/revoke; on-prem LAN/VPN by default, internet exposure only via the reviewed pattern (PP-11, PP-14) |
+| Infrastructure command misuse (restore over the wrong deployment, credential leak, data dump) | local only, never exposed through HTTP or MCP; OS privilege + explicit operator authorization; `--confirm <deployment-id>` as accident prevention only; secrets from env/secret store/stdin; no business data in output; encrypted backups; operator + product audit (PP-15, PP-13) |
+| Sensitive HR or external-portal data reached through CLI/MCP | no HR MCP before a dedicated legal and security review; HR CLI under field-level and role-based controls; no CLI/MCP tokens for external Portal users in V1 |
 
 ## 4. Moroccan personal data (Law 09-08 / CNDP) — items for legal review (D-12)
 - Prior declaration or authorisation to the CNDP for processing performed by ALIAS (as processor for cloud customers, and possibly as controller for its own customer data).
