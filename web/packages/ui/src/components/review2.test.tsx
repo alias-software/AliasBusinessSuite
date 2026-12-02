@@ -1,12 +1,25 @@
 // Review round 2 (T07a): announcer ownership (R2-1) and placement outside aria-hidden subtrees (N1),
 // DataTable first-load announcement (N2), measured sticky-header offset (N3), inactive hover styles (N7),
 // the asChild aria-disabled guard (R2-2) and the overflow-only table scroller (N6/R2-4).
-import { act, waitFor } from "@testing-library/react";
+import { createI18n, I18nProvider } from "@alias/i18n";
+import { act, screen, waitFor } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { uiResources } from "../i18n";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
+import { DataTable, type DataTableColumn } from "./DataTable";
 import { Drawer, DrawerContent } from "./Drawer";
 import { LoadingState } from "./Skeleton";
+
+interface Row {
+  readonly id: string;
+  readonly name: string;
+}
+const columns: readonly DataTableColumn<Row>[] = [
+  { id: "name", header: "Nom", cell: (r) => r.name },
+];
+const rows: readonly Row[] = [{ id: "1", name: "Atlas" }];
 
 const announcerRegion = () => document.querySelector<HTMLElement>("[data-alias-announcer]");
 
@@ -95,5 +108,50 @@ describe("N1 — the announcer stays outside aria-hidden subtrees", () => {
     expect(announcerRegion()).not.toBeNull();
     unmount();
     expect(announcerRegion()).toBeNull();
+  });
+});
+
+describe("N2 — DataTable first load is announced", () => {
+  it("mounts the fallback status region empty and sets the loading text after mount", () => {
+    const i18n = createI18n({ locale: "fr", resources: [uiResources] });
+    const markup = renderToStaticMarkup(
+      <I18nProvider i18n={i18n}>
+        <DataTable columns={columns} data={[]} getRowId={(r) => r.id} caption="Comptes" loading />
+      </I18nProvider>,
+    );
+    const initialStatus = new DOMParser()
+      .parseFromString(markup, "text/html")
+      .querySelector('[role="status"]');
+    expect(initialStatus).not.toBeNull();
+    expect(initialStatus?.textContent).toBe("");
+
+    renderWithI18n(
+      <DataTable columns={columns} data={[]} getRowId={(r) => r.id} caption="Comptes" loading />,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Chargement des données…");
+  });
+
+  it("announces through the app announcer when there is one, and clears it when loading ends", async () => {
+    const table = (loading: boolean) => (
+      <AnnouncerProvider>
+        <DataTable
+          columns={columns}
+          data={rows}
+          getRowId={(r) => r.id}
+          caption="Comptes"
+          loading={loading}
+        />
+      </AnnouncerProvider>
+    );
+    const { rerender } = renderWithI18n(table(true));
+    // Only the app's persistent region: no second status region inserted with the table.
+    expect(screen.getAllByRole("status")).toEqual([announcerRegion()]);
+    expect(announcerRegion()?.textContent).toBe("");
+    await waitFor(() => {
+      expect(announcerRegion()?.textContent).toBe("Chargement des données…");
+    });
+    rerender(table(false));
+    await settle();
+    expect(announcerRegion()?.textContent).toBe("");
   });
 });

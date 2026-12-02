@@ -1,7 +1,8 @@
 import { useTranslation } from "@alias/i18n";
 import { createColumnHelper, tableFeatures, useTable, type RowData } from "@tanstack/react-table";
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { cn } from "../cn";
+import { useAnnounce } from "./announcer-context";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
 
@@ -23,7 +24,10 @@ export interface DataTableProps<TRow extends RowData> {
   /** Accessible name of the table (translated). Visually hidden unless `showCaption`. */
   readonly caption: string;
   readonly showCaption?: boolean;
-  /** Shows skeleton rows and announces the loading state. */
+  /**
+   * Shows skeleton rows and announces the loading state: through the app's AnnouncerProvider when there is
+   * one, otherwise through the table's own persistent status region.
+   */
   readonly loading?: boolean;
   /** Rendered instead of the table when `data` is empty (default: a generic EmptyState). */
   readonly empty?: ReactNode;
@@ -74,12 +78,27 @@ export function DataTable<TRow extends RowData>({
   const alignClass = (id: string) => (byId.get(id)?.align === "end" ? "text-end" : "text-start");
   const isEmpty = !loading && data.length === 0;
 
+  // Loading announcement (review N2): the text is never rendered together with the region, which a screen
+  // reader would not announce on the first load. With an app announcer, its long-lived region is used;
+  // otherwise the local region mounts empty and receives the text after mount.
+  const announce = useAnnounce();
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const loadingText = t("table.loading");
+  useEffect(() => {
+    if (!loading) return undefined;
+    if (announce) return announce(loadingText);
+    const status = statusRef.current;
+    if (!status) return undefined;
+    status.textContent = loadingText;
+    return () => {
+      status.textContent = "";
+    };
+  }, [announce, loading, loadingText]);
+
   return (
     <div className={className}>
-      {/* Persistent live region (outside the busy area): its text changes when loading starts/ends. */}
-      <p role="status" className="sr-only">
-        {loading ? t("table.loading") : ""}
-      </p>
+      {/* Persistent live region (outside the busy area), only without an app announcer; text set above. */}
+      {announce ? null : <p ref={statusRef} role="status" className="sr-only" />}
       {isEmpty ? (empty ?? <EmptyState />) : null}
       {isEmpty ? null : (
         <div aria-busy={loading || undefined}>
