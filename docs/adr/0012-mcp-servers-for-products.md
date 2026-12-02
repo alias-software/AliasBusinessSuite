@@ -3,7 +3,7 @@
 - Status: **Accepted in principle** (2026-11-28, product owner — Control Room D-19); read-only capabilities approved, every write capability needs separate approval
 - Date: 2026-11-28
 - Not part of M1 (scope locked by D-02)
-- Extended by [ADR-0013](0013-cli-and-mcp-for-every-product.md) (**Proposed**, owner decision D-24, 2026-11-29): MCP required for every product, on-prem and cloud; shared OAuth authorization server and operation model with the CLI; PP-11 applies per product. This ADR is not rewritten; ADR-0013 answers its open question on on-prem MCP (D-24: on-prem and cloud).
+- Extended by [ADR-0013](0013-cli-and-mcp-for-every-product.md) (**Accepted** 2026-11-30, owner decisions D-24 and D-25): MCP required for every product, on-prem and cloud; shared OAuth authorization server and operation model with the CLI; MCP clients pre-registered by administrators only (dynamic registration disabled); on-prem MCP reachable on LAN/VPN by default, internet exposure only through a documented, independently reviewed pattern; PP-11 and PP-14 apply per product. This ADR is not rewritten; ADR-0013 answers its open question on on-prem MCP (D-24: on-prem and cloud; D-25 O-9: LAN/VPN by default).
 
 ## Context
 The product owner wants ALIAS products to be usable through the **Model Context Protocol (MCP)** — e.g. an AI assistant (Claude, Alias AI, a customer's own agent) can search CRM accounts, read a customer's history or, later, log an activity, through a standard interface instead of a custom integration per assistant. This complements Alias AI (D-11: multi-provider AI gateway) and Connect.
