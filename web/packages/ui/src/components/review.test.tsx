@@ -67,6 +67,8 @@ describe("F1 — Button keeps focus while loading", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
     expect(document.activeElement).toBe(button);
     expect(button.getAttribute("aria-disabled")).toBe("true");
+    // Not the native `disabled`, which would drop keyboard focus (review N5).
+    expect((button as HTMLButtonElement).disabled).toBe(false);
     // Same persistent region, new text.
     expect(screen.getByRole("status")).toBe(status);
     expect(status.textContent).toBe("Chargement en cours…");
@@ -92,6 +94,7 @@ describe("F2 — Pagination keeps focus at the last page", () => {
     await user.keyboard("{Enter}{Enter}");
     expect(nav.textContent).toContain("Page 3 sur 3");
     expect(next.getAttribute("aria-disabled")).toBe("true");
+    expect((next as HTMLButtonElement).disabled).toBe(false);
     expect(document.activeElement).toBe(next);
     expect(nav.contains(document.activeElement)).toBe(true);
     await user.keyboard("{Enter}");
