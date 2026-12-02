@@ -174,17 +174,15 @@ describe("F3 — persistent live regions", () => {
 });
 
 describe("F4 — DataTable scroller is keyboard reachable", () => {
-  it("is a named, focusable region around the table", async () => {
-    const user = userEvent.setup();
-    renderWithI18n(
+  // Since review N6/R2-4 it is a named, focusable region only when it overflows: the keyboard and naming
+  // checks with a measured overflow are in review2.test.tsx ("N6/R2-4").
+  it("wraps the table and keeps the global focus ring", () => {
+    const { container } = renderWithI18n(
       <DataTable columns={columns} data={rows} getRowId={(r) => r.id} caption="Comptes" />,
     );
-    const region = screen.getByRole("region", { name: "Comptes" });
-    expect(region.getAttribute("tabindex")).toBe("0");
-    expect(region.querySelector("table")).not.toBeNull();
-    expect(region.className).not.toMatch(/outline-none/);
-    await user.tab();
-    expect(document.activeElement).toBe(region);
+    const scroller = container.querySelector("table")?.parentElement;
+    expect(scroller?.className).toMatch(/overflow-x-auto/);
+    expect(scroller?.className).not.toMatch(/outline-none/);
   });
 });
 

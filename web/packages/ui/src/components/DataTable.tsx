@@ -1,6 +1,6 @@
 import { useTranslation } from "@alias/i18n";
 import { createColumnHelper, tableFeatures, useTable, type RowData } from "@tanstack/react-table";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "../cn";
 import { useAnnounce } from "./announcer-context";
 import { EmptyState } from "./EmptyState";
@@ -37,6 +37,26 @@ export interface DataTableProps<TRow extends RowData> {
 // Core features only (no client-side sorting/filtering: the API pages, sorts and filters).
 const features = tableFeatures({});
 const skeletonRows = 5;
+
+/**
+ * Whether the element is wider than its box (horizontal scrolling), re-measured when the element or its
+ * first child (the table) resizes. Assumed true when it cannot be measured (no ResizeObserver).
+ */
+function useHorizontalOverflow(element: HTMLElement | null): boolean {
+  const [overflowing, setOverflowing] = useState(() => typeof ResizeObserver === "undefined");
+  useEffect(() => {
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => {
+      setOverflowing(element.scrollWidth > element.clientWidth);
+    });
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    return () => {
+      observer.disconnect();
+    };
+  }, [element]);
+  return overflowing;
+}
 
 /**
  * Data table (TanStack Table, headless): a semantic `<table>` from the tablet width (768 px) up, and a
@@ -81,6 +101,10 @@ export function DataTable<TRow extends RowData>({
   // Loading announcement (review N2): the text is never rendered together with the region, which a screen
   // reader would not announce on the first load. With an app announcer, its long-lived region is used;
   // otherwise the local region mounts empty and receives the text after mount.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // Review N6/R2-4: the scroller is a named, focusable region only when it scrolls (keyboard users can
+  // then scroll it); otherwise it is not an extra tab stop.
+  const scrollable = useHorizontalOverflow(scroller);
   const announce = useAnnounce();
   const statusRef = useRef<HTMLParagraphElement>(null);
   const loadingText = t("table.loading");
@@ -102,11 +126,10 @@ export function DataTable<TRow extends RowData>({
       {isEmpty ? (empty ?? <EmptyState />) : null}
       {isEmpty ? null : (
         <div aria-busy={loading || undefined}>
-          {/* Tablet and desktop: semantic table; the scroller is focusable so keyboard users can scroll it. */}
+          {/* Tablet and desktop: semantic table; when it overflows, the scroller is focusable so keyboard users can scroll it. */}
           <div
-            role="region"
-            aria-label={caption}
-            tabIndex={0}
+            ref={setScroller}
+            {...(scrollable ? { role: "region", "aria-label": caption, tabIndex: 0 } : {})}
             className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block"
           >
             <table className="w-full border-collapse text-sm">

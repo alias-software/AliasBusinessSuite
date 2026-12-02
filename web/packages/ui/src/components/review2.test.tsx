@@ -274,3 +274,44 @@ describe("R2-2 — Button asChild honours aria-disabled", () => {
     expect(onClick).toHaveBeenCalledOnce();
   });
 });
+
+describe("N6/R2-4 — the table scroller is a focusable region only when it overflows", () => {
+  function scroller(container: HTMLElement): HTMLElement {
+    const element = container.querySelector("table")?.parentElement;
+    if (!element) throw new Error("table scroller not found");
+    return element;
+  }
+
+  it("is a plain container without overflow and becomes a named, focusable region when it overflows", async () => {
+    const user = userEvent.setup();
+    const observers = mockResizeObserver();
+    const { container } = renderWithI18n(
+      <DataTable columns={columns} data={rows} getRowId={(r) => r.id} caption="Comptes" />,
+    );
+    const element = scroller(container);
+    expect(element.getAttribute("tabindex")).toBeNull();
+    expect(element.getAttribute("role")).toBeNull();
+    expect(element.getAttribute("aria-label")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Comptes" })).toBeNull();
+
+    const observer = observers.find((o) => o.targets.includes(element));
+    expect(observer).toBeDefined();
+    vi.spyOn(element, "scrollWidth", "get").mockReturnValue(900);
+    vi.spyOn(element, "clientWidth", "get").mockReturnValue(600);
+    act(() => {
+      observer?.trigger();
+    });
+    const region = screen.getByRole("region", { name: "Comptes" });
+    expect(region).toBe(element);
+    expect(region.getAttribute("tabindex")).toBe("0");
+    await user.tab();
+    expect(document.activeElement).toBe(region);
+
+    vi.spyOn(element, "scrollWidth", "get").mockReturnValue(600);
+    act(() => {
+      observer?.trigger();
+    });
+    expect(element.getAttribute("tabindex")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Comptes" })).toBeNull();
+  });
+});
