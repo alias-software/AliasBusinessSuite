@@ -9,6 +9,7 @@ import { uiResources } from "../i18n";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
 import { AppShell } from "./AppShell";
+import { Button } from "./Button";
 import { DataTable, type DataTableColumn } from "./DataTable";
 import { Drawer, DrawerContent } from "./Drawer";
 import { LoadingState } from "./Skeleton";
@@ -209,5 +210,25 @@ describe("N3 — the sticky header publishes its real height", () => {
     unmount();
     expect(observer?.disconnected).toBe(true);
     expect(root.style.getPropertyValue("--alias-shell-header-offset")).toBe("");
+  });
+});
+
+describe("N7 — inactive buttons keep their background on hover", () => {
+  it.each([
+    ["primary", "bg-action"],
+    ["secondary", "bg-surface"],
+    ["ghost", "bg-transparent"],
+    ["danger", "bg-action-danger"],
+  ] as const)("%s with aria-disabled keeps %s", (variant, background) => {
+    renderWithI18n(
+      <Button variant={variant} aria-disabled>
+        Enregistrer
+      </Button>,
+    );
+    const classes = screen.getByRole("button", { name: "Enregistrer" }).className.split(" ");
+    expect(classes).toContain(background);
+    expect(classes).toContain(`aria-disabled:hover:${background}`);
+    expect(classes).toContain(`aria-disabled:active:${background}`);
+    expect(classes).toContain(`disabled:hover:${background}`);
   });
 });

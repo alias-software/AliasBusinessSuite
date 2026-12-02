@@ -10,13 +10,21 @@ const base =
   "disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 " +
   "[&_svg]:size-4 [&_svg]:shrink-0";
 
+// Disabled and aria-disabled (loading, pagination ends) buttons keep their resting background on hover and
+// press, so an inactive button never looks interactive (review N7).
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "bg-action text-on-action hover:bg-action-hover active:bg-action-active disabled:hover:bg-action",
+    "bg-action text-on-action hover:bg-action-hover active:bg-action-active " +
+    "disabled:hover:bg-action disabled:active:bg-action aria-disabled:hover:bg-action aria-disabled:active:bg-action",
   secondary:
-    "border border-border-input bg-surface text-fg hover:bg-surface-hover active:bg-surface-sunken",
-  ghost: "bg-transparent text-fg hover:bg-surface-sunken active:bg-surface-sunken",
-  danger: "bg-action-danger text-on-action hover:bg-action-danger-hover",
+    "border border-border-input bg-surface text-fg hover:bg-surface-hover active:bg-surface-sunken " +
+    "disabled:hover:bg-surface disabled:active:bg-surface aria-disabled:hover:bg-surface aria-disabled:active:bg-surface",
+  ghost:
+    "bg-transparent text-fg hover:bg-surface-sunken active:bg-surface-sunken " +
+    "disabled:hover:bg-transparent disabled:active:bg-transparent aria-disabled:hover:bg-transparent aria-disabled:active:bg-transparent",
+  danger:
+    "bg-action-danger text-on-action hover:bg-action-danger-hover " +
+    "disabled:hover:bg-action-danger disabled:active:bg-action-danger aria-disabled:hover:bg-action-danger aria-disabled:active:bg-action-danger",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
