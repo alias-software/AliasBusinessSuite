@@ -131,6 +131,22 @@ describe("N1 — the announcer stays outside aria-hidden subtrees", () => {
     });
   });
 
+  // Review round 3 (Nit-2): the portalled region is outside any lang/dir wrapper of the app, so it carries
+  // the locale itself (needed when I18nProvider does not sync <html>).
+  it.each([
+    ["ar", "rtl"],
+    ["fr", "ltr"],
+  ] as const)("carries lang=%s and dir=%s from the locale", (locale, direction) => {
+    renderWithI18n(
+      <AnnouncerProvider>
+        <p>Contenu</p>
+      </AnnouncerProvider>,
+      { locale },
+    );
+    expect(announcerRegion()?.getAttribute("lang")).toBe(locale);
+    expect(announcerRegion()?.getAttribute("dir")).toBe(direction);
+  });
+
   it("removes the region with the provider", () => {
     const { unmount } = renderWithI18n(
       <AnnouncerProvider>
