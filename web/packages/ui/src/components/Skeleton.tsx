@@ -28,19 +28,17 @@ export interface LoadingStateProps {
 
 /**
  * Loading state of a view: skeleton lines; the loading text is announced through the app's persistent
- * live region (AnnouncerProvider, part of AppShell) and cleared when loading ends. Outside a provider the
+ * live region (AnnouncerProvider, part of AppShell) and cleared when loading ends, unless another view
+ * has announced since. Outside a provider the
  * text is only available as visually hidden content.
  */
 export function LoadingState({ label, lines = 3, className }: LoadingStateProps) {
   const { t } = useTranslation("ui");
   const announce = useAnnounce();
   const text = label ?? t("loading.label");
-  useEffect(() => {
-    announce?.(text);
-    return () => {
-      announce?.("");
-    };
-  }, [announce, text]);
+  // The returned cleanup clears the message only if it is still this one (another view may have
+  // announced since).
+  useEffect(() => announce?.(text), [announce, text]);
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <span className="sr-only">{text}</span>

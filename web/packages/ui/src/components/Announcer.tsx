@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnnouncerContext, type Announce } from "./announcer-context";
 
 export interface AnnouncerProviderProps {
@@ -14,9 +14,13 @@ export interface AnnouncerProviderProps {
 export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
   const [message, setMessage] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Identifies the current announcement, so a stale clear (review R2-1) does nothing.
+  const current = useRef(0);
 
   const announce = useCallback<Announce>((text) => {
     clearTimeout(timer.current);
+    current.current += 1;
+    const id = current.current;
     // Clear first, then set on the next tick: the same text twice is announced twice.
     setMessage("");
     if (text) {
@@ -24,6 +28,12 @@ export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
         setMessage(text);
       }, 50);
     }
+    return () => {
+      if (current.current !== id) return;
+      clearTimeout(timer.current);
+      current.current += 1;
+      setMessage("");
+    };
   }, []);
   useEffect(
     () => () => {
@@ -31,10 +41,9 @@ export function AnnouncerProvider({ children }: AnnouncerProviderProps) {
     },
     [],
   );
-  const value = useMemo(() => announce, [announce]);
 
   return (
-    <AnnouncerContext.Provider value={value}>
+    <AnnouncerContext.Provider value={announce}>
       {children}
       <div
         role="status"

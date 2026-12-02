@@ -1,7 +1,11 @@
 import { createContext, useContext } from "react";
 
-/** Announces a message in the app's persistent polite live region ("" clears it). */
-export type Announce = (message: string) => void;
+/**
+ * Announces a message in the app's persistent polite live region ("" clears it). Returns a function that
+ * clears the message only while it is still the current one, so a view that unmounts never wipes another
+ * view's newer message (use it as the cleanup of an effect).
+ */
+export type Announce = (message: string) => () => void;
 
 export const AnnouncerContext = createContext<Announce | undefined>(undefined);
 
