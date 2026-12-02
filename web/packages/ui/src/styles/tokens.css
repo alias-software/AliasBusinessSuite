@@ -157,6 +157,9 @@
 
   /* Application shell */
   --alias-shell-header-height: 3.5rem;
+  /* Space taken by the sticky header (scroll padding, navigation offset). AppShell overrides it on <html>
+     with the measured height, which includes the offline banner when it is shown. */
+  --alias-shell-header-offset: var(--alias-shell-header-height);
   --alias-scroll-padding-gap: 0.5rem;
   --alias-shell-nav-width: 16rem;
   --alias-shell-content-max-width: 90rem;

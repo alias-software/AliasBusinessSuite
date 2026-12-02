@@ -6,9 +6,10 @@
     background-color: var(--alias-color-canvas);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* Anchors and focused elements are not hidden under the sticky AppShell header (WCAG 2.4.11). */
+    /* Anchors and focused elements are not hidden under the sticky AppShell header (WCAG 2.4.11); the
+       offset is the measured header height, offline banner included. */
     scroll-padding-block-start: calc(
-      var(--alias-shell-header-height) + var(--alias-scroll-padding-gap)
+      var(--alias-shell-header-offset) + var(--alias-scroll-padding-gap)
     );
   }
 

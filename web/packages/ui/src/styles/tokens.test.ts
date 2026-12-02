@@ -101,11 +101,15 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     );
   });
 
-  it("keeps focused elements clear of the sticky header (review F5, WCAG 2.4.11)", () => {
+  it("keeps focused elements clear of the sticky header (review F5/N3, WCAG 2.4.11)", () => {
     expect(baseCss).toMatch(
-      /scroll-padding-block-start:\s*calc\(\s*var\(--alias-shell-header-height\) \+ var\(--alias-scroll-padding-gap\)\s*\)/,
+      /scroll-padding-block-start:\s*calc\(\s*var\(--alias-shell-header-offset\) \+ var\(--alias-scroll-padding-gap\)\s*\)/,
     );
-    expect(resolve("--alias-shell-header-height")).toBe("3.5rem");
+    // Default before AppShell publishes the measured height.
+    expect(declarations.get("--alias-shell-header-offset")).toBe(
+      "var(--alias-shell-header-height)",
+    );
+    expect(resolve("--alias-shell-header-offset")).toBe("3.5rem");
   });
 
   it("applies the Inter stylistic sets to Latin text only (review F13)", () => {

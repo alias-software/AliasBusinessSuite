@@ -1,6 +1,13 @@
 import { useTranslation } from "@alias/i18n";
 import { Menu as MenuIcon, type LucideIcon } from "lucide-react";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Logo } from "../../brand/Logo";
 import { cn } from "../cn";
 import { AnnouncerProvider } from "./Announcer";
@@ -31,6 +38,33 @@ export interface AppShellProps {
 }
 
 export const mainContentId = "alias-main";
+
+/** Measured height of the sticky header, offline banner included (scroll padding, navigation offset). */
+export const headerOffsetProperty = "--alias-shell-header-offset";
+
+/**
+ * Publishes the real height of the sticky header on the root element (review N3, WCAG 2.4.11): the offline
+ * banner makes it taller than `--alias-shell-header-height`, and focused elements must not be hidden under
+ * it. Without a measurement (no layout yet) the CSS default `--alias-shell-header-height` applies.
+ */
+function usePublishedHeaderHeight(header: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = header.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const root = document.documentElement;
+    const publish = () => {
+      const { height } = element.getBoundingClientRect();
+      if (height > 0) root.style.setProperty(headerOffsetProperty, `${String(height)}px`);
+    };
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(headerOffsetProperty);
+    };
+  }, [header]);
+}
 
 function NavigationList({
   items,
@@ -84,6 +118,8 @@ export function AppShell({
 }: AppShellProps) {
   const { t } = useTranslation("ui");
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  usePublishedHeaderHeight(headerRef);
   const hasNavigation = navigation.length > 0;
   const activate = (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => {
     setMenuOpen(false);
@@ -100,7 +136,7 @@ export function AppShell({
           {t("shell.skipToContent")}
         </a>
 
-        <header className="sticky top-0 z-30 border-b border-border bg-surface">
+        <header ref={headerRef} className="sticky top-0 z-30 border-b border-border bg-surface">
           <div className="flex h-(--alias-shell-header-height) items-center gap-2 px-3 md:px-4">
             {hasNavigation ? (
               <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
@@ -135,7 +171,7 @@ export function AppShell({
           {hasNavigation ? (
             <nav
               aria-label={t("shell.navigation")}
-              className="sticky top-(--alias-shell-header-height) hidden h-[calc(100dvh_-_var(--alias-shell-header-height))] w-(--alias-shell-nav-width) shrink-0 overflow-y-auto border-e border-border bg-surface p-3 lg:block"
+              className="sticky top-(--alias-shell-header-offset) hidden h-[calc(100dvh_-_var(--alias-shell-header-offset))] w-(--alias-shell-nav-width) shrink-0 overflow-y-auto border-e border-border bg-surface p-3 lg:block"
             >
               <NavigationList items={navigation} onActivate={activate} />
             </nav>

@@ -60,7 +60,8 @@ Status colours are always paired with an icon and text (WCAG 1.4.1).
 | `--alias-focus-ring-width` / `--alias-focus-ring-offset` | 2px / 2px | global `:focus-visible` outline in `--alias-color-focus` (base.css) |
 | `--alias-control-height-sm` / `-md` / `-lg` | 2rem / 2.5rem / 3rem | target size ≥ 24 px (SC 2.5.8); default 40 px |
 | `--alias-control-padding-x` | 0.875rem | medium button padding |
-| `--alias-shell-header-height` | 3.5rem | AppShell header; also `scroll-padding-block-start` with `--alias-scroll-padding-gap` (0.5rem) so focused elements are not hidden under it |
+| `--alias-shell-header-height` | 3.5rem | AppShell header row |
+| `--alias-shell-header-offset` | `var(--alias-shell-header-height)`; AppShell sets the measured header height (offline banner included) on `<html>` | `scroll-padding-block-start` with `--alias-scroll-padding-gap` (0.5rem) so focused elements are not hidden under the sticky header (WCAG 2.4.11); desktop navigation offset |
 | `--alias-shell-nav-width` | 16rem | navigation column (≥ 1024 px) |
 | `--alias-shell-content-max-width` | 90rem | content column (1440 px) |
 | `--alias-dialog-width` / `--alias-drawer-width` / `--alias-toast-width` | 32rem / 30rem / 24rem | overlays (all capped to the viewport) |

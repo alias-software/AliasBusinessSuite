@@ -22,7 +22,12 @@ class ResizeObserverStub {
   }
 }
 if (!("ResizeObserver" in globalThis)) {
-  Object.defineProperty(globalThis, "ResizeObserver", { value: ResizeObserverStub });
+  // Configurable and writable so a test can replace it with a recording double (vi.stubGlobal).
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    value: ResizeObserverStub,
+    configurable: true,
+    writable: true,
+  });
 }
 
 const elementPrototype = Element.prototype as Partial<Element>;

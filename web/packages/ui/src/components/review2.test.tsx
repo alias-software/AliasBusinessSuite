@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { uiResources } from "../i18n";
 import { renderWithI18n } from "../test/render";
 import { AnnouncerProvider } from "./Announcer";
+import { AppShell } from "./AppShell";
 import { DataTable, type DataTableColumn } from "./DataTable";
 import { Drawer, DrawerContent } from "./Drawer";
 import { LoadingState } from "./Skeleton";
@@ -28,6 +29,34 @@ const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 120));
   });
+
+/** ResizeObserver test double: records observers so a test can trigger their callbacks. */
+class ResizeObserverMock {
+  static readonly instances: ResizeObserverMock[] = [];
+  readonly targets: Element[] = [];
+  disconnected = false;
+  constructor(readonly callback: ResizeObserverCallback) {
+    ResizeObserverMock.instances.push(this);
+  }
+  observe(target: Element): void {
+    this.targets.push(target);
+  }
+  unobserve(): void {
+    return undefined;
+  }
+  disconnect(): void {
+    this.disconnected = true;
+  }
+  trigger(): void {
+    this.callback([], this);
+  }
+}
+
+function mockResizeObserver(): typeof ResizeObserverMock.instances {
+  ResizeObserverMock.instances.length = 0;
+  vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+  return ResizeObserverMock.instances;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -153,5 +182,32 @@ describe("N2 — DataTable first load is announced", () => {
     rerender(table(false));
     await settle();
     expect(announcerRegion()?.textContent).toBe("");
+  });
+});
+
+describe("N3 — the sticky header publishes its real height", () => {
+  it("sets --alias-shell-header-offset from the measured header (offline banner included)", () => {
+    const observers = mockResizeObserver();
+    const { unmount } = renderWithI18n(
+      <AppShell>
+        <p>Contenu</p>
+      </AppShell>,
+    );
+    const header = screen.getByRole("banner");
+    const observer = observers.find((o) => o.targets.includes(header));
+    expect(observer).toBeDefined();
+    const root = document.documentElement;
+    // jsdom has no layout (height 0): nothing is published, the CSS default applies.
+    expect(root.style.getPropertyValue("--alias-shell-header-offset")).toBe("");
+
+    vi.spyOn(header, "getBoundingClientRect").mockReturnValue({ height: 105 } as DOMRect);
+    act(() => {
+      observer?.trigger();
+    });
+    expect(root.style.getPropertyValue("--alias-shell-header-offset")).toBe("105px");
+
+    unmount();
+    expect(observer?.disconnected).toBe(true);
+    expect(root.style.getPropertyValue("--alias-shell-header-offset")).toBe("");
   });
 });
