@@ -25,19 +25,26 @@ const tsTester = new RuleTester({
 });
 
 describe("unpairedDirectional", () => {
-  it.each(["translate-x-full", "translate-x-1/2", "bg-linear-to-r", "bg-gradient-to-tl"])(
-    "flags %s unless it has an ltr:/rtl: variant",
+  it.each([
+    "translate-x-full",
+    "translate-x-1/2",
+    "translate-x-0.5",
+    "translate-x-px",
+    "bg-linear-to-r",
+    "bg-gradient-to-tl",
+  ])("flags %s unless it has an ltr:/rtl: variant", (utility) => {
+    expect(unpairedDirectional(utility, [])).toBe(true);
+    expect(unpairedDirectional(utility, ["md"])).toBe(true);
+    expect(unpairedDirectional(utility, ["rtl"])).toBe(false);
+    expect(unpairedDirectional(utility, ["ltr", "md"])).toBe(false);
+  });
+
+  it.each(["translate-y-1", "bg-linear-to-b", "scale-x-100", "translate-x-0"])(
+    "allows %s",
     (utility) => {
-      expect(unpairedDirectional(utility, [])).toBe(true);
-      expect(unpairedDirectional(utility, ["md"])).toBe(true);
-      expect(unpairedDirectional(utility, ["rtl"])).toBe(false);
-      expect(unpairedDirectional(utility, ["ltr", "md"])).toBe(false);
+      expect(unpairedDirectional(utility, [])).toBe(false);
     },
   );
-
-  it.each(["translate-y-1", "bg-linear-to-b", "scale-x-100"])("allows %s", (utility) => {
-    expect(unpairedDirectional(utility, [])).toBe(false);
-  });
 });
 
 describe("tokenViolation treats _ as a space (L-1)", () => {
@@ -59,6 +66,8 @@ tester.run("logical-properties: same-file constants (M-1)", logicalProperties, {
     "const { left } = props; const a = <div className={cn(left)} />;",
     'const label = getLabel("ml-2"); const a = <div className={cn(label)} />;',
     'const a = <div className="ltr:translate-x-full rtl:-translate-x-full" />;',
+    // No horizontal movement: translate-x-0 (also the negative form) is direction-neutral (review R2-3).
+    'const a = <div className="translate-x-0 -translate-x-0 data-[state=open]:translate-x-0" />;',
     'let mutable = "ml-2"; const a = <div className={cn(mutable)} />;',
     // Comparison operands are not class strings (review N-7).
     'const a = <div className={cn(v === "text-left" && "ps-2", side !== "right-0" ? "ms-1" : "me-1")} />;',

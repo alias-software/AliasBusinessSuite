@@ -54,7 +54,8 @@ const physicalStyleKeys = new Map([
 
 // Utilities with a horizontal direction but no logical equivalent: allowed only with an ltr:/rtl: variant
 // (e.g. `ltr:translate-x-full rtl:-translate-x-full`), so both directions are handled explicitly.
-const directionalUtilities = [/^translate-x-/, /^bg-(linear|gradient)-to-(l|r|tl|tr|bl|br)$/];
+// `translate-x-0` does not move anything and is direction-neutral (review R2-3).
+const directionalUtilities = [/^translate-x-(?!0$)/, /^bg-(linear|gradient)-to-(l|r|tl|tr|bl|br)$/];
 
 /**
  * @param {string} utility
