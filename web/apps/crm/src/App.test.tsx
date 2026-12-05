@@ -43,6 +43,13 @@ describe("CRM App", () => {
     await user.tab();
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
+    // QA re-review: the display preferences are the next stop, then back to the switcher.
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Préférences d'affichage" }),
+    );
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
     await user.keyboard("{Enter}");
     // Focus starts on the first item (French); Arabic is two items down.
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
@@ -61,7 +68,7 @@ describe("CRM App", () => {
     const first = renderApp();
     const shell = screen.getByRole("banner").parentElement;
     expect(shell?.dataset["density"]).toBe("comfortable");
-    // Review N-6: focus the control directly (the tab order is covered by the language test).
+    // Review N-6: focus the control directly (its place in the tab order is checked in the language test).
     screen.getByRole("button", { name: "Préférences d'affichage" }).focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{ArrowDown}{Enter}");
