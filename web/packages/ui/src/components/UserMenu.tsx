@@ -45,15 +45,15 @@ export function UserMenu({ user, className }: UserMenuProps) {
         {user ? (
           <>
             <span className="sr-only">{t("userMenu.label")}</span>
-            {/* Visually hidden below the tablet width (initials only), still the accessible name. */}
-            <span className="sr-only flex-col items-end text-end leading-4 md:not-sr-only md:flex">
+            {/* Visually hidden below the desktop width (initials only), still the accessible name. */}
+            <span className="sr-only flex-col items-end text-end leading-4 lg:not-sr-only lg:flex">
               <span className="text-sm font-semibold">{user.name}</span>
               {user.detail ? (
                 <span className="text-xs font-normal text-fg-muted">{user.detail}</span>
               ) : null}
             </span>
             <Monogram name={user.name} shape="round" size="md" />
-            <ChevronDown aria-hidden="true" className="hidden text-fg-muted md:block" />
+            <ChevronDown aria-hidden="true" className="hidden text-fg-muted lg:block" />
           </>
         ) : (
           <SlidersHorizontal aria-hidden="true" />
