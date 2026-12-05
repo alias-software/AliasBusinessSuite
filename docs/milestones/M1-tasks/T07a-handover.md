@@ -162,13 +162,13 @@ Agent `frontend-ui`, branch `m1/07a-web-foundation` (worktree `.claude/worktrees
 | Shell | Ink header band with the zellige lattice at the end edge (mirrors), arch brand mark, optional product name (home link name "ALIAS CRM — accueil", label in name), limestone navigation with diamond markers (current: raised sheet + bold + filled diamond), `data-density` | `AppShell.tsx`, `brand/Logo.tsx` |
 | New components | `DensityProvider` / `useDensity`, `UserMenu` (display preferences: density), `Amount`, `Badge`, `Monogram` (+ `initialsOf`), `PageHeader` (mobile ink band), `ZelligeLattice` / `ZelligeStrip` | `ui/src/components/*`, exported from `@alias/ui` |
 | Restyled | buttons (semibold; primary ink navy; secondary warm white + navy text), menus, CompanySwitcher trigger (bordered, as in the mockup), Drawer (floating sheet ≥ 768 px with zellige top strip), Dialog/State titles, state icons in an arch, DataTable sheet (sand header row, navy headings, warm row dividers, density tokens, `renderCard`) | `ui/src/components/*` |
-| Amounts | `formatAmount` (`4.862.300 MAD`, `4.862.300,50 MAD`), `useFormatters().amount` | `i18n/src/format.ts`, `context.ts` |
+| Amounts | `formatAmount` (fr/ar `4.862.300,50 MAD`, en `4,862,300.50 MAD` — D-28), `useFormatters().amount` | `i18n/src/format.ts`, `context.ts` |
 | CRM | `DensityProvider`, `UserMenu` (preferences, no user before T07b), `PageHeader`, product name; dev-only visual fixture (shell + customer list, synthetic data) at `/fixtures/medina.html` (Vite dev server; not bundled) | `web/apps/crm/src/App.tsx`, `src/fixtures/*`, `fixtures/medina.html` |
 | Dependencies | none added; `@alias/crm` declares the existing `lucide-react` catalog entry (lockfile importer entry only) | `docs/DEPENDENCIES.md` §7.7 note |
 
 ### Owner decisions implemented
 
-1. **Amount format** `4.862.300 MAD`: dot thousands, code after, decimals (comma, 2) only for fractional amounts, Latin digits, same in fr/en/ar, `Amount` isolates it with `<bdi dir="ltr">`. Deterministic: Intl `en`/`nu-latn` gives digits and grouping, separators mapped in code; exact strings tested (incl. rounding, negatives, `-0`, invalid input, 13-digit values). **Assumption for the owner to confirm:** the same format in English and Arabic (instead of `MAD 4,862,300` / `د.م.`).
+1. **Amount format** (D-26, made locale-specific by **D-28**): ISO code `MAD` after the number in every locale, Latin digits, two decimals only for fractional amounts. fr and ar `4.862.300 MAD` / `4.862.300,50 MAD`; en `4,862,300 MAD` / `4,862,300.50 MAD`. `formatAmount(amount, currency, locale)`; `useFormatters().amount` passes the active locale. `Amount` isolates it with `<bdi dir="ltr">`. Deterministic: Intl `en`/`nu-latn` gives digits and grouping, separators mapped per locale in code; exact strings tested (incl. rounding, negatives, `-0`, invalid input, 13-digit values, half-centimes, centime overflow).
 2. **Density**: comfortable by default, compact per user. `DensityProvider` stores `alias.ui.density:<userId>` (or `alias.ui.density` before sign-in) in `localStorage` inside try/catch (falls back to the default for the session); `data-density` on the shell root and `<html>`; components read token variables only. Toggle in the header `UserMenu` ("Densité d'affichage" — Confortable / Compact, with hints), fr/en/ar, keyboard operable. No keyboard shortcuts existed besides the toast F8 hotkey, which is unchanged.
 
 ### Accessibility and RTL checks added
@@ -190,7 +190,7 @@ Agent `frontend-ui`, branch `m1/07a-web-foundation` (worktree `.claude/worktrees
 
 CI scripts (`scripts/ci.sh` / `ci.ps1`) not re-run by this agent (worktree limitation D2).
 
-### Screenshots (git-ignored, `artifacts/medina/` in the worktree)
+### Screenshots, first pass (git-ignored, `artifacts/medina/` in the worktree; superseded by `artifacts/medina-r2/`, see §10.1)
 
 Taken from the Vite dev server (`/fixtures/medina.html` and the real app `/`) with the Playwright-installed Chromium **headless shell** binary (`chrome-headless-shell --screenshot --window-size=W,H`, device scale 1) — the `@playwright/test` package is not installed in the repository, so these are CLI screenshots, not Playwright tests. (The full headless Chrome enforces a minimum window width; its 390 px captures were wrong and were discarded.)
 
@@ -200,11 +200,65 @@ Taken from the Vite dev server (`/fixtures/medina.html` and the real app `/`) wi
 
 - jsdom has no layout or colour: contrast is proven from tokens, layout and mirroring by classes and the screenshots above; browser axe, focus-ring pixels, 400 % zoom and screen-reader output remain Playwright work (T07b–T09). Open menus, the drawer and hover states were not captured (CLI screenshots cannot interact).
 - The fixture uses synthetic data from the mockups and is served only by the dev server; the real accounts list is T08.
-- The table scrolls horizontally at 768 px (all seven columns do not fit); at 390 px it becomes cards as designed.
+- The table scrolls horizontally at 768 px (all seven columns do not fit); at 390 px it becomes cards as designed. (Round-1 review F1: it also overflowed at 1440 px — fixed in §10.1.)
 
 ### Decisions still needed from the owner
 
-1. Amount format in English and Arabic (implemented as `4.862.300 MAD` everywhere; see above).
-2. Mobile navigation: keep the drawer (implemented) or adopt the mockup's bottom tab bar with the central "New" arch button.
-3. Header features shown in the mockup but needing product work (global search, notifications, ERP sync card in the sidebar, counts in the navigation) — confirm they belong to T07b/T08.
+1. ~~Amount format in English and Arabic~~ — decided by **D-28** (locale separators, `MAD` everywhere); implemented in §10.1.
+2. ~~Mobile navigation~~ — decided by **D-28**: T07b adds a bottom tab bar (see §10.1 follow-ups).
+3. ~~Header features~~ — decided by **D-28**: T07b/T08 when their APIs exist.
 4. Final approval of the Médina tokens at the end-of-M1 screen review (still DRAFT).
+
+### 10.1 Médina review fixes (2026-12-05)
+
+Agent `frontend-ui`, same worktree and branch, not pushed. Commits on top of `dd02800`:
+
+| Commit | Review items | Change |
+|---|---|---|
+| `363e98c` | D-28, L-2, F6, N-1 | `formatAmount` separators per locale (fr/ar `4.862.300,50 MAD`, en `4,862,300.50 MAD`); `RangeError` when the centime count is not finite (`1e307`, `-Number.MAX_VALUE`); JSDoc: inputs already rounded to the centime; pinned half-centime cases (`0.005` → `0,01`, `1.005` → `1`, `2.675` → `2,68`); I18nProvider test in English |
+| `5e26b78` | F4, F5, N-3 | ink-band control border ink-300 `#6a87b4` (3.97 on ink-900, 3.33 on hover ink-800; the mockup's ink-400 was 2.71 on hover); both ink scopes re-map through the semantic ink tokens (N-3: `focus-on-ink`, `ink-raised`, `on-ink-muted`, `ink-border` are now used, none left reserved); new contrast pairs: ink border on ink-raised, focus/accent and `on-ink-muted` on the zellige lattice colours, light `border-input` on `surface-sunken` |
+| `660afaf` | F1, F7 | `wide` breakpoint (90rem); `DataTableColumn.hideBelow`; cell padding 0.75rem below 96rem; decorative end-edge fade while the table can still scroll (logical end, RTL-aware `scrollLeft`); `UserMenu` accessible name starts with the visible name (WCAG 2.5.3) |
+| `17a2612` | F1, F2, F3 | fixture: ICE hidden below 1440 px (still in the cards), filters stack until `lg` (view tabs no longer clipped), city / rep / date cells `nowrap` |
+| `3306d93` | SR-1 | `DensityProvider` / `useDensity` JSDoc: `userId` is an opaque internal id, never an e-mail or login (it ends up in a `localStorage` key) |
+| `36cd780` | SR-2, L-1 | fixture kept out of production three ways: `@source not "./fixtures"` in `src/index.css` (fixture has its own `fixture.css`), `scripts/check-dist.mjs` after `vite build` (fails on fixture files or markers in html/js/css/maps), ESLint `no-restricted-imports` of `**/fixtures/**` from app code. Each guard verified negatively (lint error on a test import, check-dist exit 1 on an injected marker) |
+| `b3827e3` | SR-3 | fictional ICE numbers `000000000000001`…`008` and "Noria Logistique Nord SARL" in the fixture and the mockup copies (`docs/design/medina/`) |
+| `635ea60` | N-6, N-7 | CRM density test focuses the preferences button directly and clears `localStorage` after each test; fixture "no revenue" dash `aria-hidden` with a screen-reader text |
+| (this commit) | — | TOKENS.md (D-28, ink border, `wide`, `hideBelow`, fade, new pairs) and this section |
+
+**Results** (frontend-ui, worktree, 2026-12-05, Node 24.14.0, pnpm 12.8.1, on `635ea60` + docs):
+
+| Command (repository root) | Result |
+|---|---|
+| `pnpm run format:check` | exit 0 — "All matched files use Prettier code style!" |
+| `pnpm -r lint` | exit 0 — `i18n completeness: PASS (4 bundle(s), locales fr, en, ar)` |
+| `pnpm -r typecheck` | exit 0 |
+| `pnpm -r test` | exit 0 — **364 passed / 0 failed** (was 347): api-client 5, eslint-plugin 116, i18n 35 (+4), ui 201 (+13), crm 7 |
+| `pnpm -r build` | exit 0 — CSS 42.85 kB (8.58 kB gzip), JS 439.27 kB (141.46 kB gzip); `check-dist: PASS (no fixture code or files in dist)` |
+| `pnpm install --frozen-lockfile --offline` | exit 0 ("Already up to date") |
+
+CI scripts (`scripts/ci.sh` / `ci.ps1`) not re-run by this agent (worktree limitation D2).
+
+**Layout measurements** (Chrome headless shell 1x via the DevTools protocol, `Emulation.setDeviceMetricsOverride`, dev server `/fixtures/medina.html`; table scroller `scrollWidth / clientWidth`, document width):
+
+| Width | fr | en | ar |
+|---|---|---|---|
+| 1440 | 1150 / 1150, fits | 1150 / 1150, fits | 1150 / 1150, fits |
+| 1440 compact | 1150 / 1150, fits (fr) | — | — |
+| 1280 | 990 / 990, fits | 990 / 990, fits | 990 / 990, fits |
+| 768 | 947 / 718, scrolls: named region + end fade | — | 873 / 718, scrolls: region + fade on the left |
+| 390 | cards (table hidden) | — | cards |
+
+The document never scrolls horizontally (document width = viewport at every width). Before the fixes: fr 1440 1164 / 1150, en 1440 1158 / 1150, fr 1280 1164 / 990. At 1440 the ICE column is shown; at 1280 and 768 it is hidden (0 px) and stays in the mobile cards. The view tabs fit their group at 768 px and above; at 390 px they are a horizontally scrolling row (641 / 390 fr, 496 / 390 ar), as in the mockup.
+
+**Screenshots** (git-ignored, `artifacts/medina-r2/` in the worktree): `fr-desktop-1440.png`, `en-desktop-1440.png`, `ar-desktop-1440.png`, `fr-desktop-1440-compact.png`, `fr-desktop-1280.png`, `en-desktop-1280.png`, `ar-desktop-1280.png`, `fr-tablet-768.png`, `ar-tablet-768.png`, `fr-mobile-390.png`, `ar-mobile-390.png`, `ar-mobile-390-compact.png`, `crm-home-fr-1440.png`. These are scripted CDP captures, not Playwright tests.
+
+**Follow-ups**
+
+- **T07b (D-28):** mobile bottom tab bar — four main sections + "Plus" opening the navigation drawer (keyboard, RTL order, safe-area inset, `aria-current`, axe at 390 px).
+- **T07b / T08 (D-28):** global search, notifications, ERP sync card in the sidebar and navigation counts, each when its API exists.
+- **T07b (SR-1):** pass an opaque internal user id to `DensityProvider` (never the e-mail or login).
+- **SR-4:** the existing S2 follow-up (CSP nonce) now also covers the new `UserMenu`.
+- **N-2:** density sync across tabs (`storage` event) and server-side rendering safety of `DensityProvider`.
+- **N-4:** component tokens declared at `:root` (scope review when more products use them).
+- **N-5:** a class-level test for `Monogram` sizes.
+- **Playwright (T07b–T09):** browser axe and keyboard checks at 1440 / 768 / 390 in fr/en/ar, including `scrollWidth <= clientWidth` at 1280 / 1440, the end fade at 768 (both directions), open menus, drawer, hover and focus-ring pixels, 400 % zoom.
