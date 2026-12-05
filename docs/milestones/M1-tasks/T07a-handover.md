@@ -149,3 +149,62 @@ Nothing skipped. Results in the worktree at `c589118` (code; docs-only commits a
 Limits: jsdom has no layout, so N3 (real header height), N6 (real overflow) and N7 (hover colour) are verified with test doubles and the built CSS, not rendered pixels; the Playwright checks of T07b–T09 should cover the offline banner + focused element under the header, the table tab stop at 768/1440 px and the inactive hover. Playwright follow-up (round 3 Nit-3): when a focused table scroller stops overflowing (resize between 768 and 1440 px), it loses `tabIndex`; check where focus goes and that it is not lost to `<body>`.
 
 Round 3 (code review of `7b7460b..0f11427`, APPROVE WITH NITS): L-1 DataTable fallback text set after `announceDelayMs`, never in the insertion frame (`a50b453`, fake-timer test); Nit-2 announcer region carries `lang`/`dir` from the locale and Nit-1 JSDoc "client-only, do not hydrate" (`86cb6fd`, test `ar`→`rtl`, `fr`→`ltr`); Nit-3 Playwright follow-up above. Results at `86cb6fd`: format:check, lint (i18n completeness PASS), typecheck, build exit 0; tests **269 passed / 0 failed** (api-client 5, i18n 25, eslint-plugin 116, ui 120, crm 3).
+
+## 10. Médina restyle (owner decision D-26, 2026-12-05)
+
+Agent `frontend-ui`, branch `m1/07a-web-foundation` (worktree `.claude/worktrees/m1-07a`, base `1d4a17a`), not pushed. A restyle, not a rebuild: every existing component API, a11y/RTL/i18n test and CI gate kept; APIs only gained optional props (`AppShell.productName`, `DataTable.renderCard`). Inputs: the owner's choice of direction **B — Médina** (Control Room D-26, answered 2026-11-30), the approved mockups (copied to [docs/design/medina/](../../design/medina/README.md) without their Google Fonts and canvas-runtime links), the art-direction token notes, and the frontend-design / UI-UX Pro Max skill guidance (read from the plugin files; no Skill tool in this session).
+
+### What changed
+
+| Area | Change | Where |
+|---|---|---|
+| Tokens | Médina palette (limestone/sand surfaces, ink navy actions and headings, sky on ink only, Médina status chips + `discovery`/`neutral`, monogram tokens), 10/14/16 px radii, arch-foot radius, ink-tinted shadows; ink-band re-mapping `[data-surface="ink"]` and `[data-surface="ink-until-md"]`; compact density block; header 4rem, nav 14.5rem, rows 52 px | `ui/src/styles/tokens.css`, `theme.css`, `base.css` (headings `fg-strong`); [TOKENS.md](../../design/TOKENS.md) |
+| Shell | Ink header band with the zellige lattice at the end edge (mirrors), arch brand mark, optional product name (home link name "ALIAS CRM — accueil", label in name), limestone navigation with diamond markers (current: raised sheet + bold + filled diamond), `data-density` | `AppShell.tsx`, `brand/Logo.tsx` |
+| New components | `DensityProvider` / `useDensity`, `UserMenu` (display preferences: density), `Amount`, `Badge`, `Monogram` (+ `initialsOf`), `PageHeader` (mobile ink band), `ZelligeLattice` / `ZelligeStrip` | `ui/src/components/*`, exported from `@alias/ui` |
+| Restyled | buttons (semibold; primary ink navy; secondary warm white + navy text), menus, CompanySwitcher trigger (bordered, as in the mockup), Drawer (floating sheet ≥ 768 px with zellige top strip), Dialog/State titles, state icons in an arch, DataTable sheet (sand header row, navy headings, warm row dividers, density tokens, `renderCard`) | `ui/src/components/*` |
+| Amounts | `formatAmount` (`4.862.300 MAD`, `4.862.300,50 MAD`), `useFormatters().amount` | `i18n/src/format.ts`, `context.ts` |
+| CRM | `DensityProvider`, `UserMenu` (preferences, no user before T07b), `PageHeader`, product name; dev-only visual fixture (shell + customer list, synthetic data) at `/fixtures/medina.html` (Vite dev server; not bundled) | `web/apps/crm/src/App.tsx`, `src/fixtures/*`, `fixtures/medina.html` |
+| Dependencies | none added; `@alias/crm` declares the existing `lucide-react` catalog entry (lockfile importer entry only) | `docs/DEPENDENCIES.md` §7.7 note |
+
+### Owner decisions implemented
+
+1. **Amount format** `4.862.300 MAD`: dot thousands, code after, decimals (comma, 2) only for fractional amounts, Latin digits, same in fr/en/ar, `Amount` isolates it with `<bdi dir="ltr">`. Deterministic: Intl `en`/`nu-latn` gives digits and grouping, separators mapped in code; exact strings tested (incl. rounding, negatives, `-0`, invalid input, 13-digit values). **Assumption for the owner to confirm:** the same format in English and Arabic (instead of `MAD 4,862,300` / `د.م.`).
+2. **Density**: comfortable by default, compact per user. `DensityProvider` stores `alias.ui.density:<userId>` (or `alias.ui.density` before sign-in) in `localStorage` inside try/catch (falls back to the default for the session); `data-density` on the shell root and `<html>`; components read token variables only. Toggle in the header `UserMenu` ("Densité d'affichage" — Confortable / Compact, with hints), fr/en/ar, keyboard operable. No keyboard shortcuts existed besides the toast F8 hotkey, which is unchanged.
+
+### Accessibility and RTL checks added
+
+- Contrast (token test, now 79 cases): every new text/background pair on light surfaces, the ink band pairs (white, ink-200, sky links, sky focus, sky primary with navy text), the status chips (incl. discovery/neutral), monograms; focus ≥ 3:1 on limestone, sand, sky-100 and navy; input border ≥ 3:1 on surface, limestone and sand-50 (mockup `#9c907b` darkened to `#8c806b`, see TOKENS.md "Deviations"); mobile ink block identical to the header block; density: compact rows/controls/nav items ≥ 24 px and only layer-3 tokens change.
+- Behaviour (`ui/src/components/medina.test.tsx`, 25 cases; CRM +4): density default/persistence per user/user switch/invalid value/storage throwing/outside provider; keyboard-only density switch through the user menu (focus returns to the trigger) with axe on the open menu; Arabic preferences menu `dir=rtl` + axe; ink header `data-surface`, lattice `end-0`, label in name; current nav item cues; `Amount` `bdi dir=ltr` in Arabic; Badge icon + text; initials incl. Arabic; PageHeader h1 + axe; `renderCard`; zellige `aria-hidden` + unique sanitised ids + `rtl:-scale-x-100`; drawer strip + axe; CRM: keyboard-only compact switch remembered across a re-render, product name, fixture in fr/ar with axe and isolated Arabic amounts.
+- Zellige and arch motifs are symmetric tiles; only the lattice fade direction mirrors (`rtl:-scale-x-100`). Logical properties only (lint passes).
+
+### Results (run by `frontend-ui` in the worktree, 2026-12-05, Node 24.14.0, pnpm 12.8.1)
+
+| Command (repository root) | Result |
+|---|---|
+| `pnpm run format:check` | exit 0 — "All matched files use Prettier code style!" |
+| `pnpm -r lint` | exit 0 — `i18n completeness: PASS (4 bundle(s), locales fr, en, ar)` (the fixture namespace is the 4th bundle) |
+| `pnpm -r typecheck` | exit 0 |
+| `pnpm -r test` | exit 0 — **347 passed / 0 failed** (before: 269). api-client 5, eslint-plugin 116, i18n 31 (+6), ui 188 (+68: 43 token cases, 25 Médina), crm 7 (+4) |
+| `pnpm -r build` | exit 0 — CRM `vite build`: CSS 40.2 kB (8.4 kB gzip), JS 439 kB (141 kB gzip); no fixture code or data in `dist` |
+| `pnpm install --frozen-lockfile --offline` | exit 0 ("Lockfile is up to date") |
+
+CI scripts (`scripts/ci.sh` / `ci.ps1`) not re-run by this agent (worktree limitation D2).
+
+### Screenshots (git-ignored, `artifacts/medina/` in the worktree)
+
+Taken from the Vite dev server (`/fixtures/medina.html` and the real app `/`) with the Playwright-installed Chromium **headless shell** binary (`chrome-headless-shell --screenshot --window-size=W,H`, device scale 1) — the `@playwright/test` package is not installed in the repository, so these are CLI screenshots, not Playwright tests. (The full headless Chrome enforces a minimum window width; its 390 px captures were wrong and were discarded.)
+
+`fr-desktop-1440.png`, `fr-desktop-1440-compact.png`, `en-desktop-1440.png`, `ar-desktop-1440.png`, `fr-tablet-768.png`, `ar-tablet-768.png`, `fr-mobile-390.png`, `ar-mobile-390.png`, `ar-mobile-390-compact.png`, `crm-home-fr-1440.png`, `crm-home-fr-390.png`.
+
+### Limitations
+
+- jsdom has no layout or colour: contrast is proven from tokens, layout and mirroring by classes and the screenshots above; browser axe, focus-ring pixels, 400 % zoom and screen-reader output remain Playwright work (T07b–T09). Open menus, the drawer and hover states were not captured (CLI screenshots cannot interact).
+- The fixture uses synthetic data from the mockups and is served only by the dev server; the real accounts list is T08.
+- The table scrolls horizontally at 768 px (all seven columns do not fit); at 390 px it becomes cards as designed.
+
+### Decisions still needed from the owner
+
+1. Amount format in English and Arabic (implemented as `4.862.300 MAD` everywhere; see above).
+2. Mobile navigation: keep the drawer (implemented) or adopt the mockup's bottom tab bar with the central "New" arch button.
+3. Header features shown in the mockup but needing product work (global search, notifications, ERP sync card in the sidebar, counts in the navigation) — confirm they belong to T07b/T08.
+4. Final approval of the Médina tokens at the end-of-M1 screen review (still DRAFT).

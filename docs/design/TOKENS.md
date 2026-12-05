@@ -1,79 +1,147 @@
-# ALIAS design tokens — DRAFT
+# ALIAS design tokens — DRAFT (direction B "Médina")
 
-Status: **DRAFT** (M1 T07a, 2026-11-29). Not final until the product owner approves the representative screens at the end of M1 (docs/design/DESIGN-BRIEF.md). Source of truth: `web/packages/ui/src/styles/tokens.css`; Tailwind mapping: `web/packages/ui/src/styles/theme.css`.
+Status: **DRAFT** (M1 T07a). Visual direction **B — Médina**, chosen by the product owner (Control Room D-26, answered 2026-11-30); reference mockups in [medina/](medina/README.md). Not final until the product owner approves the representative screens at the end of M1 (docs/design/DESIGN-BRIEF.md). Source of truth: `web/packages/ui/src/styles/tokens.css`; Tailwind mapping: `web/packages/ui/src/styles/theme.css`.
+
+## Direction in one paragraph
+
+Limestone page, warm-white sheets and sand wells; ink navy for the header band, headings, amounts and primary actions; sky only on navy (brand mark, focus on the band). The one bold element is the **ink header band with a zellige lattice at its end edge**; the arch (Moroccan doorway) shapes the brand mark, organisation monograms and state icons. Zellige appears only at edges (header band, mobile page header, drawer top strip), never behind data. Everything else stays quiet: hairlines, 10/14/16 px radii, ink-tinted shadows, Inter + IBM Plex Sans Arabic (self-hosted).
 
 ## Structure
 
 | Layer | Naming | Used by | Example |
 |---|---|---|---|
-| 1. primitive | `--alias-<palette>-<step>`, `--alias-radius-<n>`, `--alias-duration-<n>` | semantic tokens only — never components | `--alias-sky-700: #0369a1` |
-| 2. semantic | `--alias-color-*`, `--alias-radius-*`, `--alias-shadow-*`, `--alias-font-*`, `--alias-motion-*` | components, through Tailwind utilities (`bg-action`, `text-fg-muted`, `rounded-control`, `shadow-overlay`) | `--alias-color-action: var(--alias-sky-700)` |
-| 3. component | `--alias-<component>-*` | one component, as `utility-(--alias-…)` | `h-(--alias-control-height-md)` |
+| 1. primitive | `--alias-<palette>-<step>`, `--alias-radius-<n>`, `--alias-duration-<n>` | semantic tokens only — never components | `--alias-ink-900: #13294b` |
+| 2. semantic | `--alias-color-*`, `--alias-radius-*`, `--alias-shadow-*`, `--alias-font-*`, `--alias-motion-*` | components, through Tailwind utilities (`bg-action`, `text-fg-strong`, `rounded-control`) | `--alias-color-action: var(--alias-ink-900)` |
+| 3. component | `--alias-<component>-*` | one component, as `utility-(--alias-…)` | `h-(--alias-table-row-height)` |
 
-- Light theme first. The semantic block is declared for `:root, [data-theme="light"]`; a dark theme later re-maps layer 2 under `[data-theme="dark"]` only (`@theme inline` makes utilities follow the re-mapped variables).
-- The default Tailwind palette, fonts, radii and shadows are removed (`--color-*: initial` …). The `alias/design-tokens` ESLint rule also rejects palette utilities (`bg-red-500`), arbitrary colours (`bg-[#…]`) and arbitrary px/rem lengths (`p-[13px]`). The Tailwind spacing and type scales are kept.
+- Light theme first; a dark theme re-maps layer 2 under `[data-theme="dark"]` only (`@theme inline` makes utilities follow re-mapped variables).
+- **Ink band scope** — `[data-surface="ink"]` (AppShell header) re-maps layer 2 to light-on-navy, so the shared controls (ghost/secondary buttons, menu triggers, inputs) need no "on dark" variants. `[data-surface="ink-until-md"]` applies the same re-mapping below 48 rem only (PageHeader on mobile). The test asserts both blocks are identical.
+- **Density scope** — `[data-density="compact"]` re-maps layer 3 only (rows, controls, spacing). See "Density".
+- The default Tailwind palette, fonts, radii and shadows are removed (`--color-*: initial` …). The `alias/design-tokens` ESLint rule rejects palette utilities, arbitrary colours and arbitrary px/rem lengths. The Tailwind spacing and type scales are kept.
 - Arabic (`:root:lang(ar)`) switches `--alias-font-sans` to IBM Plex Sans Arabic first.
+
+## Primitives (layer 1)
+
+| Palette | Steps |
+|---|---|
+| ink (navy) | 200 `#c9d6e8` · 400 `#5a78a6` · 600 `#2b4a78` · 700 `#25436f` · 800 `#1b3560` · 900 `#13294b` · 950 `#0e1f3a` |
+| night (text) | 700 `#2f3a4c` · 900 `#172238` |
+| sky | 100 `#e0f2fe` · 300 `#7dd3fc` · 400 `#38bdf8` · 700 `#0369a1` · 800 `#075985` |
+| sand (limestone) | 0 `#fffefb` · 50 `#f6f3ee` · 100 `#f1eee8` · 150 `#ece6dc` · 200 `#e9e4da` · 300 `#ddd6c9` · 400 `#9c907b` · 500 `#8c806b` · 600 `#6b6457` · 700 `#5e584d` · 800 `#3d3a33` |
+| status | green 50 `#e3f1e7` / 200 `#b7dcc2` / 800 `#1b5e36` · blue 50 `#e0f0fb` / 200 `#b3d7f0` / 800 `#0b5583` · violet 50 `#ece9f7` / 200 `#cdc6ec` / 800 `#4a3a8f` · ochre 50 `#fbebd9` / 200 `#f0cfa8` / 800 `#8a3b0a` · stone 100 `#ece8e1` / 300 `#d6cfc3` / 800 `#575046` · red 50 `#fcebe9` / 200 `#f4c7c2` / 700 `#b42318` / 800 `#912018` |
+| white | `#ffffff` |
+
+The `-200` status borders are decorative (toasts, offline banner) and were chosen for this restyle; the mockups do not show them.
 
 ## Semantic colours (light) and contrast
 
-Contrast ratios computed from the token values (WCAG 2.x formula) and asserted by `web/packages/ui/src/styles/tokens.test.ts` (text ≥ 4.5:1, non-text UI ≥ 3:1).
+Ratios computed from the token values (WCAG 2.x formula) and asserted by `web/packages/ui/src/styles/tokens.test.ts` (text ≥ 4.5:1, non-text UI ≥ 3:1).
 
 | Token | Value | Pair | Ratio | Requirement |
 |---|---|---|---|---|
-| `fg` | neutral-900 `#171d26` | on `surface` `#ffffff` / `canvas` `#f6f8fa` | 16.93 / 15.91 | text 4.5 |
-| `fg-muted` | neutral-600 `#4f5b6b` | on `surface` / `canvas` | 6.91 / 6.49 | text 4.5 |
-| `fg-subtle` | neutral-500 `#657385` | on `surface` | 4.83 | text 4.5 (placeholders, captions) |
-| `fg-link` | sky-700 `#0369a1` | on `surface` | 5.93 | text 4.5 |
-| `on-action` | white | on `action` sky-700 / `action-hover` sky-800 `#035a8a` | 5.93 / 7.41 | text 4.5 |
-| `on-action` | white | on `action-danger` red-700 `#b42318` | 6.57 | text 4.5 |
-| `on-selected` | sky-800 | on `selected` sky-100 `#e0f2fe` | 6.46 | text 4.5 (current navigation item) |
-| `success-fg` / `success-bg` | `#116932` / `#ecfdf3` | | 6.44 | text 4.5 |
-| `warning-fg` / `warning-bg` | `#93370d` / `#fffaeb` | | 7.21 | text 4.5 |
-| `danger-fg` / `danger-bg` | `#b42318` / `#fef3f2` | | 6.05 | text 4.5 |
-| `info-fg` / `info-bg` | `#4338ca` / `#eef2ff` | | 7.07 | text 4.5 |
-| `border-input` | neutral-400 `#7c8797` | on `surface` | 3.64 | control boundary 3.0 (SC 1.4.11) |
-| `focus` | sky-600 `#0284c7` | on `surface` / `canvas` | 4.10 / 3.85 | focus indicator 3.0 |
-| `action` | sky-700 | on `surface` | 5.93 | UI component 3.0 |
-| `accent` | sky-500 `#0ea5e9` | on `surface` | 2.77 | **decorative only** (brand mark); never text or the only cue |
-| `border` | neutral-200 `#e1e6ec` | — | — | decorative dividers only |
-| `overlay` | `rgb(13 17 23 / 0.48)` | — | — | modal backdrop |
+| `canvas` | sand-100 `#f1eee8` (limestone) | — | — | page |
+| `surface` | sand-0 `#fffefb` | — | — | sheets, cards, menus, drawers |
+| `surface-hover` | sand-50 `#f6f3ee` | — | — | table header row, row hover, filter wells |
+| `surface-sunken` | sand-200 `#e9e4da` | — | — | ghost hover, skeletons, segmented control well |
+| `fg` | night-900 `#172238` | on surface / canvas / sunken | 15.75 / 13.71 / 12.53 | text 4.5 |
+| `fg-strong` | ink-900 `#13294b` | on surface / canvas | 14.39 / 12.54 | headings, amounts, current nav item |
+| `fg-muted` | sand-700 `#5e584d` | on surface / canvas / sunken / selected | 6.99 / 6.09 / 5.56 / 6.14 | text 4.5 |
+| `fg-subtle` | sand-600 `#6b6457` | on surface / canvas | 5.81 / 5.06 | placeholders |
+| `fg-link` / `fg-link-hover` | sky-700 `#0369a1` / sky-800 `#075985` | on surface / canvas | 5.88 / 5.12 · 7.50 / 6.53 | text 4.5 |
+| `action` (primary) | ink-900 | `on-action` white on it | 14.52 | text 4.5 |
+| `action-hover` / `-active` | ink-800 / ink-950 | white on them | 12.18 / 16.46 | text 4.5 |
+| `action-danger` (+hover) | red-700 / red-800 | white | 6.57 / 8.66 | text 4.5 |
+| `selected` / `on-selected` | sky-100 / ink-900 | | 12.65 | text 4.5 |
+| `focus` | sky-700 | on surface / canvas / sunken | 5.88 / 5.12 / 4.68 | focus indicator 3.0 |
+| `border-input` | sand-500 `#8c806b` | on surface / canvas / surface-hover | 3.85 / 3.35 / 3.50 | control boundary 3.0 (SC 1.4.11) |
+| `border` / `border-subtle` | sand-300 `#ddd6c9` / sand-150 `#ece6dc` | — | — | decorative hairlines / row dividers |
+| `border-strong` | sand-400 `#9c907b` | — | — | decorative marker outline (nav diamonds) |
+| `accent` | sky-400 `#38bdf8` | on ink | 6.78 | **decorative**, on ink only (2.1:1 on light) |
+| `success-fg/bg` (actif) | `#1b5e36` / `#e3f1e7` | | 6.67 | text 4.5 |
+| `info-fg/bg` (négociation) | `#0b5583` / `#e0f0fb` | | 6.82 | text 4.5 |
+| `discovery-fg/bg` (prospect) | `#4a3a8f` / `#ece9f7` | | 7.66 | text 4.5 |
+| `warning-fg/bg` (à risque) | `#8a3b0a` / `#fbebd9` | | 6.64 | text 4.5 |
+| `neutral-fg/bg` (inactif) | `#575046` / `#ece8e1` | | 6.51 | text 4.5 |
+| `danger-fg/bg` | `#b42318` / `#fcebe9` | | 5.70 | text 4.5 |
+| `monogram` / `on-monogram` | sand-200 / ink-900 | | 11.46 | text 4.5 (kept on the ink band too) |
+| `overlay` | `rgb(19 41 75 / 0.32)` | — | — | modal backdrop |
 
-Status colours are always paired with an icon and text (WCAG 1.4.1).
+Status is always an icon plus text (Badge, toasts, states): never colour alone (WCAG 1.4.1).
+
+### Ink band (`[data-surface="ink"]`, header)
+
+| Re-mapped token | Value | Pair | Ratio |
+|---|---|---|---|
+| `surface` / `surface-hover`, `surface-sunken` | ink-900 / ink-800 | — | — |
+| `fg`, `fg-strong` | white | on ink-900 / ink-800 | 14.52 / 12.18 |
+| `fg-muted`, `fg-subtle` | ink-200 `#c9d6e8` | on ink-900 / ink-800 | 9.86 / 8.27 |
+| `fg-link` | sky-400 | on ink-900 | 6.78 |
+| `border`, `border-input` | ink-400 `#5a78a6` | on ink-900 | 3.23 |
+| `focus` | sky-400 | on ink-900 / ink-800 | 6.78 / 5.68 |
+| `action` / `action-hover` | sky-400 / sky-300 | `on-action` ink-900 on them | 6.78 / 8.71 |
+
+Zellige lines (`ink-pattern` ink-700 `#25436f`) are decorative; white text over them stays at 9.95:1.
 
 ## Shape, elevation, typography, motion
 
 | Token | Value | Use |
 |---|---|---|
-| `--alias-radius-control` | 0.375rem | buttons, inputs, menu items (`rounded-control`) |
-| `--alias-radius-container` | 0.5rem | cards, tables, toasts (`rounded-container`) |
-| `--alias-radius-overlay` | 0.75rem | dialogs (`rounded-overlay`) |
-| `--alias-radius-round` | 9999px | pills, icon circles (`rounded-full`) |
-| `--alias-shadow-raised` / `--alias-shadow-overlay` | soft two-layer shadows | cards / dialogs, drawers, menus, toasts |
-| `--alias-font-latin` | Inter, IBM Plex Sans Arabic, system UI | French, English |
-| `--alias-font-arabic` | IBM Plex Sans Arabic, Inter, system UI | Arabic |
-| `--alias-motion-fast` / `--alias-motion-normal` | 120 ms / 200 ms | transitions; `prefers-reduced-motion` reduces all motion (base.css) |
+| `--alias-radius-control` | 0.625rem (10 px) | buttons, inputs, menu items, nav items |
+| `--alias-radius-container` | 0.875rem (14 px) | table sheet, cards, menus, toasts |
+| `--alias-radius-overlay` | 1rem (16 px) | dialogs, floating drawer |
+| `--alias-radius-arch-foot` | 0.3125rem (5 px) | lower corners of arches (`rounded-b-arch-foot`) |
+| arch shape | `archShapeClassName` (`ui/src/components/arch.ts`) | width `--alias-arch-w` (set per element), height 1.15 × width, top radius = width / 2 |
+| `--alias-shadow-raised` / `--alias-shadow-overlay` | ink-tinted (`rgb(19 41 75 / …)`) | current nav item, segmented control / dialogs, drawers, menus |
+| `--alias-font-latin` / `--alias-font-arabic` | Inter / IBM Plex Sans Arabic, self-hosted | French, English / Arabic |
+| page title | `--alias-page-title-size` 1.75rem, bold, tracking tight, `fg-strong` | PageHeader ≥ 768 px (1.5rem on mobile) |
+| `--alias-motion-fast` / `-normal` | 120 / 200 ms | transitions; `prefers-reduced-motion` reduces all motion (base.css) |
 
-## Component tokens
+## Component tokens and density
 
-| Token | Value | Notes |
+| Token | Comfortable (default) | Compact | Notes |
+|---|---|---|---|
+| `--alias-table-row-height` | 3.25rem (52 px) | 2.25rem (36 px) | DataTable rows |
+| `--alias-table-header-height` | 2.5rem | 2.25rem | header row |
+| `--alias-table-cell-padding-x` | 1rem | 0.75rem | |
+| `--alias-control-height-md` | 2.5rem (40 px) | 2.25rem (36 px) | buttons, inputs (≥ 24 px, SC 2.5.8) |
+| `--alias-shell-nav-item-height` | 2.5rem | 2.25rem | navigation items |
+| `--alias-shell-content-padding-block` | 1.5rem | 1rem | content top/bottom padding |
+| `--alias-card-padding` / `--alias-card-gap` | 0.875rem / 0.625rem | 0.625rem / 0.375rem | mobile cards |
+| `--alias-monogram-sm` (+ `-font`) | 1.875rem (0.71875rem) | 1.5rem (0.625rem) | table monograms |
+
+Unchanged by density: `--alias-control-height-sm` 2rem, `-lg` 2.75rem, `--alias-control-padding-x` 1rem, `--alias-shell-header-height` **4rem** (offset rules as before: `--alias-shell-header-offset` defaults to it; AppShell publishes the measured height incl. the offline banner), `--alias-shell-nav-width` 14.5rem, `--alias-shell-content-max-width` 90rem, `--alias-zellige-band-width` 35rem (max 60 % of the header), `--alias-logo-mark-width` 1.625rem, `--alias-table-header-bg` (`surface-hover`), `--alias-table-header-font` 0.8125rem, `--alias-monogram-md` 2.125rem, `--alias-monogram-lg` 3.5rem, `--alias-state-icon-size` 3rem, `--alias-dialog-width` 32rem, `--alias-drawer-width` 30.5rem, `--alias-drawer-inset` 0.75rem (floating drawer ≥ 768 px), `--alias-toast-width` 24rem, `--alias-overlay-viewport-gap` 2rem, focus ring 2 px + 2 px offset.
+
+**How density works.** `DensityProvider` (`@alias/ui`) holds the choice (`comfortable` default, `compact`), remembers it per user in `localStorage` under `alias.ui.density:<userId>` (or `alias.ui.density` before sign-in) — a display preference only, never a token; reads/writes are wrapped in try/catch and fall back to the default for the session. AppShell sets `data-density` on its root and the provider also sets it on `<html>` (portalled drawers and menus follow). Components read **CSS tokens only**; no component branches on the density in JS. The toggle is in the header's `UserMenu` ("Densité d'affichage": Confortable / Compact), fully keyboard operable. Pages may hide secondary lines in compact with the `in-data-[density=compact]:` variant.
+
+## Amount format (owner decision D-26)
+
+`formatAmount(amount, currency = "MAD")` in `@alias/i18n` (also `useFormatters().amount`) and the `Amount` component in `@alias/ui`:
+
+- `4.862.300 MAD` — dot between thousands, ISO code after a space, Latin digits;
+- `4.862.300,50 MAD` — two decimals after a comma only when the amount (rounded to the hundredth) has a fractional part; `1234.004` → `1.234 MAD`;
+- negatives `-1.500 MAD`, never `-0`; the same string in fr, en and ar;
+- deterministic: Intl (`en`, `nu-latn`) supplies digits and grouping positions, the separators are mapped in code (no dependency on the runtime's CLDR/ICU data — fr-FR's narrow no-break space or ar-MA's `د.م.` never appear). Exact strings are tested;
+- `Amount` renders `<bdi dir="ltr">` with tabular digits and no wrapping, so it keeps its order inside Arabic text.
+
+`formatCurrency` (Intl currency style per locale) is unchanged and still available. **Assumption to confirm by the owner:** the same format in English and Arabic (an English user would usually expect `MAD 4,862,300`, an Arabic one `٤٬٨٦٢٬٣٠٠ د.م.` or Latin digits with `د.م.`; the Médina mobile mockup showed `4.862.300 د.م.`).
+
+## Deviations from the mockups
+
+| Mockup | Implemented | Why |
 |---|---|---|
-| `--alias-focus-ring-width` / `--alias-focus-ring-offset` | 2px / 2px | global `:focus-visible` outline in `--alias-color-focus` (base.css) |
-| `--alias-control-height-sm` / `-md` / `-lg` | 2rem / 2.5rem / 3rem | target size ≥ 24 px (SC 2.5.8); default 40 px |
-| `--alias-control-padding-x` | 0.875rem | medium button padding |
-| `--alias-shell-header-height` | 3.5rem | AppShell header row |
-| `--alias-shell-header-offset` | `var(--alias-shell-header-height)`; AppShell sets the measured header height (offline banner included) on `<html>` | `scroll-padding-block-start` with `--alias-scroll-padding-gap` (0.5rem) so focused elements are not hidden under the sticky header (WCAG 2.4.11); desktop navigation offset |
-| `--alias-shell-nav-width` | 16rem | navigation column (≥ 1024 px) |
-| `--alias-shell-content-max-width` | 90rem | content column (1440 px) |
-| `--alias-dialog-width` / `--alias-drawer-width` / `--alias-toast-width` | 32rem / 30rem / 24rem | overlays (all capped to the viewport) |
-| `--alias-overlay-viewport-gap` | 2rem | total gap between dialogs/menus and the viewport edges (1rem each side) |
-| `--alias-table-row-height` / `--alias-table-header-bg` | 2.75rem / `surface-sunken` | DataTable |
+| input border `#9c907b` | `#8c806b` (sand-500) | `#9c907b` is 2.71:1 on limestone and 2.84:1 on sand-50; controls need 3:1 (SC 1.4.11). `#9c907b` kept as the decorative `border-strong` |
+| arabic amounts `4.862.300 د.م.` | `4.862.300 MAD` | owner decision D-26 (same format in all locales) |
+| mobile bottom tab bar with central "new" arch button | not implemented | AppShell keeps the navigation drawer on mobile (T07a scope); a bottom bar is a navigation pattern change for the owner/lead to decide |
+| header global search, notifications bell, sidebar "Sage X3 connecté" card, saved-view counts in the nav | not in the shell | need product features/API (T07b+); the fixture shows the visual vocabulary only |
+| sticky selection checkboxes in the table | not added | no multi-select feature yet |
 
 ## Responsive reference widths
 
-1440 px (desktop: navigation column + table), 768 px (`md`, tablet: table, navigation in a drawer), 390 px (mobile: cards instead of the table, navigation in a drawer, compact header controls). Visual verification with Playwright screenshots at the three widths × three locales is part of T07b (AT-M1-12).
+1440 px (navigation column + table), 768 px (`md`: table, navigation in a drawer, page header on limestone), 390 px (cards instead of the table, navigation in a drawer, the page header continues the ink band). Screenshots of the dev-only fixture at the three widths are produced in T07a (see the handover); browser-level Playwright tests remain T07b–T09.
 
 ## Open points for the owner
 
-- Accent and action hues (sky-500 brand accent, sky-700 actions) — confirm or replace with the final brand colours.
-- Logo: `web/packages/ui/brand/Logo.tsx` is a text wordmark until the owner supplies artwork.
-- Digits in Arabic: Latin by default (ADR-0009 open question).
+- Confirm the amount format for English and Arabic (above).
+- Confirm the mobile pattern: drawer navigation (implemented) or the mockup's bottom tab bar.
+- Logo: `web/packages/ui/brand/Logo.tsx` is the text wordmark with the Médina arch mark until the owner supplies artwork.
+- Digits in Arabic: Latin (ADR-0009 default; amounts always Latin per D-26).

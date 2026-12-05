@@ -234,3 +234,5 @@ OFL-1.1 allows bundling and redistribution with commercial software; the fonts m
 
 `lucide-react` 1.73.0 (ISC; see table above). Icons are imported per name (tree-shaken).
 
+Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declares `lucide-react` (`catalog:`, same 1.73.0) for its own icons — a lockfile importer entry only (`pnpm install --frozen-lockfile` passes, no package added). The Médina mockups use the same two fonts (Inter, IBM Plex Sans Arabic), already self-hosted above; their Google Fonts links were removed from the reference copies in `docs/design/medina/`.
+
