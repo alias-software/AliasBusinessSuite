@@ -16,6 +16,10 @@ export MSYS_NO_PATHCONV=1
 SOLUTION="AliasBusinessSuite.slnx"
 ARTIFACTS="$ROOT/artifacts"
 TRIVY_CACHE_VOLUME="alias-trivy-cache"
+# Approved, time-limited Trivy ignore entries (docs/REVIEW-GATES.md §5, e.g. EX-04). Read ONLY by the HIGH,CRITICAL
+# gate step; validated by scripts/check-exceptions.mjs (gate "exception expiry", and again by that step before use).
+# Every other Trivy run passes --ignorefile= (ignore files disabled): all findings stay visible in scans, table, SBOM.
+TRIVY_GATE_IGNORE_FILE="$ROOT/.trivyignore.yaml"
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 SEMGREP_REGISTRY_PACKS=(p/csharp p/typescript p/react p/secrets)
@@ -142,19 +146,32 @@ trivy() {
     "${cache_args[@]}" "$TRIVY_IMAGE" "$@"
 }
 TRIVY_FS=(fs --cache-dir /cache --disable-telemetry --skip-version-check --config /src/trivy.yaml
-  --include-dev-deps --skip-dirs '**/bin' --skip-dirs '**/obj' --skip-dirs artifacts --skip-dirs .claude/worktrees --quiet)
+  --include-dev-deps --skip-dirs '**/bin' --skip-dirs '**/obj' --skip-dirs artifacts --skip-dirs .claude/worktrees --quiet
+  --ignorefile=)
 # Report conversion runs offline (no network: no telemetry or version checks; convert has no flags for them).
 trivy_convert() {
-  docker run --rm --network none -v "$ARTIFACTS_MOUNT:/artifacts:ro" "$TRIVY_IMAGE" convert --quiet "$@"
+  docker run --rm --network none -v "$ARTIFACTS_MOUNT:/artifacts:ro" "$TRIVY_IMAGE" convert --quiet --ignorefile= "$@"
+}
+# The HIGH,CRITICAL gate step: the only Trivy run that reads the ignore file (single read-only file mount;
+# --show-suppressed lists what it suppressed). Without the file, ignore files stay disabled.
+trivy_convert_gate() {
+  local mount=() ignore=(--ignorefile=)
+  if [ -f "$TRIVY_GATE_IGNORE_FILE" ]; then
+    node scripts/check-exceptions.mjs --trivy-ignore || return 1   # refuse an unapproved ignore file
+    mount=(--mount "type=bind,source=$(host_path "$TRIVY_GATE_IGNORE_FILE"),target=/ignore/trivyignore.yaml,readonly")
+    ignore=(--ignorefile=/ignore/trivyignore.yaml --show-suppressed)
+  fi
+  docker run --rm --network none -v "$ARTIFACTS_MOUNT:/artifacts:ro" "${mount[@]}" "$TRIVY_IMAGE" convert --quiet \
+    "${ignore[@]}" --format table --severity HIGH,CRITICAL --exit-code 1 /artifacts/trivy-vuln.json
 }
 
 trivy_vulnerabilities() {
   [ -d "$NUGET_DIR" ] || { echo "NuGet packages folder not found: $NUGET_DIR (run dotnet restore first)"; return 1; }
   trivy "${TRIVY_FS[@]}" --scanners vuln --format json --list-all-pkgs /src > "$ARTIFACTS/trivy-vuln.json" || return 1
-  echo "-- all findings (information; only HIGH and CRITICAL fail the gate)"
+  echo "-- all findings (information, no ignore file; only HIGH and CRITICAL fail the gate)"
   trivy_convert --format table /artifacts/trivy-vuln.json || return 1
-  echo "-- gate: HIGH,CRITICAL"
-  trivy_convert --format table --severity HIGH,CRITICAL --exit-code 1 /artifacts/trivy-vuln.json
+  echo "-- gate: HIGH,CRITICAL (approved exceptions from .trivyignore.yaml only, docs/REVIEW-GATES.md §5)"
+  trivy_convert_gate
 }
 
 trivy_licenses() {

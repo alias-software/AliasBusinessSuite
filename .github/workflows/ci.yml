@@ -58,7 +58,7 @@ jobs:
           # Files that define or configure the gates, toolchain pins or dependency sources (NUL-separated, so
           # paths with spaces or special characters are listed correctly).
           gate_files=(
-            ':(glob).semgrep/**' .semgrepignore trivy.yaml ':(glob)scripts/**' ':(glob).github/**'
+            ':(glob).semgrep/**' .semgrepignore trivy.yaml ':(glob)**/.trivyignore*' ':(glob)scripts/**' ':(glob).github/**'
             Directory.Build.props Directory.Packages.props nuget.config global.json .node-version
             .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
             ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
