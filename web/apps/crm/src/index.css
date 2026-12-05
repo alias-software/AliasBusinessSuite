@@ -5,3 +5,6 @@
 /* Generate the utilities used by the shared UI package as well. */
 @source "../../../packages/ui/src";
 @source "../../../packages/ui/brand";
+
+/* The dev-only visual fixture (src/fixtures) must not add classes to the production CSS (review SR-2). */
+@source not "./fixtures";

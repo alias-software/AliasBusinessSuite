@@ -60,6 +60,24 @@ export default defineConfig(
     },
   },
   {
+    // Dev-only visual fixtures are never imported by application code (review SR-2).
+    files: ["web/apps/*/src/**/*.{ts,tsx}"],
+    ignores: ["web/apps/*/src/fixtures/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/fixtures", "**/fixtures/**"],
+              message: "Dev-only fixtures (src/fixtures) must not be imported by application code.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: uiSources.flatMap((dir) => [`${dir}/**/*.test.{ts,tsx}`, `${dir}/test/**/*.{ts,tsx}`]),
     rules: { "alias/no-literal-ui-text": "off" },
   },

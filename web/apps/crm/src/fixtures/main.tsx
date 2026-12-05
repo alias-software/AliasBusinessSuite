@@ -5,7 +5,7 @@ import { DensityProvider, ToastProvider, uiResources } from "@alias/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { crmResources } from "../i18n";
-import "../index.css";
+import "./fixture.css";
 import { fixtureResources } from "./i18n";
 import { MedinaPreview } from "./MedinaPreview";
 
@@ -13,6 +13,9 @@ const container = document.getElementById("root");
 if (!container) {
   throw new Error("Missing #root element in fixtures/medina.html");
 }
+
+// Marker checked by scripts/check-dist.mjs: the production build must never contain the fixture.
+document.documentElement.dataset["aliasDevFixture"] = "medina";
 
 const params = new URLSearchParams(window.location.search);
 const lang = params.get("lang") ?? "fr";

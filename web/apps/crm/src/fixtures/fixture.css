@@ -1,0 +1,8 @@
+/* Dev-only fixture styles: the production entry (src/index.css) excludes this folder from Tailwind's
+   sources (`@source not`), so the fixture compiles its own stylesheet including it. */
+@import "tailwindcss";
+@import "@alias/ui/styles.css";
+
+@source "../../../../packages/ui/src";
+@source "../../../../packages/ui/brand";
+@source "./";
