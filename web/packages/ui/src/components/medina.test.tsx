@@ -133,7 +133,7 @@ describe("UserMenu — density toggle", () => {
     const shell = screen.getByRole("banner").parentElement;
     expect(shell?.dataset["density"]).toBe("comfortable");
 
-    const trigger = screen.getByRole("button", { name: /Menu utilisateur.*Yasmine Benali/ });
+    const trigger = screen.getByRole("button", { name: /^Yasmine Benali.*Menu utilisateur$/ });
     trigger.focus();
     await user.keyboard("{Enter}");
     const menu = screen.getByRole("menu");

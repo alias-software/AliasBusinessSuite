@@ -281,6 +281,13 @@
   --alias-state-icon-size: 3rem;
 }
 
+/* Below 1536 px the table cells are tighter, so the customer list fits at 1280 and 1440 px (review F1). */
+@media (width < 96rem) {
+  :root {
+    --alias-table-cell-padding-x: 0.75rem;
+  }
+}
+
 /* Compact density (per-user choice, DensityProvider): tighter rows and controls, same targets >= 24px. */
 [data-density="compact"] {
   --alias-control-height-md: 2.25rem;

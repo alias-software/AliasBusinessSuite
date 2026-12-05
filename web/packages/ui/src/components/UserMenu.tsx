@@ -44,7 +44,6 @@ export function UserMenu({ user, className }: UserMenuProps) {
       >
         {user ? (
           <>
-            <span className="sr-only">{t("userMenu.label")}</span>
             {/* Visually hidden below the desktop width (initials only), still the accessible name. */}
             <span className="sr-only flex-col items-end text-end leading-4 lg:not-sr-only lg:flex">
               <span className="text-sm font-semibold">{user.name}</span>
@@ -53,6 +52,8 @@ export function UserMenu({ user, className }: UserMenuProps) {
               ) : null}
             </span>
             <Monogram name={user.name} shape="round" size="md" />
+            {/* Review F7: the accessible name starts with the visible name. */}
+            <span className="sr-only">{t("userMenu.label")}</span>
             <ChevronDown aria-hidden="true" className="hidden text-fg-muted lg:block" />
           </>
         ) : (

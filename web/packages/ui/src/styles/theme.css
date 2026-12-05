@@ -79,6 +79,9 @@
   --radius-container: var(--alias-radius-container);
   --radius-overlay: var(--alias-radius-overlay);
   --radius-arch-foot: var(--alias-radius-arch-foot);
+
+  /* Breakpoint "wide" (1440 px, the desktop reference width) between xl and 2xl, for table columns. */
+  --breakpoint-wide: 90rem;
   --radius-full: var(--alias-radius-round);
 
   --shadow-raised: var(--alias-shadow-raised);
