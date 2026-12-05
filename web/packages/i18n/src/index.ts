@@ -10,6 +10,7 @@ export {
 } from "./locale";
 export {
   defaultCurrency,
+  formatAmount,
   formatCurrency,
   formatDate,
   formatDateTime,

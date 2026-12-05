@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCurrency, formatDate, formatDateTime, formatNumber } from "./format";
+import { formatAmount, formatCurrency, formatDate, formatDateTime, formatNumber } from "./format";
 import { intlLocale } from "./locale";
 
 const arabicIndicDigits = /[٠-٩]/;
@@ -93,5 +93,46 @@ describe("formatDate", () => {
 
   it("rejects invalid dates instead of printing 'Invalid Date'", () => {
     expect(() => formatDate("not a date", "fr")).toThrow(RangeError);
+  });
+});
+
+describe("formatAmount (owner decision D-26: 4.862.300 MAD)", () => {
+  it("groups thousands with a dot and puts the currency code after, without decimals for whole amounts", () => {
+    expect(formatAmount(4862300)).toBe("4.862.300 MAD");
+    expect(formatAmount(612400)).toBe("612.400 MAD");
+    expect(formatAmount(1234)).toBe("1.234 MAD");
+    expect(formatAmount(999)).toBe("999 MAD");
+    expect(formatAmount(0)).toBe("0 MAD");
+  });
+
+  it("shows two decimals after a comma only when the amount has a fractional part", () => {
+    expect(formatAmount(4862300.5)).toBe("4.862.300,50 MAD");
+    expect(formatAmount(1234.05)).toBe("1.234,05 MAD");
+    expect(formatAmount(0.29)).toBe("0,29 MAD");
+    // Rounded to the centime first: no ",00" and no spurious decimals.
+    expect(formatAmount(1234.004)).toBe("1.234 MAD");
+    expect(formatAmount(1234.999)).toBe("1.235 MAD");
+  });
+
+  it("formats negative amounts with a leading minus, and never prints -0", () => {
+    expect(formatAmount(-1500)).toBe("-1.500 MAD");
+    expect(formatAmount(-1500.5)).toBe("-1.500,50 MAD");
+    expect(formatAmount(-0.001)).toBe("0 MAD");
+  });
+
+  it("accepts another ISO 4217 code and rejects invalid input", () => {
+    expect(formatAmount(1250, "EUR")).toBe("1.250 EUR");
+    expect(() => formatAmount(Number.NaN)).toThrow(RangeError);
+    expect(() => formatAmount(Number.POSITIVE_INFINITY)).toThrow(RangeError);
+    expect(() => formatAmount(10, "mad")).toThrow(RangeError);
+  });
+
+  it("uses Latin digits and ASCII separators only", () => {
+    expect(formatAmount(4862300.5)).toMatch(/^[0-9.,]+ MAD$/);
+    expect(formatAmount(4862300.5)).not.toMatch(arabicIndicDigits);
+  });
+
+  it("does not depend on the ICU grouping data of the runtime (large values)", () => {
+    expect(formatAmount(1234567890123)).toBe("1.234.567.890.123 MAD");
   });
 });

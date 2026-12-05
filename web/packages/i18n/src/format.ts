@@ -99,6 +99,38 @@ export function formatCurrency(
   );
 }
 
+// Display format of amounts (owner decision D-26): "4.862.300 MAD", "4.862.300,50 MAD". The digits and the
+// grouping positions come from Intl (`en` with Latin digits groups every three digits, in every ICU version);
+// the separators are mapped here, so the string does not depend on the CLDR data of the runtime (e.g. the
+// narrow no-break space of fr-FR or the "د.م." symbol of ar-MA).
+const amountSeparators: Readonly<Partial<Record<Intl.NumberFormatPartTypes, string>>> = {
+  group: ".",
+  decimal: ",",
+};
+const currencyCode = /^[A-Z]{3}$/;
+
+/**
+ * Formats an amount for display, identical in every UI locale (owner decision D-26, to be confirmed for
+ * en/ar): a dot between thousands, Latin digits, the ISO 4217 code after a space, no decimals for a whole
+ * amount and two decimals after a comma otherwise (rounded to the hundredth first). Negative amounts start
+ * with "-". In right-to-left text, render it isolated left-to-right (the `Amount` component of @alias/ui).
+ */
+export function formatAmount(amount: number, currency: string = defaultCurrency): string {
+  if (!Number.isFinite(amount)) throw new RangeError(`Invalid amount: ${String(amount)}`);
+  if (!currencyCode.test(currency)) throw new RangeError(`Invalid currency code: ${currency}`);
+  const hundredths = Math.round(Math.abs(amount) * 100);
+  const decimals = hundredths % 100 === 0 ? 0 : 2;
+  const digits = numberFormat("en-u-nu-latn", {
+    useGrouping: true,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+    .formatToParts(hundredths / 100)
+    .map((part) => amountSeparators[part.type] ?? part.value)
+    .join("");
+  return `${amount < 0 && hundredths > 0 ? "-" : ""}${digits} ${currency}`;
+}
+
 function format(
   value: DateInput,
   locale: Locale,

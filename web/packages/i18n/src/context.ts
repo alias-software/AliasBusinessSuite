@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import {
+  formatAmount,
   formatCurrency,
   formatDate,
   formatDateTime,
@@ -27,7 +28,10 @@ export function useLocale(): LocaleContextValue {
 
 type DateInput = Date | number | string;
 
-/** `Intl` formatters bound to the current UI locale (numbers, MAD currency, dates). */
+/**
+ * `Intl` formatters bound to the current UI locale (numbers, MAD currency, dates). `amount` is the display
+ * format of amounts ("4.862.300 MAD", owner decision D-26), the same in every locale.
+ */
 export function useFormatters() {
   const { locale } = useLocale();
   return useMemo(
@@ -36,6 +40,7 @@ export function useFormatters() {
         formatNumber(value, locale, options),
       currency: (amount: number, currency?: string, options?: FormatOptions) =>
         formatCurrency(amount, locale, currency, options),
+      amount: (amount: number, currency?: string) => formatAmount(amount, currency),
       date: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>
         formatDate(value, locale, options),
       dateTime: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>

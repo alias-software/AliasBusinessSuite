@@ -20,6 +20,7 @@ function Probe() {
       <p data-testid="label">{t("locale.label")}</p>
       <p data-testid="state">{`${locale}/${direction}`}</p>
       <p data-testid="amount">{format.currency(1500)}</p>
+      <p data-testid="display-amount">{format.amount(4862300.5)}</p>
       <button type="button" onClick={() => void setLocale("ar")}>
         ar
       </button>
@@ -38,6 +39,7 @@ describe("I18nProvider", () => {
     expect(screen.getByTestId("label").textContent).toBe("Langue");
     expect(screen.getByTestId("state").textContent).toBe("fr/ltr");
     expect(screen.getByTestId("amount").textContent).toMatch(/MAD/);
+    expect(screen.getByTestId("display-amount").textContent).toBe("4.862.300,50 MAD");
     expect(document.documentElement.lang).toBe("fr");
     expect(document.documentElement.dir).toBe("ltr");
   });
@@ -57,6 +59,8 @@ describe("I18nProvider", () => {
     expect(screen.getByTestId("label").textContent).toBe("اللغة");
     expect(screen.getByTestId("state").textContent).toBe("ar/rtl");
     expect(screen.getByTestId("amount").textContent).toContain("د.م.");
+    // Owner decision D-26: displayed amounts keep the same format, Latin digits and "MAD" in Arabic.
+    expect(screen.getByTestId("display-amount").textContent).toBe("4.862.300,50 MAD");
     expect(document.documentElement.lang).toBe("ar");
     expect(document.documentElement.dir).toBe("rtl");
   });
