@@ -10,8 +10,11 @@ import {
 
 export interface DensityProviderProps {
   /**
-   * Id of the signed-in user: the choice is remembered per user on this browser. Without it (before
-   * sign-in) one choice is kept for the browser. A display preference only — never a token or personal data.
+   * Opaque internal id of the signed-in user (the user record's id/UUID from the API): the choice is
+   * remembered per user on this browser. It becomes part of a `localStorage` key, readable by any script on
+   * the origin, so it must never be an e-mail address, login name or any other personal data (review SR-1).
+   * Without it (before sign-in) one choice is kept for the browser. The value stored is a display
+   * preference only — never a token.
    */
   readonly userId?: string | undefined;
   /** Density when the user has not chosen one yet (default "comfortable"). */

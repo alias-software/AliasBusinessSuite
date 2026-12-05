@@ -19,7 +19,10 @@ export function isDensity(value: unknown): value is Density {
   return typeof value === "string" && (densities as readonly string[]).includes(value);
 }
 
-/** Storage key of the density preference: one per user id, or one per browser before sign-in. */
+/**
+ * Storage key of the density preference: one per user id, or one per browser before sign-in. `userId` is an
+ * opaque internal id, never an e-mail or login (see DensityProvider).
+ */
 export function densityStorageKey(userId?: string): string {
   return userId ? `alias.ui.density:${userId}` : "alias.ui.density";
 }
