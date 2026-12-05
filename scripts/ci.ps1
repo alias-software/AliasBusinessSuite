@@ -29,10 +29,9 @@ $env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
 $Solution = 'AliasBusinessSuite.slnx'
 $Artifacts = Join-Path $Root 'artifacts'
 $TrivyCacheVolume = 'alias-trivy-cache'
-# Approved, time-limited Trivy ignore entries (docs/REVIEW-GATES.md section 5, e.g. EX-04). Read ONLY by the
-# HIGH,CRITICAL gate step; validated by scripts/check-exceptions.mjs (gate "exception expiry", and again by that step
-# before use). Every other Trivy run passes --ignorefile= (ignore files disabled): all findings stay visible.
-$TrivyGateIgnoreFile = Join-Path $Root '.trivyignore.yaml'
+# No Trivy ignore file: every Trivy run passes --ignorefile= (ignore files disabled), so the scan, the table and
+# the SBOM show every finding. HIGH/CRITICAL findings are accepted only by approved exceptions declared in
+# docs/exceptions.json (trivyIgnore), evaluated by scripts/check-exceptions.mjs --trivy-gate (REVIEW-GATES section 5).
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 $SemgrepRegistryPacks = @('p/csharp', 'p/typescript', 'p/react', 'p/secrets')
@@ -169,19 +168,6 @@ $TrivyFs = @('fs', '--cache-dir', '/cache', '--disable-telemetry', '--skip-versi
 function Invoke-TrivyConvert {
     docker run --rm --network none -v "$(ConvertTo-HostPath $Artifacts):/artifacts:ro" $TrivyImage convert --quiet '--ignorefile=' @args
 }
-# The HIGH,CRITICAL gate step: the only Trivy run that reads the ignore file (single read-only file mount;
-# --show-suppressed lists what it suppressed). Without the file, ignore files stay disabled.
-function Invoke-TrivyConvertGate {
-    $mount = @()
-    $ignore = @('--ignorefile=')
-    if (Test-Path -LiteralPath $TrivyGateIgnoreFile -PathType Leaf) {
-        node scripts/check-exceptions.mjs --trivy-ignore   # refuse an unapproved ignore file (throws on exit 1)
-        $mount = @('--mount', "type=bind,source=$(ConvertTo-HostPath $TrivyGateIgnoreFile),target=/ignore/trivyignore.yaml,readonly")
-        $ignore = @('--ignorefile=/ignore/trivyignore.yaml', '--show-suppressed')
-    }
-    docker run --rm --network none -v "$(ConvertTo-HostPath $Artifacts):/artifacts:ro" @mount $TrivyImage convert --quiet `
-        @ignore --format table --severity 'HIGH,CRITICAL' --exit-code 1 /artifacts/trivy-vuln.json
-}
 
 function Assert-NuGetFolder {
     if (-not (Test-Path $NuGetDir)) { throw "NuGet packages folder not found: $NuGetDir (run dotnet restore first)" }
@@ -190,11 +176,11 @@ function Assert-NuGetFolder {
 function Invoke-TrivyVulnerabilities {
     Assert-NuGetFolder
     # The report is decoded as UTF-8 (see OutputEncoding above) and written as UTF-8.
-    Invoke-Trivy @TrivyFs --scanners vuln --format json --list-all-pkgs /src > (Join-Path $Artifacts 'trivy-vuln.json')
-    Write-Host '-- all findings (information, no ignore file; only HIGH and CRITICAL fail the gate)'
+    Invoke-Trivy @TrivyFs --scanners vuln --severity 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL' --format json --list-all-pkgs /src > (Join-Path $Artifacts 'trivy-vuln.json')
+    Write-Host '-- all findings (information, unfiltered; only HIGH and CRITICAL fail the gate)'
     Invoke-TrivyConvert --format table /artifacts/trivy-vuln.json
-    Write-Host '-- gate: HIGH,CRITICAL (approved exceptions from .trivyignore.yaml only, docs/REVIEW-GATES.md section 5)'
-    Invoke-TrivyConvertGate
+    Write-Host '-- gate: HIGH,CRITICAL (accepted only if declared by an approved exception: docs/exceptions.json trivyIgnore)'
+    node scripts/check-exceptions.mjs --trivy-gate artifacts/trivy-vuln.json
 }
 
 function Invoke-TrivyLicenses {
@@ -225,7 +211,7 @@ if ((Test-Command 'node') -and (Test-Command 'pnpm') -and (Test-Command 'dotnet'
 else { Skip-Gate 'toolchain versions' 'node, pnpm or dotnet not on PATH' }
 
 # Approved exceptions (docs/exceptions.json): fail after expiry while the issue is still present.
-if (Test-Command 'node') { Invoke-Gate 'exception expiry' { node scripts/check-exceptions.mjs } }
+if (Test-Command 'node') { Invoke-Gate 'exception expiry' { node scripts/check-exceptions.test.mjs; node scripts/check-exceptions.mjs } }
 else { Skip-Gate 'exception expiry' 'node not on PATH' }
 
 # .NET
