@@ -9,8 +9,16 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
-// Runtime marker set by src/fixtures/main.tsx, fixture-only data and the fixture source paths (source maps).
-const markers = ["aliasDevFixture", "fixture-preview", "src/fixtures/", "medina.html"];
+// Runtime marker set by src/fixtures/main.tsx, fixture-only data (a synthetic company name that appears
+// only in src/fixtures/accounts.ts, review R4-L1) and the fixture source paths (source maps). Other fixture
+// names are not usable: "Sahara Emballages SA" is also the example in ui/src/components/initials.ts.
+const markers = [
+  "aliasDevFixture",
+  "fixture-preview",
+  "src/fixtures/",
+  "medina.html",
+  "Noria Logistique Nord",
+];
 
 /** @param {string} dir @returns {string[]} */
 function files(dir) {
@@ -21,7 +29,13 @@ function files(dir) {
 }
 
 const problems = [];
-for (const file of files(dist)) {
+const all = files(dist);
+// Precondition (review R4-L1): the source-path markers are only visible in source maps; without them the
+// scan would pass vacuously.
+if (!all.some((file) => file.endsWith(".js.map"))) {
+  problems.push("no .js.map in the build output — source maps are needed to scan for fixture sources");
+}
+for (const file of all) {
   const name = relative(dist, file).replaceAll("\\", "/");
   if (/(^|\/)fixtures?\//.test(name) || name.endsWith("medina.html")) {
     problems.push(`${name}: fixture file in the build output`);
@@ -36,7 +50,7 @@ for (const file of files(dist)) {
 
 if (problems.length > 0) {
   console.error(
-    `check-dist: FAIL — dev-only fixture in the production build:\n  ${problems.join("\n  ")}`,
+    `check-dist: FAIL — dev-only fixture in the production build or the check cannot run:\n  ${problems.join("\n  ")}`,
   );
   process.exit(1);
 }
