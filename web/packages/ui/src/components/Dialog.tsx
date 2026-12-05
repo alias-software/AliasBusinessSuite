@@ -48,7 +48,7 @@ export function DialogContent({
       >
         <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-2">
           <div className="flex flex-col gap-1">
-            <DialogPrimitive.Title className="text-lg font-semibold text-fg">
+            <DialogPrimitive.Title className="text-lg font-bold tracking-tight text-fg-strong">
               {title}
             </DialogPrimitive.Title>
             {description ? (

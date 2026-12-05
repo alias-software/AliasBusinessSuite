@@ -92,9 +92,9 @@ function CompanySwitcherView({
     <Menu.Root dir={direction}>
       <Menu.Trigger asChild>
         <Button
-          variant="ghost"
-          size="sm"
-          className={cn("min-w-0", className)}
+          variant="secondary"
+          size="md"
+          className={cn("min-w-0 px-3", className)}
           aria-label={t("company.change", { company: currentName })}
           icon={<Building2 aria-hidden="true" />}
         >

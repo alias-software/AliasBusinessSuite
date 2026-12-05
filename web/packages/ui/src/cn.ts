@@ -6,7 +6,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      radius: ["control", "container", "overlay"],
+      radius: ["control", "container", "overlay", "arch-foot"],
       shadow: ["raised", "overlay"],
     },
   },

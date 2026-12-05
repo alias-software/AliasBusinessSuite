@@ -1,6 +1,7 @@
 {
   "brand": {
-    "home": "ALIAS — home"
+    "home": "ALIAS — home",
+    "homeProduct": "ALIAS {{product}} — home"
   },
   "actions": {
     "retry": "Try again"
@@ -70,5 +71,16 @@
     "change": "Change company — current company: {{company}}",
     "none": "No company available",
     "loading": "Loading companies…"
+  },
+  "userMenu": {
+    "label": "User menu",
+    "preferences": "Display preferences"
+  },
+  "density": {
+    "label": "Display density",
+    "comfortable": "Comfortable",
+    "comfortableHint": "Roomy rows, recommended",
+    "compact": "Compact",
+    "compactHint": "Tighter rows, more data on screen"
   }
 }

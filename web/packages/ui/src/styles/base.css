@@ -18,7 +18,15 @@
     font-feature-settings: "cv11", "ss01";
   }
 
-  /* One consistent, always-visible keyboard focus indicator (WCAG 2.4.7, 2.4.11). */
+  /* Headings in ink navy (Médina); re-mapped to white inside the ink band. */
+  h1,
+  h2,
+  h3 {
+    color: var(--alias-color-fg-strong);
+  }
+
+  /* One consistent, always-visible keyboard focus indicator (WCAG 2.4.7, 2.4.11). Inside the ink band the
+     focus token is re-mapped to sky, so the ring stays visible on navy (tokens.css). */
   :focus-visible {
     outline: var(--alias-focus-ring-width) solid var(--alias-color-focus);
     outline-offset: var(--alias-focus-ring-offset);

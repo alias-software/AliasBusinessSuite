@@ -1,0 +1,91 @@
+import { useLocale, useTranslation } from "@alias/i18n";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { cn } from "../cn";
+import { buttonClassName } from "./button-styles";
+import { densities, isDensity, useDensity } from "./density-context";
+import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import { Monogram } from "./Monogram";
+
+export interface UserMenuUser {
+  /** Display name (data). */
+  readonly name: string;
+  /** Second line, e.g. the role (translated or data). */
+  readonly detail?: string;
+}
+
+export interface UserMenuProps {
+  /** Signed-in user; without one (before sign-in, T07b) the trigger is a "Display preferences" button. */
+  readonly user?: UserMenuUser | undefined;
+  readonly className?: string;
+}
+
+/**
+ * User menu at the end of the header: the user's name and initials, and the display preferences — row
+ * density (comfortable / compact, owner decision D-26), remembered per user by `DensityProvider`.
+ * Keyboard: Enter/Space/ArrowDown open it, arrows move, Enter chooses, Escape closes (Radix menu).
+ */
+export function UserMenu({ user, className }: UserMenuProps) {
+  const { t } = useTranslation("ui");
+  const { direction } = useLocale();
+  const { density, setDensity } = useDensity();
+
+  return (
+    <Menu.Root dir={direction}>
+      <Menu.Trigger
+        className={buttonClassName(
+          "ghost",
+          "md",
+          cn(user ? "min-h-11 gap-2.5 px-1.5" : "w-(--alias-control-height-md) px-0", className),
+        )}
+        {...(user
+          ? {}
+          : { "aria-label": t("userMenu.preferences"), title: t("userMenu.preferences") })}
+      >
+        {user ? (
+          <>
+            <span className="sr-only">{t("userMenu.label")}</span>
+            {/* Visually hidden below the tablet width (initials only), still the accessible name. */}
+            <span className="sr-only flex-col items-end text-end leading-4 md:not-sr-only md:flex">
+              <span className="text-sm font-semibold">{user.name}</span>
+              {user.detail ? (
+                <span className="text-xs font-normal text-fg-muted">{user.detail}</span>
+              ) : null}
+            </span>
+            <Monogram name={user.name} shape="round" size="md" />
+            <ChevronDown aria-hidden="true" className="hidden text-fg-muted md:block" />
+          </>
+        ) : (
+          <SlidersHorizontal aria-hidden="true" />
+        )}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content align="end" sideOffset={6} className={menuContentClassName}>
+          <Menu.Label className={menuLabelClassName}>{t("density.label")}</Menu.Label>
+          <Menu.RadioGroup
+            value={density}
+            onValueChange={(value) => {
+              if (isDensity(value)) setDensity(value);
+            }}
+          >
+            {densities.map((option) => (
+              <Menu.RadioItem key={option} value={option} className={menuItemClassName}>
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                  <Menu.ItemIndicator>
+                    <Check aria-hidden="true" className="size-4" />
+                  </Menu.ItemIndicator>
+                </span>
+                <span className="flex min-w-0 flex-col py-1.5">
+                  <span>{t(`density.${option}`)}</span>
+                  <span className="text-xs font-normal text-fg-muted">
+                    {t(`density.${option}Hint`)}
+                  </span>
+                </span>
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}

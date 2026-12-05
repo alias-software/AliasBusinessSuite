@@ -31,6 +31,11 @@ export interface DataTableProps<TRow extends RowData> {
   readonly loading?: boolean;
   /** Rendered instead of the table when `data` is empty (default: a generic EmptyState). */
   readonly empty?: ReactNode;
+  /**
+   * Content of a mobile card (below 768 px) for one row, when the default (primary column as the title, the
+   * other columns as label/value pairs) does not fit the data, e.g. a status chip and an amount on one line.
+   */
+  readonly renderCard?: (row: TRow) => ReactNode;
   readonly className?: string;
 }
 
@@ -71,6 +76,7 @@ export function DataTable<TRow extends RowData>({
   showCaption = false,
   loading = false,
   empty,
+  renderCard,
   className,
 }: DataTableProps<TRow>) {
   const { t } = useTranslation("ui");
@@ -136,6 +142,7 @@ export function DataTable<TRow extends RowData>({
             {...(scrollable ? { role: "region", "aria-label": caption, tabIndex: 0 } : {})}
             className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block"
           >
+            {/* Médina sheet: sand header row, ink-navy headings, warm hairlines between rows. */}
             <table className="w-full border-collapse text-sm">
               <caption
                 className={showCaption ? "px-4 py-3 text-start font-semibold text-fg" : "sr-only"}
@@ -150,7 +157,7 @@ export function DataTable<TRow extends RowData>({
                         key={header.id}
                         scope="col"
                         className={cn(
-                          "h-(--alias-table-row-height) border-b border-border px-4 font-semibold whitespace-nowrap text-fg-muted",
+                          "h-(--alias-table-header-height) border-b border-border px-(--alias-table-cell-padding-x) text-(length:--alias-table-header-font) font-semibold whitespace-nowrap text-fg-strong",
                           alignClass(header.column.id),
                         )}
                       >
@@ -163,11 +170,15 @@ export function DataTable<TRow extends RowData>({
               <tbody>
                 {loading
                   ? Array.from({ length: skeletonRows }, (_, index) => (
-                      <tr key={`skeleton-${String(index)}`} aria-hidden="true">
+                      <tr
+                        key={`skeleton-${String(index)}`}
+                        aria-hidden="true"
+                        className="[&:last-child>td]:border-b-0"
+                      >
                         {columns.map((column) => (
                           <td
                             key={column.id}
-                            className="h-(--alias-table-row-height) border-b border-border px-4"
+                            className="h-(--alias-table-row-height) border-b border-border-subtle px-(--alias-table-cell-padding-x)"
                           >
                             <Skeleton className="h-4 w-full" />
                           </td>
@@ -175,12 +186,15 @@ export function DataTable<TRow extends RowData>({
                       </tr>
                     ))
                   : table.getRowModel().rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-surface-hover">
+                      <tr
+                        key={row.id}
+                        className="hover:bg-surface-hover [&:last-child>td]:border-b-0"
+                      >
                         {row.getAllCells().map((cell) => (
                           <td
                             key={cell.id}
                             className={cn(
-                              "h-(--alias-table-row-height) border-b border-border px-4 text-fg",
+                              "h-(--alias-table-row-height) border-b border-border-subtle px-(--alias-table-cell-padding-x) text-fg",
                               alignClass(cell.column.id),
                             )}
                           >
@@ -194,13 +208,13 @@ export function DataTable<TRow extends RowData>({
           </div>
 
           {/* Mobile: one card per row, header labels repeated as field names */}
-          <ul aria-label={caption} className="flex flex-col gap-3 md:hidden">
+          <ul aria-label={caption} className="flex flex-col gap-2.5 md:hidden">
             {loading
               ? Array.from({ length: 3 }, (_, index) => (
                   <li
                     key={`skeleton-${String(index)}`}
                     aria-hidden="true"
-                    className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4"
+                    className="flex flex-col gap-2 rounded-container border border-border bg-surface p-(--alias-card-padding)"
                   >
                     <Skeleton className="h-5 w-1/2" />
                     <Skeleton className="h-4 w-full" />
@@ -208,15 +222,21 @@ export function DataTable<TRow extends RowData>({
                   </li>
                 ))
               : table.getRowModel().rows.map((row) => {
+                  const cardClassName =
+                    "flex flex-col gap-(--alias-card-gap) rounded-container border border-border bg-surface p-(--alias-card-padding)";
+                  if (renderCard) {
+                    return (
+                      <li key={row.id} className={cardClassName}>
+                        {renderCard(row.original)}
+                      </li>
+                    );
+                  }
                   const cells = row.getAllCells();
                   const primary = cells.find((cell) => cell.column.id === primaryId);
                   return (
-                    <li
-                      key={row.id}
-                      className="flex flex-col gap-2 rounded-container border border-border bg-surface p-4 shadow-raised"
-                    >
+                    <li key={row.id} className={cardClassName}>
                       {primary ? (
-                        <div className="text-base font-semibold text-fg">
+                        <div className="text-base font-semibold text-fg-strong">
                           <table.FlexRender cell={primary} />
                         </div>
                       ) : null}

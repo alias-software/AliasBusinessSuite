@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../cn";
+import { archShapeClassName } from "./arch";
 
 export type HeadingLevel = 2 | 3 | 4;
 
@@ -17,14 +18,17 @@ export interface StateMessageProps {
 }
 
 const iconTone = {
-  neutral: "bg-surface-sunken text-fg-muted",
+  neutral: "bg-surface-sunken text-fg-strong",
   danger: "bg-danger-bg text-danger-fg",
   warning: "bg-warning-bg text-warning-fg",
 } as const;
 
 const headings = { 2: "h2", 3: "h3", 4: "h4" } as const;
 
-/** Shared layout of the empty, error and permission-denied states: icon, heading, text, action. */
+/**
+ * Shared layout of the empty, error and permission-denied states: icon in a Médina arch, heading, text,
+ * action.
+ */
 export function StateMessage({
   icon: Icon,
   title,
@@ -45,10 +49,16 @@ export function StateMessage({
         className,
       )}
     >
-      <span className={cn("flex size-12 items-center justify-center rounded-full", iconTone[tone])}>
+      <span
+        className={cn(
+          "flex items-center justify-center pt-1 [--alias-arch-w:var(--alias-state-icon-size)]",
+          archShapeClassName,
+          iconTone[tone],
+        )}
+      >
         <Icon aria-hidden="true" className="size-6" />
       </span>
-      <Heading className="text-base font-semibold text-fg">{title}</Heading>
+      <Heading className="text-lg font-bold tracking-tight text-fg-strong">{title}</Heading>
       {description ? <p className="text-sm text-fg-muted">{description}</p> : null}
       {children}
       {action ? <div className="mt-2 flex flex-wrap justify-center gap-2">{action}</div> : null}

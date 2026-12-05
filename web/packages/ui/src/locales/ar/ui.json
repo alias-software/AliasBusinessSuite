@@ -1,6 +1,7 @@
 {
   "brand": {
-    "home": "ALIAS — الصفحة الرئيسية"
+    "home": "ALIAS — الصفحة الرئيسية",
+    "homeProduct": "ALIAS {{product}} — الصفحة الرئيسية"
   },
   "actions": {
     "retry": "إعادة المحاولة"
@@ -70,5 +71,16 @@
     "change": "تغيير الشركة — الشركة الحالية: {{company}}",
     "none": "لا توجد شركة متاحة",
     "loading": "جارٍ تحميل الشركات…"
+  },
+  "userMenu": {
+    "label": "قائمة المستخدم",
+    "preferences": "تفضيلات العرض"
+  },
+  "density": {
+    "label": "كثافة العرض",
+    "comfortable": "مريح",
+    "comfortableHint": "صفوف متباعدة، موصى به",
+    "compact": "مضغوط",
+    "compactHint": "صفوف متقاربة، بيانات أكثر على الشاشة"
   }
 }

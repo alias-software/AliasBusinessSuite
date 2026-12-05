@@ -1,6 +1,7 @@
 {
   "brand": {
-    "home": "ALIAS — accueil"
+    "home": "ALIAS — accueil",
+    "homeProduct": "ALIAS {{product}} — accueil"
   },
   "actions": {
     "retry": "Réessayer"
@@ -70,5 +71,16 @@
     "change": "Changer de société — société actuelle : {{company}}",
     "none": "Aucune société disponible",
     "loading": "Chargement des sociétés…"
+  },
+  "userMenu": {
+    "label": "Menu utilisateur",
+    "preferences": "Préférences d'affichage"
+  },
+  "density": {
+    "label": "Densité d'affichage",
+    "comfortable": "Confortable",
+    "comfortableHint": "Lignes aérées, recommandé",
+    "compact": "Compact",
+    "compactHint": "Lignes resserrées, plus de données à l'écran"
   }
 }

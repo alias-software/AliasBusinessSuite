@@ -13,13 +13,31 @@ for (const match of tokensCss.matchAll(/(--alias-[\w-]+)\s*:\s*([^;]+);/g)) {
   if (name && value && !declarations.has(name)) declarations.set(name, value.trim());
 }
 
-function resolve(name: string, depth = 0): string {
-  const value = declarations.get(name);
+function resolve(name: string, depth = 0, scope?: ReadonlyMap<string, string>): string {
+  const value = scope?.get(name) ?? declarations.get(name);
   if (value === undefined) throw new Error(`Unknown token ${name}`);
   const reference = /^var\((--alias-[\w-]+)\)$/.exec(value);
+  // A scope re-maps semantic tokens to primitives; primitives always come from :root.
   if (reference?.[1] && depth < 10) return resolve(reference[1], depth + 1);
   return value;
 }
+
+/** Custom properties declared in the first block whose selector matches (e.g. `[data-surface="ink"]`). */
+function block(selector: string): Map<string, string> {
+  const start = tokensCss.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`No block ${selector}`);
+  const body = tokensCss.slice(start, tokensCss.indexOf("}", start));
+  const scoped = new Map<string, string>();
+  for (const match of body.matchAll(/(--alias-[\w-]+)\s*:\s*([^;]+);/g)) {
+    const [, name, value] = match;
+    if (name && value) scoped.set(name, value.trim());
+  }
+  return scoped;
+}
+
+const ink = block('[data-surface="ink"]');
+const inkUntilMd = block('[data-surface="ink-until-md"]');
+const compact = block('[data-density="compact"]');
 
 function luminance(hex: string): number {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
@@ -33,10 +51,14 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG 2.x contrast ratio between two semantic colour tokens. */
-function contrast(foreground: string, background: string): number {
-  const a = luminance(resolve(`--alias-color-${foreground}`));
-  const b = luminance(resolve(`--alias-color-${background}`));
+/** WCAG 2.x contrast ratio between two semantic colour tokens (optionally inside a re-mapping scope). */
+function contrast(
+  foreground: string,
+  background: string,
+  scope?: ReadonlyMap<string, string>,
+): number {
+  const a = luminance(resolve(`--alias-color-${foreground}`, 0, scope));
+  const b = luminance(resolve(`--alias-color-${background}`, 0, scope));
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
@@ -46,11 +68,23 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["fg", "canvas"],
     ["fg", "surface"],
     ["fg", "surface-sunken"],
+    ["fg", "surface-hover"],
+    ["fg", "selected"],
+    ["fg-strong", "canvas"],
+    ["fg-strong", "surface"],
+    ["fg-strong", "surface-hover"],
+    ["fg-strong", "surface-sunken"],
     ["fg-muted", "surface"],
     ["fg-muted", "canvas"],
     ["fg-muted", "surface-sunken"],
+    ["fg-muted", "surface-hover"],
+    ["fg-muted", "selected"],
     ["fg-subtle", "surface"],
+    ["fg-subtle", "canvas"],
     ["fg-link", "surface"],
+    ["fg-link", "canvas"],
+    ["fg-link", "surface-hover"],
+    ["fg-link-hover", "surface"],
     ["on-action", "action"],
     ["on-action", "action-hover"],
     ["on-action", "action-active"],
@@ -61,7 +95,16 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["warning-fg", "warning-bg"],
     ["danger-fg", "danger-bg"],
     ["info-fg", "info-bg"],
+    ["discovery-fg", "discovery-bg"],
+    ["neutral-fg", "neutral-bg"],
     ["danger-fg", "surface"],
+    ["danger-fg", "canvas"],
+    ["on-ink", "ink"],
+    ["on-ink", "ink-raised"],
+    ["on-ink-muted", "ink"],
+    ["on-ink-muted", "ink-raised"],
+    ["on-monogram", "monogram"],
+    ["on-ink", "ink-pattern"],
   ])("text %s on %s >= 4.5:1", (foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   });
@@ -72,10 +115,67 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["border-input", "canvas"],
     ["focus", "surface"],
     ["focus", "canvas"],
+    ["border-input", "surface-hover"],
+    ["focus", "surface-sunken"],
+    ["focus", "surface-hover"],
+    ["focus", "selected"],
     ["action", "surface"],
     ["action", "canvas"],
+    ["focus-on-ink", "ink"],
+    ["focus-on-ink", "ink-raised"],
+    ["ink-border", "ink"],
   ])("UI component %s on %s >= 3:1", (foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
+  });
+
+  // Inside the ink band (header) the shared controls use the re-mapped semantic tokens.
+  it.each([
+    ["fg", "surface"],
+    ["fg", "surface-hover"],
+    ["fg-strong", "surface"],
+    ["fg-muted", "surface"],
+    ["fg-muted", "surface-hover"],
+    ["fg-subtle", "surface"],
+    ["fg-link", "surface"],
+    ["on-action", "action"],
+    ["on-action", "action-hover"],
+  ])("ink band: text %s on %s >= 4.5:1", (foreground, background) => {
+    expect(contrast(foreground, background, ink)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ["focus", "surface"],
+    ["focus", "surface-hover"],
+    ["border-input", "surface"],
+    ["action", "surface"],
+  ])("ink band: UI component %s on %s >= 3:1", (foreground, background) => {
+    expect(contrast(foreground, background, ink)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("re-maps the same tokens for the mobile-only ink band as for the ink band", () => {
+    expect([...inkUntilMd]).toEqual([...ink]);
+    expect(tokensCss).toMatch(/@media \(width < 48rem\)\s*\{\s*\[data-surface="ink-until-md"\]/);
+  });
+
+  it("compact density tightens rows and controls but keeps targets >= 24px (WCAG 2.5.8)", () => {
+    const rem = (token: string, scope?: ReadonlyMap<string, string>) => {
+      const value = resolve(token, 0, scope);
+      const match = /^([\d.]+)rem$/.exec(value);
+      if (!match?.[1]) throw new Error(`Expected rem, got ${value}`);
+      return Number(match[1]) * 16;
+    };
+    expect(rem("--alias-table-row-height")).toBe(52);
+    expect(rem("--alias-table-row-height", compact)).toBeLessThan(rem("--alias-table-row-height"));
+    for (const token of [
+      "--alias-table-row-height",
+      "--alias-control-height-md",
+      "--alias-shell-nav-item-height",
+    ]) {
+      expect(rem(token, compact)).toBeGreaterThanOrEqual(24);
+      expect(rem(token)).toBeGreaterThanOrEqual(24);
+    }
+    // Only component tokens (layer 3) change with the density.
+    for (const name of compact.keys()) expect(name).not.toMatch(/^--alias-color-/);
   });
 
   it("marks the tokens as draft until the owner approves the M1 screens", () => {
@@ -109,7 +209,7 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     expect(declarations.get("--alias-shell-header-offset")).toBe(
       "var(--alias-shell-header-height)",
     );
-    expect(resolve("--alias-shell-header-offset")).toBe("3.5rem");
+    expect(resolve("--alias-shell-header-offset")).toBe("4rem");
   });
 
   it("applies the Inter stylistic sets to Latin text only (review F13)", () => {

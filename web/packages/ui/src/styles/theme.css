@@ -18,11 +18,14 @@
   --color-overlay: var(--alias-color-overlay);
 
   --color-fg: var(--alias-color-fg);
+  --color-fg-strong: var(--alias-color-fg-strong);
   --color-fg-muted: var(--alias-color-fg-muted);
   --color-fg-subtle: var(--alias-color-fg-subtle);
   --color-fg-link: var(--alias-color-fg-link);
+  --color-fg-link-hover: var(--alias-color-fg-link-hover);
 
   --color-border: var(--alias-color-border);
+  --color-border-subtle: var(--alias-color-border-subtle);
   --color-border-strong: var(--alias-color-border-strong);
   --color-border-input: var(--alias-color-border-input);
 
@@ -52,6 +55,22 @@
   --color-info-fg: var(--alias-color-info-fg);
   --color-info-bg: var(--alias-color-info-bg);
   --color-info-border: var(--alias-color-info-border);
+  --color-discovery-fg: var(--alias-color-discovery-fg);
+  --color-discovery-bg: var(--alias-color-discovery-bg);
+  --color-discovery-border: var(--alias-color-discovery-border);
+  --color-neutral-fg: var(--alias-color-neutral-fg);
+  --color-neutral-bg: var(--alias-color-neutral-bg);
+  --color-neutral-border: var(--alias-color-neutral-border);
+
+  --color-ink: var(--alias-color-ink);
+  --color-ink-raised: var(--alias-color-ink-raised);
+  --color-on-ink: var(--alias-color-on-ink);
+  --color-on-ink-muted: var(--alias-color-on-ink-muted);
+  --color-ink-border: var(--alias-color-ink-border);
+  --color-ink-pattern: var(--alias-color-ink-pattern);
+  --color-ink-pattern-strong: var(--alias-color-ink-pattern-strong);
+  --color-monogram: var(--alias-color-monogram);
+  --color-on-monogram: var(--alias-color-on-monogram);
 
   --font-sans: var(--alias-font-sans);
   --font-mono: var(--alias-font-mono);
@@ -59,6 +78,7 @@
   --radius-control: var(--alias-radius-control);
   --radius-container: var(--alias-radius-container);
   --radius-overlay: var(--alias-radius-overlay);
+  --radius-arch-foot: var(--alias-radius-arch-foot);
   --radius-full: var(--alias-radius-round);
 
   --shadow-raised: var(--alias-shadow-raised);

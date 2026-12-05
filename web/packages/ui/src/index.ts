@@ -4,6 +4,7 @@ export { cn } from "./cn";
 export { uiNamespace, uiResources } from "./i18n";
 export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 
+export { Amount, type AmountProps } from "./components/Amount";
 export { AnnouncerProvider, type AnnouncerProviderProps } from "./components/Announcer";
 export { useAnnounce, type Announce } from "./components/announcer-context";
 export {
@@ -12,6 +13,7 @@ export {
   type AppShellProps,
   type NavigationItem,
 } from "./components/AppShell";
+export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge";
 export { Button, type ButtonProps } from "./components/Button";
 export { buttonClassName, type ButtonSize, type ButtonVariant } from "./components/button-styles";
 export { Checkbox, type CheckboxProps } from "./components/Checkbox";
@@ -21,6 +23,15 @@ export {
   type CompanySwitcherProps,
 } from "./components/CompanySwitcher";
 export { DataTable, type DataTableColumn, type DataTableProps } from "./components/DataTable";
+export {
+  defaultDensity,
+  densities,
+  densityStorageKey,
+  useDensity,
+  type Density,
+  type DensityContextValue,
+} from "./components/density-context";
+export { DensityProvider, type DensityProviderProps } from "./components/DensityProvider";
 export {
   Dialog,
   DialogClose,
@@ -47,8 +58,11 @@ export {
 export { IconButton, type IconButtonProps } from "./components/IconButton";
 export { Input, type InputProps } from "./components/Input";
 export { LanguageSwitcher, type LanguageSwitcherProps } from "./components/LanguageSwitcher";
+export { initialsOf } from "./components/initials";
+export { Monogram, type MonogramProps, type MonogramSize } from "./components/Monogram";
 export { OfflineBanner, type OfflineBannerProps } from "./components/OfflineBanner";
 export { useOnlineStatus } from "./components/useOnlineStatus";
+export { PageHeader, type PageHeaderProps } from "./components/PageHeader";
 export { Pagination, type PaginationProps } from "./components/Pagination";
 export { PermissionDenied, type PermissionDeniedProps } from "./components/PermissionDenied";
 export { Select, type SelectOption, type SelectProps } from "./components/Select";
@@ -60,3 +74,5 @@ export {
 } from "./components/Skeleton";
 export { ToastProvider, type ToastProviderProps } from "./components/Toast";
 export { useToast, type StatusTone, type ToastMessage } from "./components/toast-context";
+export { UserMenu, type UserMenuProps, type UserMenuUser } from "./components/UserMenu";
+export { ZelligeLattice, ZelligeStrip, type ZelligeProps } from "./components/Zellige";

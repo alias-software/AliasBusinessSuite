@@ -4,6 +4,7 @@
  * handling) and keep the export, so every product picks it up. Brand name: "ALIAS" only.
  */
 import { cn } from "../src/cn";
+import { archShapeClassName } from "../src/components/arch";
 
 export const brandName = "ALIAS";
 
@@ -11,16 +12,27 @@ export interface LogoProps {
   readonly className?: string;
 }
 
-/** Text wordmark "ALIAS" with the sky-blue accent mark (decorative; the text carries the name). */
+/**
+ * Text wordmark "ALIAS" with the Médina mark: a sky arch holding an ink diamond (decorative; the text carries
+ * the name). Designed for the ink header band; the arch is symmetric, so it does not mirror.
+ */
 export function Logo({ className }: LogoProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-2 font-semibold tracking-widest text-fg select-none",
+        "inline-flex items-center gap-2.5 text-lg font-bold tracking-widest text-fg select-none",
         className,
       )}
     >
-      <span aria-hidden="true" className="size-2.5 rotate-45 bg-accent" />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex shrink-0 items-center justify-center bg-accent [--alias-arch-w:var(--alias-logo-mark-width)]",
+          archShapeClassName,
+        )}
+      >
+        <span className="size-2.5 rotate-45 bg-ink" />
+      </span>
       <span>ALIAS</span>
     </span>
   );

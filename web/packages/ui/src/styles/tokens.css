@@ -1,66 +1,83 @@
 /*
  * ALIAS design tokens — DRAFT (ADR-0009, docs/design/DESIGN-BRIEF.md, docs/design/TOKENS.md).
- * Not final until the product owner approves the representative screens at the end of M1.
+ * Visual direction B "Médina" (owner choice D-26, mockups in docs/design/medina/). Still DRAFT: final once
+ * the product owner approves the representative screens at the end of M1.
  *
  * Three layers, each only referencing the layer above it:
  *   1. primitive  (--alias-<palette>-<step>, raw values; never used by components directly)
  *   2. semantic   (--alias-color-*, --alias-radius-*, --alias-shadow-*, --alias-font-*; meaning, theme-able)
  *   3. component  (--alias-<component>-*; sizes and choices of one component, built from semantic tokens)
  * Components consume semantic tokens through the Tailwind theme (theme.css) and component tokens through
- * `utility-(--alias-…)` arbitrary properties. A dark theme only re-maps layer 2 under [data-theme="dark"].
+ * `utility-(--alias-…)` arbitrary properties. A dark theme only re-maps layer 2 under [data-theme="dark"];
+ * the ink band (header) re-maps layer 2 under [data-surface="ink"], and the compact density re-maps
+ * layer 3 under [data-density="compact"].
  * Contrast of the semantic pairs is verified by src/styles/tokens.test.ts (WCAG 2.2 AA).
  */
 
 /* ---------------------------------------------------------------------------- 1. primitive */
 :root {
-  /* Sky — brand accent */
-  --alias-sky-50: #f0f9ff;
+  --alias-white: #ffffff;
+
+  /* Ink — the navy of the header band, headings and primary actions */
+  --alias-ink-200: #c9d6e8;
+  --alias-ink-400: #5a78a6;
+  --alias-ink-600: #2b4a78;
+  --alias-ink-700: #25436f;
+  --alias-ink-800: #1b3560;
+  --alias-ink-900: #13294b;
+  --alias-ink-950: #0e1f3a;
+
+  /* Night — body text */
+  --alias-night-700: #2f3a4c;
+  --alias-night-900: #172238;
+
+  /* Sky — brand accent (on ink only), links and focus */
   --alias-sky-100: #e0f2fe;
-  --alias-sky-200: #bae6fd;
   --alias-sky-300: #7dd3fc;
   --alias-sky-400: #38bdf8;
-  --alias-sky-500: #0ea5e9;
-  --alias-sky-600: #0284c7;
   --alias-sky-700: #0369a1;
-  --alias-sky-800: #035a8a;
-  --alias-sky-900: #0c4a6e;
-  --alias-sky-950: #082f49;
+  --alias-sky-800: #075985;
 
-  /* Neutral — cool grey surfaces and text */
-  --alias-neutral-0: #ffffff;
-  --alias-neutral-25: #fafbfc;
-  --alias-neutral-50: #f6f8fa;
-  --alias-neutral-100: #eef1f5;
-  --alias-neutral-200: #e1e6ec;
-  --alias-neutral-300: #cbd3dc;
-  --alias-neutral-400: #7c8797;
-  --alias-neutral-500: #657385;
-  --alias-neutral-600: #4f5b6b;
-  --alias-neutral-700: #3a4452;
-  --alias-neutral-800: #262e3a;
-  --alias-neutral-900: #171d26;
-  --alias-neutral-950: #0d1117;
+  /* Sand — limestone page, warm surfaces, hairlines and warm secondary text */
+  --alias-sand-0: #fffefb;
+  --alias-sand-50: #f6f3ee;
+  --alias-sand-100: #f1eee8;
+  --alias-sand-150: #ece6dc;
+  --alias-sand-200: #e9e4da;
+  --alias-sand-300: #ddd6c9;
+  --alias-sand-400: #9c907b;
+  /* Input border: the mockup's #9c907b is 2.71:1 on limestone; darkened to keep 3:1 (SC 1.4.11). */
+  --alias-sand-500: #8c806b;
+  --alias-sand-600: #6b6457;
+  --alias-sand-700: #5e584d;
+  --alias-sand-800: #3d3a33;
 
-  /* Status palettes — distinct from the accent */
-  --alias-green-50: #ecfdf3;
-  --alias-green-200: #a6f4c5;
-  --alias-green-700: #116932;
-  --alias-amber-50: #fffaeb;
-  --alias-amber-200: #fedf89;
-  --alias-amber-700: #93370d;
-  --alias-red-50: #fef3f2;
-  --alias-red-200: #fecdca;
+  /* Status palettes (Médina chips) — distinct from the accent */
+  --alias-green-50: #e3f1e7;
+  --alias-green-200: #b7dcc2;
+  --alias-green-800: #1b5e36;
+  --alias-blue-50: #e0f0fb;
+  --alias-blue-200: #b3d7f0;
+  --alias-blue-800: #0b5583;
+  --alias-violet-50: #ece9f7;
+  --alias-violet-200: #cdc6ec;
+  --alias-violet-800: #4a3a8f;
+  --alias-ochre-50: #fbebd9;
+  --alias-ochre-200: #f0cfa8;
+  --alias-ochre-800: #8a3b0a;
+  --alias-stone-100: #ece8e1;
+  --alias-stone-300: #d6cfc3;
+  --alias-stone-800: #575046;
+  --alias-red-50: #fcebe9;
+  --alias-red-200: #f4c7c2;
   --alias-red-700: #b42318;
   --alias-red-800: #912018;
-  --alias-indigo-50: #eef2ff;
-  --alias-indigo-200: #c7d2fe;
-  --alias-indigo-700: #4338ca;
 
   /* Scales */
-  --alias-radius-2: 0.25rem;
-  --alias-radius-3: 0.375rem;
-  --alias-radius-4: 0.5rem;
-  --alias-radius-6: 0.75rem;
+  --alias-radius-2: 0.3125rem;
+  --alias-radius-3: 0.625rem;
+  --alias-radius-4: 0.875rem;
+  --alias-radius-5: 1rem;
   --alias-radius-round: 9999px;
   --alias-duration-1: 120ms;
   --alias-duration-2: 200ms;
@@ -71,61 +88,88 @@
 [data-theme="light"] {
   color-scheme: light;
 
-  /* Surfaces */
-  --alias-color-canvas: var(--alias-neutral-50);
-  --alias-color-surface: var(--alias-neutral-0);
-  --alias-color-surface-sunken: var(--alias-neutral-100);
-  --alias-color-surface-hover: var(--alias-neutral-50);
-  --alias-color-overlay: rgb(13 17 23 / 0.48);
+  /* Surfaces: limestone page, warm white sheets, sand wells */
+  --alias-color-canvas: var(--alias-sand-100);
+  --alias-color-surface: var(--alias-sand-0);
+  --alias-color-surface-sunken: var(--alias-sand-200);
+  --alias-color-surface-hover: var(--alias-sand-50);
+  --alias-color-overlay: rgb(19 41 75 / 0.32);
 
-  /* Text */
-  --alias-color-fg: var(--alias-neutral-900);
-  --alias-color-fg-muted: var(--alias-neutral-600);
-  --alias-color-fg-subtle: var(--alias-neutral-500);
+  /* Text: "fg-strong" is the ink navy of headings, amounts and the current navigation item */
+  --alias-color-fg: var(--alias-night-900);
+  --alias-color-fg-strong: var(--alias-ink-900);
+  --alias-color-fg-muted: var(--alias-sand-700);
+  --alias-color-fg-subtle: var(--alias-sand-600);
   --alias-color-fg-link: var(--alias-sky-700);
+  --alias-color-fg-link-hover: var(--alias-sky-800);
 
-  /* Borders: "border" is decorative (dividers); "border-input" identifies controls (>= 3:1) */
-  --alias-color-border: var(--alias-neutral-200);
-  --alias-color-border-strong: var(--alias-neutral-300);
-  --alias-color-border-input: var(--alias-neutral-400);
+  /* Borders: "border" / "border-subtle" are decorative (hairlines, row dividers); "border-input" identifies
+     controls (>= 3:1); "border-strong" is a decorative marker outline (navigation diamonds). */
+  --alias-color-border: var(--alias-sand-300);
+  --alias-color-border-subtle: var(--alias-sand-150);
+  --alias-color-border-strong: var(--alias-sand-400);
+  --alias-color-border-input: var(--alias-sand-500);
 
-  /* Brand accent (decorative: brand mark, illustrations — never the only cue, < 3:1 on white) */
-  --alias-color-accent: var(--alias-sky-500);
-  --alias-color-accent-subtle: var(--alias-sky-50);
+  /* Brand accent: sky on ink only (decorative: brand mark, badge on the ink band; 2.1:1 on light) */
+  --alias-color-accent: var(--alias-sky-400);
+  --alias-color-accent-subtle: var(--alias-sky-100);
 
-  /* Actions (text on actions >= 4.5:1) */
-  --alias-color-action: var(--alias-sky-700);
-  --alias-color-action-hover: var(--alias-sky-800);
-  --alias-color-action-active: var(--alias-sky-900);
-  --alias-color-on-action: var(--alias-neutral-0);
+  /* Actions: primary actions are ink navy; sky-700 is for links and secondary emphasis */
+  --alias-color-action: var(--alias-ink-900);
+  --alias-color-action-hover: var(--alias-ink-800);
+  --alias-color-action-active: var(--alias-ink-950);
+  --alias-color-on-action: var(--alias-white);
   --alias-color-action-danger: var(--alias-red-700);
   --alias-color-action-danger-hover: var(--alias-red-800);
 
   /* Selection and focus */
   --alias-color-selected: var(--alias-sky-100);
-  --alias-color-on-selected: var(--alias-sky-800);
-  --alias-color-focus: var(--alias-sky-600);
+  --alias-color-on-selected: var(--alias-ink-900);
+  --alias-color-focus: var(--alias-sky-700);
 
   /* Status: fg on bg >= 4.5:1; always paired with an icon and text (non-colour cue) */
-  --alias-color-success-fg: var(--alias-green-700);
+  --alias-color-success-fg: var(--alias-green-800);
   --alias-color-success-bg: var(--alias-green-50);
   --alias-color-success-border: var(--alias-green-200);
-  --alias-color-warning-fg: var(--alias-amber-700);
-  --alias-color-warning-bg: var(--alias-amber-50);
-  --alias-color-warning-border: var(--alias-amber-200);
+  --alias-color-warning-fg: var(--alias-ochre-800);
+  --alias-color-warning-bg: var(--alias-ochre-50);
+  --alias-color-warning-border: var(--alias-ochre-200);
   --alias-color-danger-fg: var(--alias-red-700);
   --alias-color-danger-bg: var(--alias-red-50);
   --alias-color-danger-border: var(--alias-red-200);
-  --alias-color-info-fg: var(--alias-indigo-700);
-  --alias-color-info-bg: var(--alias-indigo-50);
-  --alias-color-info-border: var(--alias-indigo-200);
+  --alias-color-info-fg: var(--alias-blue-800);
+  --alias-color-info-bg: var(--alias-blue-50);
+  --alias-color-info-border: var(--alias-blue-200);
+  /* Discovery (e.g. a qualified prospect) and neutral (e.g. inactive) badges */
+  --alias-color-discovery-fg: var(--alias-violet-800);
+  --alias-color-discovery-bg: var(--alias-violet-50);
+  --alias-color-discovery-border: var(--alias-violet-200);
+  --alias-color-neutral-fg: var(--alias-stone-800);
+  --alias-color-neutral-bg: var(--alias-stone-100);
+  --alias-color-neutral-border: var(--alias-stone-300);
 
-  /* Shape and elevation */
+  /* Ink band (header, mobile page header, drawer strip). Inside [data-surface="ink"] the text, surface,
+     border and focus tokens are re-mapped to these values (below). */
+  --alias-color-ink: var(--alias-ink-900);
+  --alias-color-ink-raised: var(--alias-ink-800);
+  --alias-color-on-ink: var(--alias-white);
+  --alias-color-on-ink-muted: var(--alias-ink-200);
+  --alias-color-ink-border: var(--alias-ink-400);
+  --alias-color-ink-pattern: var(--alias-ink-700);
+  --alias-color-ink-pattern-strong: var(--alias-ink-600);
+  --alias-color-focus-on-ink: var(--alias-sky-400);
+
+  /* Monograms keep sand + ink navy everywhere, also on the ink band (user initials in the header) */
+  --alias-color-monogram: var(--alias-sand-200);
+  --alias-color-on-monogram: var(--alias-ink-900);
+
+  /* Shape and elevation (shadows tinted with ink, not grey) */
   --alias-radius-control: var(--alias-radius-3);
   --alias-radius-container: var(--alias-radius-4);
-  --alias-radius-overlay: var(--alias-radius-6);
-  --alias-shadow-raised: 0 1px 2px rgb(13 17 23 / 0.06), 0 1px 3px rgb(13 17 23 / 0.08);
-  --alias-shadow-overlay: 0 12px 32px rgb(13 17 23 / 0.16), 0 2px 6px rgb(13 17 23 / 0.08);
+  --alias-radius-overlay: var(--alias-radius-5);
+  --alias-radius-arch-foot: var(--alias-radius-2);
+  --alias-shadow-raised: 0 1px 2px rgb(19 41 75 / 0.1);
+  --alias-shadow-overlay: 0 24px 48px -12px rgb(19 41 75 / 0.35), 0 2px 6px rgb(19 41 75 / 0.1);
 
   /* Typography: Inter for Latin, IBM Plex Sans Arabic for Arabic (fonts.css) */
   --alias-font-latin: "Inter", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
@@ -143,34 +187,108 @@
   --alias-font-sans: var(--alias-font-arabic);
 }
 
+/* Ink band: light-on-navy re-mapping of the semantic tokens, so the shared controls (ghost buttons, menus
+   triggers, inputs) render correctly inside the header without variants. Focus turns sky (6.8:1). */
+[data-surface="ink"] {
+  --alias-color-surface: var(--alias-ink-900);
+  --alias-color-surface-hover: var(--alias-ink-800);
+  --alias-color-surface-sunken: var(--alias-ink-800);
+  --alias-color-fg: var(--alias-white);
+  --alias-color-fg-strong: var(--alias-white);
+  --alias-color-fg-muted: var(--alias-ink-200);
+  --alias-color-fg-subtle: var(--alias-ink-200);
+  --alias-color-fg-link: var(--alias-sky-400);
+  --alias-color-border: var(--alias-ink-400);
+  --alias-color-border-input: var(--alias-ink-400);
+  --alias-color-action: var(--alias-sky-400);
+  --alias-color-action-hover: var(--alias-sky-300);
+  --alias-color-on-action: var(--alias-ink-900);
+  --alias-color-focus: var(--alias-sky-400);
+}
+
+/* The same band below the tablet width only (mobile page header continues the ink header, mockup B-mobile). */
+@media (width < 48rem) {
+  [data-surface="ink-until-md"] {
+    --alias-color-surface: var(--alias-ink-900);
+    --alias-color-surface-hover: var(--alias-ink-800);
+    --alias-color-surface-sunken: var(--alias-ink-800);
+    --alias-color-fg: var(--alias-white);
+    --alias-color-fg-strong: var(--alias-white);
+    --alias-color-fg-muted: var(--alias-ink-200);
+    --alias-color-fg-subtle: var(--alias-ink-200);
+    --alias-color-fg-link: var(--alias-sky-400);
+    --alias-color-border: var(--alias-ink-400);
+    --alias-color-border-input: var(--alias-ink-400);
+    --alias-color-action: var(--alias-sky-400);
+    --alias-color-action-hover: var(--alias-sky-300);
+    --alias-color-on-action: var(--alias-ink-900);
+    --alias-color-focus: var(--alias-sky-400);
+  }
+}
+
 /* ---------------------------------------------------------------------------- 3. component */
 :root {
   /* Focus ring (WCAG 2.4.7 / 2.4.13): 2px ring with 2px offset, >= 3:1 against the surface */
   --alias-focus-ring-width: 2px;
   --alias-focus-ring-offset: 2px;
 
-  /* Controls (target size >= 24px, WCAG 2.5.8; default 40px) */
+  /* Controls (target size >= 24px, WCAG 2.5.8; default 40px, 36px in the compact density) */
   --alias-control-height-sm: 2rem;
   --alias-control-height-md: 2.5rem;
-  --alias-control-height-lg: 3rem;
-  --alias-control-padding-x: 0.875rem;
+  --alias-control-height-lg: 2.75rem;
+  --alias-control-padding-x: 1rem;
 
   /* Application shell */
-  --alias-shell-header-height: 3.5rem;
+  --alias-shell-header-height: 4rem;
   /* Space taken by the sticky header (scroll padding, navigation offset). AppShell overrides it on <html>
      with the measured height, which includes the offline banner when it is shown. */
   --alias-shell-header-offset: var(--alias-shell-header-height);
   --alias-scroll-padding-gap: 0.5rem;
-  --alias-shell-nav-width: 16rem;
+  --alias-shell-nav-width: 14.5rem;
+  --alias-shell-nav-item-height: 2.5rem;
   --alias-shell-content-max-width: 90rem;
+  --alias-shell-content-padding-block: 1.5rem;
+  /* Width of the zellige lattice at the end edge of the ink band */
+  --alias-zellige-band-width: 35rem;
+  --alias-logo-mark-width: 1.625rem;
+  --alias-page-title-size: 1.75rem;
 
   /* Overlays: dialogs and menus keep this total gap to the viewport edges (1rem each side) */
   --alias-overlay-viewport-gap: 2rem;
   --alias-dialog-width: 32rem;
-  --alias-drawer-width: 30rem;
+  --alias-drawer-width: 30.5rem;
+  --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
 
-  /* Data table */
-  --alias-table-row-height: 2.75rem;
-  --alias-table-header-bg: var(--alias-color-surface-sunken);
+  /* Data table and mobile cards (Médina comfortable rows: 52px) */
+  --alias-table-row-height: 3.25rem;
+  --alias-table-header-height: 2.5rem;
+  --alias-table-cell-padding-x: 1rem;
+  --alias-table-header-bg: var(--alias-color-surface-hover);
+  --alias-table-header-font: 0.8125rem;
+  --alias-card-padding: 0.875rem;
+  --alias-card-gap: 0.625rem;
+
+  /* Monograms (arch-shaped entity initials, round user initials): width; arch height = 1.15 x width */
+  --alias-monogram-sm: 1.875rem;
+  --alias-monogram-sm-font: 0.71875rem;
+  --alias-monogram-md: 2.125rem;
+  --alias-monogram-md-font: 0.75rem;
+  --alias-monogram-lg: 3.5rem;
+  --alias-monogram-lg-font: 1.125rem;
+  --alias-state-icon-size: 3rem;
+}
+
+/* Compact density (per-user choice, DensityProvider): tighter rows and controls, same targets >= 24px. */
+[data-density="compact"] {
+  --alias-control-height-md: 2.25rem;
+  --alias-shell-nav-item-height: 2.25rem;
+  --alias-shell-content-padding-block: 1rem;
+  --alias-table-row-height: 2.25rem;
+  --alias-table-header-height: 2.25rem;
+  --alias-table-cell-padding-x: 0.75rem;
+  --alias-card-padding: 0.625rem;
+  --alias-card-gap: 0.375rem;
+  --alias-monogram-sm: 1.5rem;
+  --alias-monogram-sm-font: 0.625rem;
 }
