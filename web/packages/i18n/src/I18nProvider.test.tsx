@@ -59,10 +59,23 @@ describe("I18nProvider", () => {
     expect(screen.getByTestId("label").textContent).toBe("اللغة");
     expect(screen.getByTestId("state").textContent).toBe("ar/rtl");
     expect(screen.getByTestId("amount").textContent).toContain("د.م.");
-    // Owner decision D-26: displayed amounts keep the same format, Latin digits and "MAD" in Arabic.
+    // Owner decisions D-26/D-28: Latin digits and "MAD" after the amount in Arabic, French separators.
     expect(screen.getByTestId("display-amount").textContent).toBe("4.862.300,50 MAD");
     expect(document.documentElement.lang).toBe("ar");
     expect(document.documentElement.dir).toBe("rtl");
+  });
+
+  it("formats amounts with English separators in English (D-28)", async () => {
+    const i18n = createI18n();
+    render(
+      <I18nProvider i18n={i18n}>
+        <Probe />
+      </I18nProvider>,
+    );
+    await act(async () => {
+      await i18n.changeLanguage("en");
+    });
+    expect(screen.getByTestId("display-amount").textContent).toBe("4,862,300.50 MAD");
   });
 
   it("reports keys that are missing in every locale", () => {

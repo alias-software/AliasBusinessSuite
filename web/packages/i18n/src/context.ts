@@ -30,7 +30,7 @@ type DateInput = Date | number | string;
 
 /**
  * `Intl` formatters bound to the current UI locale (numbers, MAD currency, dates). `amount` is the display
- * format of amounts ("4.862.300 MAD", owner decision D-26), the same in every locale.
+ * format of amounts ("4.862.300 MAD" in fr/ar, "4,862,300 MAD" in en; owner decisions D-26, D-28).
  */
 export function useFormatters() {
   const { locale } = useLocale();
@@ -40,7 +40,7 @@ export function useFormatters() {
         formatNumber(value, locale, options),
       currency: (amount: number, currency?: string, options?: FormatOptions) =>
         formatCurrency(amount, locale, currency, options),
-      amount: (amount: number, currency?: string) => formatAmount(amount, currency),
+      amount: (amount: number, currency?: string) => formatAmount(amount, currency, locale),
       date: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>
         formatDate(value, locale, options),
       dateTime: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>

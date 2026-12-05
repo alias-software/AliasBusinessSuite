@@ -99,34 +99,54 @@ export function formatCurrency(
   );
 }
 
-// Display format of amounts (owner decision D-26): "4.862.300 MAD", "4.862.300,50 MAD". The digits and the
-// grouping positions come from Intl (`en` with Latin digits groups every three digits, in every ICU version);
-// the separators are mapped here, so the string does not depend on the CLDR data of the runtime (e.g. the
-// narrow no-break space of fr-FR or the "د.م." symbol of ar-MA).
-const amountSeparators: Readonly<Partial<Record<Intl.NumberFormatPartTypes, string>>> = {
-  group: ".",
-  decimal: ",",
+// Display format of amounts (owner decisions D-26, D-28): "4.862.300,50 MAD" in French and Arabic,
+// "4,862,300.50 MAD" in English — the ISO code after the amount and Latin digits everywhere. The digits and
+// the grouping positions come from Intl (`en` with Latin digits groups every three digits, in every ICU
+// version); the separators are set here per locale, so the string does not depend on the CLDR data of the
+// runtime (e.g. the narrow no-break space of fr-FR or the "د.م." symbol of ar-MA).
+const amountSeparators: Readonly<
+  Record<Locale, { readonly group: string; readonly decimal: string }>
+> = {
+  fr: { group: ".", decimal: "," },
+  ar: { group: ".", decimal: "," },
+  en: { group: ",", decimal: "." },
 };
 const currencyCode = /^[A-Z]{3}$/;
 
 /**
- * Formats an amount for display, identical in every UI locale (owner decision D-26, to be confirmed for
- * en/ar): a dot between thousands, Latin digits, the ISO 4217 code after a space, no decimals for a whole
- * amount and two decimals after a comma otherwise (rounded to the hundredth first). Negative amounts start
- * with "-". In right-to-left text, render it isolated left-to-right (the `Amount` component of @alias/ui).
+ * Formats an amount for display (owner decisions D-26, D-28): Latin digits, thousands grouped, the ISO 4217
+ * code after a space, no decimals for a whole amount and two decimals otherwise — "4.862.300 MAD" /
+ * "4.862.300,50 MAD" in French and Arabic, "4,862,300 MAD" / "4,862,300.50 MAD" in English. Negative
+ * amounts start with "-". In right-to-left text, render it isolated left-to-right (`Amount` in @alias/ui).
+ *
+ * The input must already be an amount in centimes precision (a decimal value from the API, rounded to the
+ * hundredth). Binary floating point cannot represent most half-centimes exactly, so a value such as
+ * `1.005` is not rounded "half up" here: do money arithmetic on the server or in integer centimes.
  */
-export function formatAmount(amount: number, currency: string = defaultCurrency): string {
+export function formatAmount(
+  amount: number,
+  currency: string = defaultCurrency,
+  locale: Locale = "fr",
+): string {
   if (!Number.isFinite(amount)) throw new RangeError(`Invalid amount: ${String(amount)}`);
   if (!currencyCode.test(currency)) throw new RangeError(`Invalid currency code: ${currency}`);
   const hundredths = Math.round(Math.abs(amount) * 100);
+  if (!Number.isFinite(hundredths)) throw new RangeError(`Amount too large: ${String(amount)}`);
   const decimals = hundredths % 100 === 0 ? 0 : 2;
+  const separators = amountSeparators[locale];
   const digits = numberFormat("en-u-nu-latn", {
     useGrouping: true,
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })
     .formatToParts(hundredths / 100)
-    .map((part) => amountSeparators[part.type] ?? part.value)
+    .map((part) =>
+      part.type === "group"
+        ? separators.group
+        : part.type === "decimal"
+          ? separators.decimal
+          : part.value,
+    )
     .join("");
   return `${amount < 0 && hundredths > 0 ? "-" : ""}${digits} ${currency}`;
 }

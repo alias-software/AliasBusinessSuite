@@ -96,7 +96,7 @@ describe("formatDate", () => {
   });
 });
 
-describe("formatAmount (owner decision D-26: 4.862.300 MAD)", () => {
+describe("formatAmount (owner decisions D-26, D-28: 4.862.300 MAD; en 4,862,300 MAD)", () => {
   it("groups thousands with a dot and puts the currency code after, without decimals for whole amounts", () => {
     expect(formatAmount(4862300)).toBe("4.862.300 MAD");
     expect(formatAmount(612400)).toBe("612.400 MAD");
@@ -134,5 +134,30 @@ describe("formatAmount (owner decision D-26: 4.862.300 MAD)", () => {
 
   it("does not depend on the ICU grouping data of the runtime (large values)", () => {
     expect(formatAmount(1234567890123)).toBe("1.234.567.890.123 MAD");
+  });
+
+  it("uses locale separators with the ISO code after, Latin digits (D-28)", () => {
+    expect(formatAmount(4862300.5, "MAD", "fr")).toBe("4.862.300,50 MAD");
+    expect(formatAmount(4862300, "MAD", "fr")).toBe("4.862.300 MAD");
+    expect(formatAmount(4862300.5, "MAD", "ar")).toBe("4.862.300,50 MAD");
+    expect(formatAmount(4862300, "MAD", "ar")).toBe("4.862.300 MAD");
+    expect(formatAmount(4862300.5, "MAD", "en")).toBe("4,862,300.50 MAD");
+    expect(formatAmount(4862300, "MAD", "en")).toBe("4,862,300 MAD");
+    expect(formatAmount(-1500.5, "MAD", "en")).toBe("-1,500.50 MAD");
+    // French by default.
+    expect(formatAmount(1234)).toBe(formatAmount(1234, "MAD", "fr"));
+  });
+
+  it("pins the half-centime behaviour: inputs must already be rounded to the centime", () => {
+    // Rounding is Math.round(|amount| × 100) in binary floating point: 0.005 × 100 = 0.5 rounds up,
+    // 1.005 × 100 = 100.49999999999999 rounds down, 2.675 × 100 = 267.5 rounds up.
+    expect(formatAmount(0.005)).toBe("0,01 MAD");
+    expect(formatAmount(1.005)).toBe("1 MAD");
+    expect(formatAmount(2.675)).toBe("2,68 MAD");
+  });
+
+  it("rejects amounts too large to count in centimes", () => {
+    expect(() => formatAmount(1e307)).toThrow(RangeError);
+    expect(() => formatAmount(-Number.MAX_VALUE)).toThrow(RangeError);
   });
 });
