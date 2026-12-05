@@ -15,3 +15,8 @@ vulnerabilities:
       - pkg:npm/cross-spawn@7.0.6
     expired_at: 2026-12-12T23:59:59Z
     statement: "EX-04 (Control Room D-27): cross-spawn 7.0.6 via ESLint 10.14.0 dev tooling only; ESLint spawns fixed commands; upgrade to 7.1.0 on 2026-12-12"
+  - id: CVE-2026-137198
+    purls:
+      - pkg:npm/cross-spawn@7.0.6
+    expired_at: 2026-12-12T23:59:59Z
+    statement: "EX-04 (Control Room D-27 amended 2026-12-05): cross-spawn 7.0.6 via ESLint 10.14.0 dev tooling only; ESLint spawns fixed commands; upgrade to 7.1.0 on 2026-12-12"

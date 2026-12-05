@@ -40,7 +40,7 @@
     },
     {
       "id": "EX-04",
-      "title": "cross-spawn 7.0.6 (CVE-2026-137199, Critical) in ESLint development tooling",
+      "title": "cross-spawn 7.0.6 (CVE-2026-137199 Critical, CVE-2026-137198 High) in ESLint development tooling",
       "approved": "2026-12-02",
       "approver": "product owner (Control Room D-27)",
       "expires": "2026-12-12",
@@ -49,10 +49,16 @@
         "file": "pnpm-lock.yaml",
         "pattern": "^  cross-spawn@7\\.0\\."
       },
-      "trivyIgnore": {
-        "id": "CVE-2026-137199",
-        "purl": "pkg:npm/cross-spawn@7.0.6"
-      }
+      "trivyIgnore": [
+        {
+          "id": "CVE-2026-137199",
+          "purl": "pkg:npm/cross-spawn@7.0.6"
+        },
+        {
+          "id": "CVE-2026-137198",
+          "purl": "pkg:npm/cross-spawn@7.0.6"
+        }
+      ]
     }
   ]
 }
