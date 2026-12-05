@@ -60,6 +60,8 @@ interface HorizontalOverflow {
   readonly overflowing: boolean;
   /** Content remains beyond the end edge (right in LTR, left in RTL, where `scrollLeft` is negative). */
   readonly hiddenEnd: boolean;
+  /** Height of the bottom border plus a classic horizontal scrollbar (px); the fade stays off the track. */
+  readonly bottomInset: number;
 }
 
 /**
@@ -72,16 +74,21 @@ function useHorizontalOverflow(
   const [state, setState] = useState<HorizontalOverflow>(() => ({
     overflowing: typeof ResizeObserver === "undefined",
     hiddenEnd: false,
+    bottomInset: 1,
   }));
   const measure = useCallback(() => {
     if (!element) return;
     const overflowing = element.scrollWidth > element.clientWidth;
     const remaining = element.scrollWidth - element.clientWidth - Math.abs(element.scrollLeft);
     const hiddenEnd = overflowing && remaining > 1;
+    // offsetHeight - clientHeight = both borders + the scrollbar track (0 with overlay scrollbars).
+    const bottomInset = Math.max(1, element.offsetHeight - element.clientHeight - 1);
     setState((previous) =>
-      previous.overflowing === overflowing && previous.hiddenEnd === hiddenEnd
+      previous.overflowing === overflowing &&
+      previous.hiddenEnd === hiddenEnd &&
+      previous.bottomInset === bottomInset
         ? previous
-        : { overflowing, hiddenEnd },
+        : { overflowing, hiddenEnd, bottomInset },
     );
   }, [element]);
   useEffect(() => {
@@ -152,7 +159,7 @@ export function DataTable<TRow extends RowData>({
   // then scroll it); otherwise it is not an extra tab stop.
   // Review F1: a fade on the end edge shows that more columns follow (decorative; the region is named and
   // focusable for keyboard scrolling).
-  const [{ overflowing: scrollable, hiddenEnd }, updateOverflow] = useHorizontalOverflow(scroller);
+  const [{ overflowing: scrollable, hiddenEnd, bottomInset }, updateOverflow] = useHorizontalOverflow(scroller);
   const announce = useAnnounce();
   const statusRef = useRef<HTMLParagraphElement>(null);
   const loadingText = t("table.loading");
@@ -183,7 +190,7 @@ export function DataTable<TRow extends RowData>({
               ref={setScroller}
               {...(scrollable ? { role: "region", "aria-label": caption, tabIndex: 0 } : {})}
               onScroll={updateOverflow}
-              className="hidden overflow-x-auto rounded-container border border-border bg-surface md:block"
+              className="overflow-x-auto rounded-container border border-border bg-surface"
             >
               {/* Médina sheet: sand header row, ink-navy headings, warm hairlines between rows. */}
               <table className="w-full border-collapse text-sm">
@@ -256,7 +263,12 @@ export function DataTable<TRow extends RowData>({
               <div
                 aria-hidden="true"
                 data-alias-scroll-fade=""
-                className="pointer-events-none absolute inset-y-px end-px w-12 rounded-e-container from-surface to-transparent ltr:bg-linear-to-l rtl:bg-linear-to-r"
+                style={{ insetBlockEnd: `${String(bottomInset)}px` }}
+                className={cn(
+                  "pointer-events-none absolute top-px end-px w-12 from-surface to-transparent ltr:bg-linear-to-l rtl:bg-linear-to-r",
+                  // Above a classic scrollbar track only the top corner meets the sheet's rounded edge.
+                  bottomInset > 1 ? "rounded-se-container" : "rounded-e-container",
+                )}
               />
             ) : null}
           </div>

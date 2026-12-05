@@ -93,6 +93,35 @@ describe("F1 — end-edge fade while the table scrolls", () => {
   );
 });
 
+describe("R4-N2 — the fade stays off a classic scrollbar track", () => {
+  it("ends above the scrollbar (border + track), and at the border with overlay scrollbars", () => {
+    ResizeObserverMock.instances.length = 0;
+    vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+    const { container } = renderWithI18n(
+      <DataTable columns={columns} data={rows} getRowId={(r) => r.id} caption="Comptes" />,
+    );
+    const element = scroller(container);
+    overflowing(element, 1000, 600);
+    // 1px borders + a 15px track: offsetHeight 300, clientHeight 283.
+    Object.defineProperty(element, "offsetHeight", { configurable: true, value: 300 });
+    Object.defineProperty(element, "clientHeight", { configurable: true, value: 283 });
+    act(() => {
+      for (const observer of ResizeObserverMock.instances) observer.trigger();
+    });
+    const edge = fade(container) as HTMLElement | null;
+    expect(edge?.style.insetBlockEnd).toBe("16px");
+    expect(edge?.className).toMatch(/\brounded-se-container\b/);
+
+    Object.defineProperty(element, "clientHeight", { configurable: true, value: 298 });
+    act(() => {
+      for (const observer of ResizeObserverMock.instances) observer.trigger();
+    });
+    const overlay = fade(container) as HTMLElement | null;
+    expect(overlay?.style.insetBlockEnd).toBe("1px");
+    expect(overlay?.className).toMatch(/\brounded-e-container\b/);
+  });
+});
+
 describe("F1 — columns hidden below a width", () => {
   it("hides the header and cells below the breakpoint, keeps them in the mobile cards", () => {
     renderWithI18n(
