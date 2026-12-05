@@ -20,6 +20,8 @@
 
   /* Ink — the navy of the header band, headings and primary actions */
   --alias-ink-200: #c9d6e8;
+  /* Control borders on the band: the mockup's ink-400 is 2.71:1 on ink-800 (hover); ink-300 keeps 3:1. */
+  --alias-ink-300: #6a87b4;
   --alias-ink-400: #5a78a6;
   --alias-ink-600: #2b4a78;
   --alias-ink-700: #25436f;
@@ -154,7 +156,7 @@
   --alias-color-ink-raised: var(--alias-ink-800);
   --alias-color-on-ink: var(--alias-white);
   --alias-color-on-ink-muted: var(--alias-ink-200);
-  --alias-color-ink-border: var(--alias-ink-400);
+  --alias-color-ink-border: var(--alias-ink-300);
   --alias-color-ink-pattern: var(--alias-ink-700);
   --alias-color-ink-pattern-strong: var(--alias-ink-600);
   --alias-color-focus-on-ink: var(--alias-sky-400);
@@ -190,39 +192,39 @@
 /* Ink band: light-on-navy re-mapping of the semantic tokens, so the shared controls (ghost buttons, menus
    triggers, inputs) render correctly inside the header without variants. Focus turns sky (6.8:1). */
 [data-surface="ink"] {
-  --alias-color-surface: var(--alias-ink-900);
-  --alias-color-surface-hover: var(--alias-ink-800);
-  --alias-color-surface-sunken: var(--alias-ink-800);
-  --alias-color-fg: var(--alias-white);
-  --alias-color-fg-strong: var(--alias-white);
-  --alias-color-fg-muted: var(--alias-ink-200);
-  --alias-color-fg-subtle: var(--alias-ink-200);
-  --alias-color-fg-link: var(--alias-sky-400);
-  --alias-color-border: var(--alias-ink-400);
-  --alias-color-border-input: var(--alias-ink-400);
-  --alias-color-action: var(--alias-sky-400);
+  --alias-color-surface: var(--alias-color-ink);
+  --alias-color-surface-hover: var(--alias-color-ink-raised);
+  --alias-color-surface-sunken: var(--alias-color-ink-raised);
+  --alias-color-fg: var(--alias-color-on-ink);
+  --alias-color-fg-strong: var(--alias-color-on-ink);
+  --alias-color-fg-muted: var(--alias-color-on-ink-muted);
+  --alias-color-fg-subtle: var(--alias-color-on-ink-muted);
+  --alias-color-fg-link: var(--alias-color-focus-on-ink);
+  --alias-color-border: var(--alias-color-ink-border);
+  --alias-color-border-input: var(--alias-color-ink-border);
+  --alias-color-action: var(--alias-color-accent);
   --alias-color-action-hover: var(--alias-sky-300);
-  --alias-color-on-action: var(--alias-ink-900);
-  --alias-color-focus: var(--alias-sky-400);
+  --alias-color-on-action: var(--alias-color-ink);
+  --alias-color-focus: var(--alias-color-focus-on-ink);
 }
 
 /* The same band below the tablet width only (mobile page header continues the ink header, mockup B-mobile). */
 @media (width < 48rem) {
   [data-surface="ink-until-md"] {
-    --alias-color-surface: var(--alias-ink-900);
-    --alias-color-surface-hover: var(--alias-ink-800);
-    --alias-color-surface-sunken: var(--alias-ink-800);
-    --alias-color-fg: var(--alias-white);
-    --alias-color-fg-strong: var(--alias-white);
-    --alias-color-fg-muted: var(--alias-ink-200);
-    --alias-color-fg-subtle: var(--alias-ink-200);
-    --alias-color-fg-link: var(--alias-sky-400);
-    --alias-color-border: var(--alias-ink-400);
-    --alias-color-border-input: var(--alias-ink-400);
-    --alias-color-action: var(--alias-sky-400);
+    --alias-color-surface: var(--alias-color-ink);
+    --alias-color-surface-hover: var(--alias-color-ink-raised);
+    --alias-color-surface-sunken: var(--alias-color-ink-raised);
+    --alias-color-fg: var(--alias-color-on-ink);
+    --alias-color-fg-strong: var(--alias-color-on-ink);
+    --alias-color-fg-muted: var(--alias-color-on-ink-muted);
+    --alias-color-fg-subtle: var(--alias-color-on-ink-muted);
+    --alias-color-fg-link: var(--alias-color-focus-on-ink);
+    --alias-color-border: var(--alias-color-ink-border);
+    --alias-color-border-input: var(--alias-color-ink-border);
+    --alias-color-action: var(--alias-color-accent);
     --alias-color-action-hover: var(--alias-sky-300);
-    --alias-color-on-action: var(--alias-ink-900);
-    --alias-color-focus: var(--alias-sky-400);
+    --alias-color-on-action: var(--alias-color-ink);
+    --alias-color-focus: var(--alias-color-focus-on-ink);
   }
 }
 

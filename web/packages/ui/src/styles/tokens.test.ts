@@ -103,6 +103,8 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["on-ink", "ink-raised"],
     ["on-ink-muted", "ink"],
     ["on-ink-muted", "ink-raised"],
+    ["on-ink-muted", "ink-pattern"],
+    ["on-ink-muted", "ink-pattern-strong"],
     ["on-monogram", "monogram"],
     ["on-ink", "ink-pattern"],
   ])("text %s on %s >= 4.5:1", (foreground, background) => {
@@ -124,6 +126,12 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["focus-on-ink", "ink"],
     ["focus-on-ink", "ink-raised"],
     ["ink-border", "ink"],
+    ["ink-border", "ink-raised"],
+    ["border-input", "surface-sunken"],
+    // Text and focus over the zellige lines of the ink band (review F5).
+    ["focus-on-ink", "ink-pattern"],
+    ["focus-on-ink", "ink-pattern-strong"],
+    ["accent", "ink-pattern-strong"],
   ])("UI component %s on %s >= 3:1", (foreground, background) => {
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(3);
   });
@@ -147,6 +155,9 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     ["focus", "surface"],
     ["focus", "surface-hover"],
     ["border-input", "surface"],
+    // Secondary button hover inside the band (review F4).
+    ["border-input", "surface-hover"],
+    ["border-input", "surface-sunken"],
     ["action", "surface"],
   ])("ink band: UI component %s on %s >= 3:1", (foreground, background) => {
     expect(contrast(foreground, background, ink)).toBeGreaterThanOrEqual(3);
