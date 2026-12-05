@@ -81,7 +81,11 @@ function StatusBadge({ status }: { readonly status: AccountStatus }) {
 function Revenue({ account }: { readonly account: FixtureAccount }) {
   const { t } = useTranslation("fixture");
   return account.revenue === undefined ? (
-    <span aria-label={t("table.noRevenue")}>—</span>
+    // Review N-7: the dash is decorative; the meaning is visually hidden text.
+    <span>
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">{t("table.noRevenue")}</span>
+    </span>
   ) : (
     <Amount value={account.revenue} className="font-semibold text-fg-strong" />
   );

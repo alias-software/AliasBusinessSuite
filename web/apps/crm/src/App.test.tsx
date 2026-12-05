@@ -3,7 +3,7 @@ import { uiResources } from "@alias/ui";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import { crmResources } from "./i18n";
 
@@ -16,6 +16,10 @@ function renderApp() {
   });
   return { i18n, ...render(<App i18n={i18n} />) };
 }
+
+afterEach(() => {
+  window.localStorage.clear();
+});
 
 describe("CRM App", () => {
   it("starts in French, left-to-right, inside the ALIAS shell", () => {
@@ -53,19 +57,12 @@ describe("CRM App", () => {
   });
 
   it("switches to the compact display from the header with the keyboard and remembers it", async () => {
-    window.localStorage.clear();
     const user = userEvent.setup();
     const first = renderApp();
     const shell = screen.getByRole("banner").parentElement;
     expect(shell?.dataset["density"]).toBe("comfortable");
-    // Tab order: skip link, wordmark, language switcher, display preferences.
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Préférences d'affichage" }),
-    );
+    // Review N-6: focus the control directly (the tab order is covered by the language test).
+    screen.getByRole("button", { name: "Préférences d'affichage" }).focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{ArrowDown}{Enter}");
     expect(shell?.dataset["density"]).toBe("compact");
@@ -75,7 +72,6 @@ describe("CRM App", () => {
     // Reloaded: the choice is kept (per browser until sign-in provides a user id).
     renderApp();
     expect(screen.getByRole("banner").parentElement?.dataset["density"]).toBe("compact");
-    window.localStorage.clear();
   });
 
   it("names the product next to the wordmark (label in name)", () => {
