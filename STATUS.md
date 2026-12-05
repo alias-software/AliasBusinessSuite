@@ -64,7 +64,16 @@
   - Code review: APPROVE WITH NITS. L-1: fixture classes in the prod CSS. L-2: float rounding. N-1…N-7.
   - Security: no Critical/High/Medium. SR-1 (Low): opaque user id in the storage key. SR-2 (Low): dist guard for the fixture. SR-3 (Low): fictional ICE numbers and names. SR-4…7 (Info).
   - QA: all criteria covered, no regressions. **F1 (Medium):** the table overflows about 16px at 1440 px, fr/en comfortable. F2–F5 (Low), F6–F8 (Info).
-  - All of the above (except the deferred N-2, N-4 and N-5) were sent to frontend-ui as one fix round. It was STILL RUNNING at handover, status open.
+  - All of the above (except the deferred N-2, N-4 and N-5) were sent to frontend-ui as one fix round. The agent PAUSED at the usage guard before any edit; the worktree is clean at dd02800. Status: open. Its plan, in commit order:
+    1. formatAmount half-centime test, isFinite guard, JSDoc.
+    2. Ink tokens: a lighter ink-border at least 3:1 on ink-800/900; the ink scopes use the semantic ink tokens; extra contrast pairs.
+    3. F1: cell padding below 2xl, name truncation, end-edge fade (RTL-safe). F3: nowrap city. F2: filters stacked until lg.
+    4. F7 label order.
+    5. SR-1 JSDoc (opaque id, no hashing).
+    6. `@source not` for the fixtures, `scripts/check-dist.mjs` in the CRM build, no-restricted-imports.
+    7. Fictional ICE numbers and names in the fixture and the mockups.
+    8. N-6 / N-7.
+    9. Screenshots and DOM measurements at 1280/1440/768 with a CDP script (`scratchpad/cdp.mjs`, may be lost), then handover §10.
 - **Decisions (owner):** D-27 amended 2026-12-05: EX-04 also covers CVE-2026-137198 (Control Room card updated, v2).
 - **Owner questions still open (from the restyle agent):** (1) is the amount format the same in en/ar (the Arabic mockup showed `د.م.`)? (2) mobile navigation: drawer (implemented) or the mockup's bottom tab bar? (3) are global search, notifications, the ERP sync card and nav counts T07b/T08 scope? (4) final approval of the Médina tokens at the end-of-M1 review. From the architect (2 Dec): should PP-14 hold code signing, or should it get its own gate? Should signing prices go with the CLI design pack?
 - **Next task:**
