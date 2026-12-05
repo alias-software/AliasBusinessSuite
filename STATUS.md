@@ -1,6 +1,6 @@
 # Project status
 
-## Current state (2026-12-02 — PAUSED by owner; see the 2026-12-02 handover first: D-27/EX-04 + T07a at 1d4a17a)
+## Current state (2026-12-05 — usage 68%, pausing; read the 2026-12-05 handover first: EX-04 branch + T07a Médina at dd02800, fix round in progress)
 - **M1 in progress** (started 27 Nov; target 11 Dec, contingency to 15 Dec per D-15). Architecture accepted (ADR-0001…0009, 0012 in principle). Repo: https://github.com/alias-software/AliasBusinessSuite (private, GitHub Free: owner merges every PR; agents are denied merges).
 - **Done:** T01 scaffold + 19 CI gates — PR #2 merged (1cd28dd). **T02 database — PR #5 squash-merged by the owner 2026-11-29 13:27 UTC (c142f65).** **D-20 .NET pin + D-21 gates — PR #6 merged (a1bdf58). Dependabot PR #4 (Mvc.Testing 10.0.15, tests only) merged by owner on lead advice (ff074fc); main CI on ff074fc **PASS** (GitHub Actions).** Dependabot PR #3 (eslint 10.15 + TypeScript 7.0.2 major) NOT merged: CI fails (web lint), TS major needs its own approval, conflicts with T07a — revisit after T07a merges (eslint bump may fix EX-03 minimatch).
 - **T02 database (branch `m1/02-schema`, **PR #5** https://github.com/alias-software/AliasBusinessSuite/pull/5 — GitHub Actions `deterministic gates` PASS in 5m46s on 53eccc2):** five review rounds done (T02-handover.md "Review round 1–4" + final checks). Round 3 found 1 HIGH (R3-01, superuser connection reading migrator-owned objects) → fixed 157007b plus search_path pin, event-trigger checks; round 4 Lows fixed 6297a18/0483201 (required vs allowed default ACLs, `event_triggers=off` on PG17+, SQL invariant test). Final checks: code APPROVE WITH NITS, security no Critical/High. **Lead-verified on 5f9765c: `bash scripts/ci.sh` PASS 19/19, `pwsh -NoProfile -File scripts/ci.ps1` PASS 19/19, dotnet test 128 / 0 failed.** MERGED (c142f65). Follow-ups (in handover): T03 MANDATORY host-startup assertion `SHOW session_replication_role = origin`; F-6 for T06; R3-3 + R5-01/R5-02/R5-03/N-a/N-b.
@@ -38,6 +38,40 @@
 - Weekly capacity review (D-06): one human owner, 15–20 h/week.
 
 ## Handovers (newest first)
+
+### 2026-12-05 — M1 T07a Médina restyle + EX-04 (D-27) — branches `m1/07a-web-foundation`, `m1/ex-04-cross-spawn`, `m1/status-after-d20`
+- **Completed:**
+  - Stale agent worktree removed (it was clean, at ff074fc = origin/main). Local main fast-forwarded to ff074fc. Harness `isolation: worktree` fails on this machine (path check `d:\` vs `D:/`), so worktrees are now created manually with `git worktree add` (`.claude/worktrees/ex-04`).
+  - **EX-04 (devops, worktree `.claude/worktrees/ex-04`, branch `m1/ex-04-cross-spawn` from ff074fc, NOT pushed):**
+    - `.trivyignore.yaml` lists CVE-2026-137199 (and, since the 5 Dec owner amendment, CVE-2026-137198) only for `pkg:npm/cross-spawn@7.0.6`, with `expired_at 2026-12-12T23:59:59Z`. Trivy 0.76.2 treats a date-only value as 00:00 UTC, so the time is needed.
+    - The file is applied only to the HIGH,CRITICAL convert step, with `--show-suppressed`. Every other Trivy run passes `--ignorefile=`, so ignore files stay off there.
+    - A guard in `check-exceptions.mjs` (`--trivy-ignore`) fails on any undeclared id, an unversioned or other purl, a late or missing expired_at, any other ignore mechanism, or env/flags.
+    - Added: exceptions.json EX-04, the REVIEW-GATES §5 row (the EX-03 condition 7 wording amended), DEPENDENCIES §7.5 (also minimatch CVE-2026-140006, MEDIUM, visible).
+    - Commits 97fb6af, 8bb0759, ed3fd3f, 276e7e5 (amendment).
+    - Production-artefact evidence: `pnpm why cross-spawn -r --prod` is empty; 0 hits in web dist, Crm.Host Release bin, or dotnet publish.
+  - **T07a Médina restyle (frontend-ui, HEAD dd02800, NOT pushed):**
+    - Medina tokens added. The input border was darkened from #9C907B to #8C806B for 3:1.
+    - `formatAmount` gives `4.862.300 MAD` / `4.862.300,50 MAD`, with Latin digits, identical in fr/en/ar, inside `<bdi dir=ltr>`.
+    - DensityProvider: comfortable by default, compact per user in localStorage `alias.ui.density:<userId>`, toggled from the UserMenu.
+    - New components: Monogram, Zellige, PageHeader, Badge, Amount.
+    - Dev-only fixture `/fixtures/medina.html`. Mockups copied to `docs/design/medina/`.
+    - Commits a4f4cfd…dd02800. Screenshots are in `.claude/worktrees/m1-07a/artifacts/medina/` (git-ignored).
+- **Commands run and actual results:**
+  - EX-04 on ed3fd3f (devops, full clone): `bash scripts/ci.sh` → **CI RESULT: FAIL (1 of 19)**; `pwsh … ci.ps1` → **FAIL (1 of 19)**. The only failure was trivy HIGH = CVE-2026-137198, not yet covered at that point. CVE-2026-137199 showed as suppressed. 18 gates PASS, dotnet test included. Negative tests (a)–(h) and the extras all behave as specified (devops report). The re-run after amendment 276e7e5 has NO RESULT YET: the agent is still running.
+  - T07a dd02800 (QA agent, worktree): format:check / lint / typecheck / build exit 0; **web tests 347 passed / 0 failed** (was 269). The lead's ci.sh + ci.ps1 from a full clone of dd02800 (`scratchpad/t07a-ci`) were STILL RUNNING at handover, so there is no result. Trivy will fail until EX-04 is merged and T07a is rebased.
+  - T07a 1d4a17a: the CI run was stopped by the 2 Dec pause and has NO RESULT.
+- **Review findings (Médina, 1d4a17a..dd02800):**
+  - Code review: APPROVE WITH NITS. L-1: fixture classes in the prod CSS. L-2: float rounding. N-1…N-7.
+  - Security: no Critical/High/Medium. SR-1 (Low): opaque user id in the storage key. SR-2 (Low): dist guard for the fixture. SR-3 (Low): fictional ICE numbers and names. SR-4…7 (Info).
+  - QA: all criteria covered, no regressions. **F1 (Medium):** the table overflows about 16px at 1440 px, fr/en comfortable. F2–F5 (Low), F6–F8 (Info).
+  - All of the above (except the deferred N-2, N-4 and N-5) were sent to frontend-ui as one fix round. It was STILL RUNNING at handover, status open.
+- **Decisions (owner):** D-27 amended 2026-12-05: EX-04 also covers CVE-2026-137198 (Control Room card updated, v2).
+- **Owner questions still open (from the restyle agent):** (1) is the amount format the same in en/ar (the Arabic mockup showed `د.م.`)? (2) mobile navigation: drawer (implemented) or the mockup's bottom tab bar? (3) are global search, notifications, the ERP sync card and nav counts T07b/T08 scope? (4) final approval of the Médina tokens at the end-of-M1 review. From the architect (2 Dec): should PP-14 hold code signing, or should it get its own gate? Should signing prices go with the CLI design pack?
+- **Next task:**
+  1. Collect the devops amendment result and the frontend-ui fix-round result. Ask QA to re-check F1 and code review to do a quick diff check.
+  2. Get an independent security + code review of EX-04, then push and open the PR for the owner.
+  3. After EX-04 is merged, rebase T07a and run ci.sh + ci.ps1 from a full clone. Then push and open the T07a PR.
+  4. **12 Dec:** upgrade cross-spawn to 7.1.0 and remove EX-04.
 
 ### 2026-12-02 — PAUSED by the owner — D-25 docs (PR #8), T07a rounds 2–3, new CVE (D-27 → EX-04)
 - **Control Room** read at start: no new owner messages; D-25/D-26 already acknowledged. New card **D-27** written (answered + acknowledged).
