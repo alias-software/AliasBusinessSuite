@@ -1,0 +1,74 @@
+{
+  "title": "معاينة المدينة (بيانات تطوير)",
+  "nav": {
+    "dashboard": "لوحة القيادة",
+    "accounts": "الحسابات",
+    "contacts": "جهات الاتصال",
+    "leads": "العملاء المحتملون",
+    "opportunities": "الفرص",
+    "quotes": "عروض الأسعار",
+    "tasks": "المهام",
+    "activities": "الأنشطة",
+    "reports": "التقارير"
+  },
+  "user": {
+    "role": "مسؤولة المبيعات"
+  },
+  "page": {
+    "title": "حسابات العملاء",
+    "description": "{{accounts}} حسابًا يتابعها {{reps}} مندوبين",
+    "import": "استيراد",
+    "create": "حساب جديد"
+  },
+  "views": {
+    "label": "العروض المحفوظة",
+    "all": "الكل",
+    "mine": "حساباتي",
+    "atRisk": "معرّضة للخطر",
+    "idle": "دون نشاط 30 يومًا"
+  },
+  "toolbar": {
+    "search": "ابحث عن حساب",
+    "searchPlaceholder": "الاسم أو ICE أو المدينة"
+  },
+  "table": {
+    "caption": "حسابات العملاء",
+    "account": "الحساب",
+    "stage": "المرحلة",
+    "revenue": "رقم المعاملات 12 شهرًا",
+    "city": "المدينة",
+    "ice": "ICE",
+    "rep": "المندوب",
+    "lastActivity": "آخر نشاط",
+    "noRevenue": "لا يوجد رقم معاملات"
+  },
+  "status": {
+    "active": "عميل نشط",
+    "negotiation": "تفاوض",
+    "prospect": "عميل محتمل مؤهل",
+    "atRisk": "معرّض للخطر",
+    "inactive": "غير نشط"
+  },
+  "sector": {
+    "packaging": "تغليف كرتوني",
+    "produce": "حوامض وخضر",
+    "plastics": "حقن البلاستيك",
+    "logistics": "نقل وتخزين",
+    "textile": "نسيج",
+    "hospitality": "فندقة",
+    "building": "مواد البناء",
+    "pharma": "توزيع صيدلاني"
+  },
+  "city": {
+    "casablanca": "الدار البيضاء",
+    "agadir": "أكادير",
+    "tangier": "طنجة",
+    "fes": "فاس",
+    "marrakech": "مراكش",
+    "oujda": "وجدة",
+    "rabat": "الرباط"
+  },
+  "card": {
+    "meta": "{{city}}، {{rep}}"
+  }
+}
