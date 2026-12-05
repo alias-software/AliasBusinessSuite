@@ -75,7 +75,12 @@
     8. N-6 / N-7.
     9. Screenshots and DOM measurements at 1280/1440/768 with a CDP script (`scratchpad/cdp.mjs`, may be lost), then handover §10.
 - **Decisions (owner):** D-27 amended 2026-12-05: EX-04 also covers CVE-2026-137198 (Control Room card updated, v2).
-- **Owner questions still open (from the restyle agent):** (1) is the amount format the same in en/ar (the Arabic mockup showed `د.م.`)? (2) mobile navigation: drawer (implemented) or the mockup's bottom tab bar? (3) are global search, notifications, the ERP sync card and nav counts T07b/T08 scope? (4) final approval of the Médina tokens at the end-of-M1 review. From the architect (2 Dec): should PP-14 hold code signing, or should it get its own gate? Should signing prices go with the CLI design pack?
+- **D-28 (owner delegated to the lead, 2026-12-05: "do what most businesses do"), decided by the lead and recorded on Control Room card D-28:**
+  1. Amounts use `MAD` in every locale, with locale separators: fr and ar `4.862.300,50 MAD` (Latin digits), en `4,862,300.50 MAD`. TODO: change formatAmount for en in the Médina fix round.
+  2. Mobile gets a bottom tab bar (4 sections plus "Plus", which opens the drawer), built in T07b.
+  3. Search, notifications, the ERP sync card and nav counts go to T07b/T08, each once its API exists.
+  4. New gate **PP-16 signed release artefacts**, separate from PP-14. TODO: the architect registers it in REVIEW-GATES and ADR-0013 §2. Providers and prices come with the CLI design pack after M1; no purchase without approval.
+- **Superseded by D-28. Owner questions that were open (from the restyle agent):** (1) is the amount format the same in en/ar (the Arabic mockup showed `د.م.`)? (2) mobile navigation: drawer (implemented) or the mockup's bottom tab bar? (3) are global search, notifications, the ERP sync card and nav counts T07b/T08 scope? (4) final approval of the Médina tokens at the end-of-M1 review. From the architect (2 Dec): should PP-14 hold code signing, or should it get its own gate? Should signing prices go with the CLI design pack?
 - **Next task:**
   1. Collect the devops amendment result and the frontend-ui fix-round result. Ask QA to re-check F1 and code review to do a quick diff check.
   2. Get an independent security + code review of EX-04, then push and open the PR for the owner.
