@@ -52,6 +52,39 @@ describe("CRM App", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /تغيير اللغة/ }));
   });
 
+  it("switches to the compact display from the header with the keyboard and remembers it", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const first = renderApp();
+    const shell = screen.getByRole("banner").parentElement;
+    expect(shell?.dataset["density"]).toBe("comfortable");
+    // Tab order: skip link, wordmark, language switcher, display preferences.
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Préférences d'affichage" }),
+    );
+    await user.keyboard("{Enter}");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(shell?.dataset["density"]).toBe("compact");
+    expect(document.documentElement.dataset["density"]).toBe("compact");
+    first.unmount();
+
+    // Reloaded: the choice is kept (per browser until sign-in provides a user id).
+    renderApp();
+    expect(screen.getByRole("banner").parentElement?.dataset["density"]).toBe("compact");
+    window.localStorage.clear();
+  });
+
+  it("names the product next to the wordmark (label in name)", () => {
+    renderApp();
+    const home = screen.getByRole("link", { name: "ALIAS CRM — accueil" });
+    expect(home.textContent).toBe("ALIASCRM");
+    expect(screen.getByRole("banner").dataset["surface"]).toBe("ink");
+  });
+
   it("has no serious or critical axe violations", async () => {
     renderApp();
     const results = await axe.run(document.body, {

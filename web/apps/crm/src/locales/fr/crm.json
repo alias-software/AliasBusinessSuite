@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "ALIAS CRM"
+    "name": "ALIAS CRM",
+    "product": "CRM"
   },
   "home": {
     "title": "Bienvenue dans ALIAS CRM",
