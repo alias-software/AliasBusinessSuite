@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>B · Médina — Comptes clients</title>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F1EEE8}
+a{color:#0369A1}a:hover{color:#075985}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #0369A1;outline-offset:2px}
+.on-ink :focus-visible{outline-color:#38BDF8}
+.tabular{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; box-sizing: border-box; overflow: hidden; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 20px; color: #172238; background: #F1EEE8; display: flex; flex-direction: column;">
+
+  <!-- Ink header band with zellige lattice -->
+  <header class="on-ink" style="position: relative; flex: none; height: 64px; background: #13294B; color: #FFFFFF; display: flex; align-items: center; gap: 16px; padding-inline: 16px 20px; overflow: hidden;">
+    <svg aria-hidden="true" width="1440" height="64" style="position: absolute; inset-block-start: 0; inset-inline-start: 0; pointer-events: none;">
+      <defs>
+        <pattern id="zelligeB" width="40" height="40" patternUnits="userSpaceOnUse">
+          <polygon points="12,12 28,12 28,28 12,28" fill="none" stroke="#25436F" stroke-width="1"></polygon>
+          <polygon points="20,8.7 31.3,20 20,31.3 8.7,20" fill="none" stroke="#25436F" stroke-width="1"></polygon>
+          <path d="M0 0 L8.7 8.7 M40 0 L31.3 8.7 M0 40 L8.7 31.3 M40 40 L31.3 31.3" stroke="#25436F" stroke-width="1"></path>
+        </pattern>
+      </defs>
+      <rect x="880" y="0" width="560" height="64" fill="url(#zelligeB)"></rect>
+    </svg>
+    <button type="button" aria-label="Changer de produit ALIAS (CRM, Connect, GED, Workflow, BI…)" style="position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: transparent; border-radius: 10px; color: #C9D6E8; cursor: pointer;">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="3" rx="1"></rect><rect width="7" height="7" x="14" y="14" rx="1"></rect><rect width="7" height="7" x="3" y="14" rx="1"></rect></svg>
+    </button>
+    <a href="#" style="position: relative; display: flex; align-items: center; gap: 10px; color: #FFFFFF; text-decoration: none;">
+      <span aria-hidden="true" style="width: 26px; height: 30px; border-radius: 13px 13px 4px 4px; background: #38BDF8; display: grid; place-items: center;"><span style="width: 10px; height: 10px; background: #13294B; transform: rotate(45deg);"></span></span>
+      <span style="font-weight: 700; font-size: 17px; letter-spacing: 0.1em;">ALIAS</span>
+      <span style="font-weight: 500; font-size: 15px; color: #C9D6E8;">CRM</span>
+    </a>
+    <label for="b-global" class="sr-only">Rechercher dans ALIAS</label>
+    <div style="position: relative; margin-inline-start: 72px; width: 420px;">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C9D6E8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; inset-inline-start: 14px; inset-block-start: 12px;"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+      <input id="b-global" type="search" placeholder="Rechercher un compte, un contact, un devis" style="box-sizing: border-box; width: 100%; height: 40px; padding-inline: 40px 14px; border: 1px solid #5A78A6; border-radius: 10px; background: #1B3560; color: #FFFFFF; font-size: 14px;">
+    </div>
+    <div style="position: relative; margin-inline-start: auto; display: flex; align-items: center; gap: 6px;">
+      <button type="button" aria-label="Société active : Atlas Agro Industries SARL. Changer de société" style="height: 40px; display: flex; align-items: center; gap: 8px; padding-inline: 12px 10px; border: 1px solid #5A78A6; background: #13294B; color: #FFFFFF; border-radius: 10px; cursor: pointer; font-weight: 500;">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C9D6E8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"></path><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"></path><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"></path><path d="M10 6h4"></path><path d="M10 10h4"></path><path d="M10 14h4"></path><path d="M10 18h4"></path></svg>
+        Atlas Agro Industries SARL
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#C9D6E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg>
+      </button>
+      <button type="button" aria-label="Langue : français. Changer de langue" style="height: 40px; display: flex; align-items: center; gap: 6px; padding-inline: 10px; border: 0; background: transparent; color: #C9D6E8; border-radius: 10px; cursor: pointer; font-weight: 500;">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg>
+        Français
+      </button>
+      <button type="button" aria-label="Notifications, 3 non lues" style="position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: transparent; color: #C9D6E8; border-radius: 10px; cursor: pointer;">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+        <span aria-hidden="true" class="tabular" style="position: absolute; inset-block-start: 4px; inset-inline-end: 3px; min-width: 16px; height: 16px; border-radius: 8px; background: #38BDF8; color: #13294B; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;">3</span>
+      </button>
+      <button type="button" aria-label="Menu utilisateur : Yasmine Benali" style="display: flex; align-items: center; gap: 10px; height: 44px; padding-inline: 6px 4px; border: 0; background: transparent; color: #FFFFFF; cursor: pointer; border-radius: 10px;">
+        <span style="text-align: end; line-height: 16px;"><span style="display: block; font-weight: 600; font-size: 13.5px;">Yasmine Benali</span><span style="display: block; font-size: 12px; color: #C9D6E8;">Responsable commerciale</span></span>
+        <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 50%; background: #E9E4DA; color: #13294B; display: grid; place-items: center; font-size: 12.5px; font-weight: 700;">YB</span>
+      </button>
+    </div>
+  </header>
+
+  <div style="flex: 1; min-height: 0; display: flex;">
+    <!-- Sidebar -->
+    <nav aria-label="Navigation CRM" style="width: 232px; flex: none; box-sizing: border-box; padding: 20px 12px; display: flex; flex-direction: column; border-inline-end: 1px solid #DDD6C9;">
+      <p style="margin: 0 0 6px; padding-inline: 12px; color: #5E584D; font-size: 12.5px; font-weight: 600;">Ventes</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 2px;">
+        <sc-for list="{{nav1}}" as="n" hint-placeholder-count="6">
+          <li><a href="#" aria-current="{{n.current}}" style="{{n.style}}"><span aria-hidden="true" style="{{n.dotStyle}}"></span>{{n.label}}<span class="tabular" style="margin-inline-start: auto; color: #5E584D; font-size: 12.5px; font-weight: 500;">{{n.count}}</span></a></li>
+        </sc-for>
+      </ul>
+      <p style="margin: 20px 0 6px; padding-inline: 12px; color: #5E584D; font-size: 12.5px; font-weight: 600;">Suivi</p>
+      <ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 2px;">
+        <sc-for list="{{nav2}}" as="n" hint-placeholder-count="3">
+          <li><a href="#" style="{{n.style}}"><span aria-hidden="true" style="{{n.dotStyle}}"></span>{{n.label}}</a></li>
+        </sc-for>
+      </ul>
+      <div style="margin-block-start: auto; padding: 14px; border-radius: 12px; background: #E9E4DA;">
+        <p style="margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px;">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1B5E36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></svg>
+          Sage X3 connecté
+        </p>
+        <p style="margin: 4px 0 0; color: #5E584D; font-size: 12.5px; line-height: 18px;">Dernière synchronisation il y a 4 min, <span class="tabular">214</span> comptes à jour.</p>
+      </div>
+    </nav>
+
+    <!-- Main -->
+    <main style="flex: 1; min-width: 0; padding: 24px 28px 0;">
+      <div style="display: flex; align-items: center; gap: 16px;">
+        <div>
+          <h1 style="margin: 0; font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: -0.015em; color: #13294B;">Comptes clients</h1>
+          <p style="margin: 2px 0 0; color: #5E584D;"><span class="tabular">214</span> comptes suivis par <span class="tabular">6</span> commerciaux</p>
+        </div>
+        <div style="margin-inline-start: auto; display: flex; gap: 10px;">
+          <button type="button" style="height: 44px; padding-inline: 16px; border: 1px solid #9C907B; background: #FFFEFB; border-radius: 10px; font-weight: 600; color: #13294B; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="M17 8l-5-5-5 5"></path><path d="M12 3v12"></path></svg>
+            Importer
+          </button>
+          <button type="button" style="height: 44px; padding-inline: 18px 20px; border: 0; background: #13294B; color: #FFFFFF; border-radius: 10px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg>
+            Nouveau compte
+          </button>
+        </div>
+      </div>
+
+      <div role="group" aria-label="Vues enregistrées" style="margin-block-start: 20px; display: inline-flex; gap: 4px; padding: 4px; background: #E9E4DA; border-radius: 999px;">
+        <button type="button" aria-pressed="true" style="height: 34px; padding-inline: 14px; border: 0; border-radius: 999px; background: #FFFEFB; color: #13294B; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(19,41,75,0.12);">Tous les comptes <span class="tabular" style="color: #5E584D; font-weight: 500;">214</span></button>
+        <button type="button" aria-pressed="false" style="height: 34px; padding-inline: 14px; border: 0; border-radius: 999px; background: transparent; color: #3D3A33; font-weight: 500; cursor: pointer;">Mes comptes <span class="tabular">58</span></button>
+        <button type="button" aria-pressed="false" style="height: 34px; padding-inline: 14px; border: 0; border-radius: 999px; background: transparent; color: #3D3A33; font-weight: 500; cursor: pointer;">À risque <span class="tabular">9</span></button>
+        <button type="button" aria-pressed="false" style="height: 34px; padding-inline: 14px; border: 0; border-radius: 999px; background: transparent; color: #3D3A33; font-weight: 500; cursor: pointer;">Sans activité 30 j <span class="tabular">17</span></button>
+        <button type="button" aria-label="Enregistrer une nouvelle vue" style="width: 34px; height: 34px; border: 0; border-radius: 999px; background: transparent; color: #13294B; cursor: pointer; display: grid; place-items: center;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></button>
+      </div>
+
+      <!-- Sheet -->
+      <section aria-label="Liste des comptes" style="margin-block-start: 16px; background: #FFFEFB; border: 1px solid #DDD6C9; border-radius: 14px; overflow: hidden;">
+        <div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-block-end: 1px solid #DDD6C9;">
+          <label for="b-search" class="sr-only">Filtrer les comptes</label>
+          <div style="position: relative; width: 280px;">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E584D" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="position: absolute; inset-inline-start: 12px; inset-block-start: 12px;"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+            <input id="b-search" type="search" placeholder="Nom, ICE ou ville" style="box-sizing: border-box; width: 100%; height: 40px; padding-inline: 36px 12px; border: 1px solid #9C907B; border-radius: 10px; background: #FFFEFB;">
+          </div>
+          <button type="button" style="height: 40px; padding-inline: 12px; border: 1px solid #DDD6C9; background: #F6F3EE; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 500;">Commercial <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E584D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <button type="button" style="height: 40px; padding-inline: 12px; border: 1px solid #DDD6C9; background: #F6F3EE; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 500;">Ville <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E584D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <button type="button" style="height: 40px; padding-inline: 12px; border: 1px solid #DDD6C9; background: #F6F3EE; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 500;">Étape <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E584D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"></path></svg></button>
+        </div>
+        <div role="table" aria-label="Comptes clients" style="width: 100%;">
+          <div role="rowgroup">
+            <div role="row" style="height: 40px; background: #F6F3EE; color: #13294B; font-size: 13px; display: grid; grid-template-columns: 44px 286px 150px 140px 118px 150px 140px 1fr; align-items: center; box-sizing: border-box;">
+              <div role="columnheader" style="padding-inline-start: 14px; text-align: start;"><input type="checkbox" aria-label="Sélectionner tous les comptes" style="margin: 0; width: 16px; height: 16px; accent-color: #13294B;"></div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">Compte</div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">Étape</div>
+              <div role="columnheader" aria-sort="descending" style="text-align: end; font-weight: 600; padding-inline-end: 20px;">CA 12 mois
+                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1px;"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">Ville</div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">ICE</div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">Commercial</div>
+              <div role="columnheader" style="text-align: start; font-weight: 600;">Dernière activité</div>
+            </div>
+          </div>
+          <div role="rowgroup">
+            <sc-for list="{{rows}}" as="r" hint-placeholder-count="8">
+              <div role="row" style="{{r.rowStyle}}">
+                <div role="cell" style="padding-inline-start: 14px;"><input type="checkbox" aria-label="{{r.checkLabel}}" style="margin: 0; width: 16px; height: 16px; accent-color: #13294B;"></div>
+                <div role="cell" style=" padding-inline-end: 12px;">
+                  <span style="display: flex; align-items: center; gap: 12px;">
+                    <span aria-hidden="true" style="{{r.archStyle}}">{{r.initials}}</span>
+                    <span style="min-width: 0;"><a href="#" style="display: block; color: #172238; text-decoration: none; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.name}}</a><span style="display: block; color: #5E584D; font-size: 12.5px; line-height: 17px;">{{r.sector}}</span></span>
+                  </span>
+                </div>
+                <div role="cell" style="">
+                  <span style="{{r.chipStyle}}">
+                    <sc-if value="{{r.isActif}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></sc-if>
+                    <sc-if value="{{r.isNego}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"></path><path d="M4 7h16"></path><path d="m16 21 4-4-4-4"></path><path d="M20 17H4"></path></svg></sc-if>
+                    <sc-if value="{{r.isProspect}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="4"></circle></svg></sc-if>
+                    <sc-if value="{{r.isRisque}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg></sc-if>
+                    <sc-if value="{{r.isInactif}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><path d="M10 15V9"></path><path d="M14 15V9"></path></svg></sc-if>
+                    {{r.status}}
+                  </span>
+                </div>
+                <div role="cell" class="tabular" style=" text-align: end; padding-inline-end: 20px; font-weight: 600; color: #13294B; white-space: nowrap;">{{r.ca}}</div>
+                <div role="cell" style="">{{r.city}}</div>
+                <div role="cell" class="tabular" style=" color: #3D3A33; font-size: 13px;">{{r.ice}}</div>
+                <div role="cell" style=" white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.rep}}</div>
+                <div role="cell" style=" color: #5E584D;">{{r.last}}</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; height: 48px; padding-inline: 16px; border-block-start: 1px solid #DDD6C9; color: #5E584D; font-size: 13px;">
+          <span><span class="tabular">1–8</span> sur <span class="tabular">214</span></span>
+          <span class="tabular">Page 1 sur 27</span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal drawer: scrim + dossier -->
+  <div aria-hidden="true" style="position: absolute; inset-block: 64px 0; inset-inline: 0; background: rgba(19,41,75,0.30);"></div>
+  <aside role="dialog" aria-modal="true" aria-labelledby="b-detail-title" style="position: absolute; inset-block: 76px 12px; inset-inline-end: 12px; width: 488px; box-sizing: border-box; background: #FFFEFB; border-radius: 16px; box-shadow: 0 24px 48px -12px rgba(19,41,75,0.35), 0 2px 6px rgba(19,41,75,0.10); display: flex; flex-direction: column; overflow: hidden;">
+    <svg aria-hidden="true" width="488" height="10" style="flex: none; display: block;">
+      <defs>
+        <pattern id="zelligeStrip" width="20" height="10" patternUnits="userSpaceOnUse">
+          <rect width="20" height="10" fill="#13294B"></rect>
+          <polygon points="10,1 14,5 10,9 6,5" fill="#38BDF8"></polygon>
+          <polygon points="0,1 4,5 0,9 -4,5" fill="#2B4A78"></polygon>
+          <polygon points="20,1 24,5 20,9 16,5" fill="#2B4A78"></polygon>
+        </pattern>
+      </defs>
+      <rect width="488" height="10" fill="url(#zelligeStrip)"></rect>
+    </svg>
+    <div style="display: flex; gap: 16px; padding-block: 20px 16px; padding-inline: 24px 20px;">
+      <span aria-hidden="true" style="flex: none; width: 56px; height: 66px; border-radius: 28px 28px 8px 8px; background: #13294B; color: #FFFFFF; display: grid; place-items: center; font-weight: 700; font-size: 18px; letter-spacing: 0.02em;">SE</span>
+      <div style="flex: 1; min-width: 0; padding-block-start: 2px;">
+        <h2 id="b-detail-title" style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; color: #13294B; letter-spacing: -0.01em;">Sahara Emballages SA</h2>
+        <p style="margin: 2px 0 0; color: #5E584D;">Emballage carton ondulé, Casablanca</p>
+        <p style="margin: 8px 0 0; display: flex; align-items: center; gap: 8px;">
+          <span style="display: inline-flex; align-items: center; gap: 5px; height: 24px; padding-inline: 9px 10px; border-radius: 999px; background: #E3F1E7; color: #1B5E36; font-size: 12.5px; font-weight: 600;"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>Client actif</span>
+          <span style="color: #5E584D; font-size: 13px;">depuis 2019</span>
+        </p>
+      </div>
+      <button type="button" aria-label="Fermer la fiche" style="flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: #F1EEE8; border-radius: 10px; color: #13294B; cursor: pointer;"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg></button>
+    </div>
+    <p role="status" style="margin: 0 24px; padding: 9px 12px; display: flex; align-items: center; gap: 8px; background: #F1EEE8; border-radius: 10px; font-size: 13px; color: #172238;">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1B5E36" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+      <span style="font-weight: 500;">Synchronisé avec Sage X3 · il y a 4 min</span>
+      <span class="tabular" style="margin-inline-start: auto; color: #5E584D;">C-SAH0142</span>
+    </p>
+
+    <div role="tablist" aria-label="Sections de la fiche" style="display: flex; gap: 20px; padding-inline: 24px; margin-block-start: 12px; border-block-end: 1px solid #DDD6C9; height: 42px;">
+      <button type="button" role="tab" aria-selected="true" style="border: 0; background: transparent; padding: 0; font-weight: 600; color: #13294B; box-shadow: inset 0 -3px 0 #13294B; cursor: pointer;">Aperçu</button>
+      <button type="button" role="tab" aria-selected="false" style="border: 0; background: transparent; padding: 0; font-weight: 500; color: #5E584D; cursor: pointer;">Contacts <span class="tabular">3</span></button>
+      <button type="button" role="tab" aria-selected="false" style="border: 0; background: transparent; padding: 0; font-weight: 500; color: #5E584D; cursor: pointer;">Activités</button>
+      <button type="button" role="tab" aria-selected="false" style="border: 0; background: transparent; padding: 0; font-weight: 500; color: #5E584D; cursor: pointer;">Devis <span class="tabular">4</span></button>
+      <button type="button" role="tab" aria-selected="false" style="border: 0; background: transparent; padding: 0; font-weight: 500; color: #5E584D; cursor: pointer;">Commandes X3</button>
+    </div>
+
+    <div role="tabpanel" aria-label="Aperçu" style="flex: 1; min-height: 0; overflow: hidden; padding: 16px 24px 0;">
+      <dl style="margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">CA 12 mois</dt><dd class="tabular" style="margin: 2px 0 0; font-size: 18px; line-height: 24px; font-weight: 700; color: #13294B;">4.862.300 MAD</dd></div>
+        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">Encours / plafond</dt><dd class="tabular" style="margin: 2px 0 0; font-size: 18px; line-height: 24px; font-weight: 700; color: #13294B;">612.400 <span style="font-size: 13px; font-weight: 500; color: #5E584D;">/ 900.000 MAD</span></dd></div>
+        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">ICE</dt><dd class="tabular" style="margin: 2px 0 0; font-weight: 600;">001528463000072</dd></div>
+        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">Paiement</dt><dd style="margin: 2px 0 0; font-weight: 600;">60 jours fin de mois</dd></div>
+      </dl>
+
+      <h3 style="margin: 18px 0 6px; font-size: 14px; font-weight: 700; color: #13294B;">Contacts</h3>
+      <ul style="list-style: none; margin: 0; padding: 0;">
+        <sc-for list="{{contacts}}" as="c" hint-placeholder-count="3">
+          <li style="display: flex; align-items: center; gap: 12px; height: 46px; border-block-end: 1px solid #ECE6DC;">
+            <span aria-hidden="true" style="width: 30px; height: 30px; border-radius: 50%; background: #E9E4DA; color: #13294B; display: grid; place-items: center; font-size: 11.5px; font-weight: 700;">{{c.initials}}</span>
+            <span style="flex: 1; min-width: 0;"><span style="font-weight: 600;">{{c.name}}</span><span style="color: #5E584D; font-size: 13px;">, {{c.role}}</span></span>
+            <a href="#" aria-label="{{c.callLabel}}" style="width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #13294B;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg></a>
+            <a href="#" aria-label="{{c.mailLabel}}" style="width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #13294B;"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></a>
+          </li>
+        </sc-for>
+      </ul>
+
+      <h3 style="margin: 18px 0 8px; font-size: 14px; font-weight: 700; color: #13294B;">Activités récentes</h3>
+      <ol style="list-style: none; margin: 0; padding: 0; display: grid; gap: 10px;">
+        <sc-for list="{{activities}}" as="t" hint-placeholder-count="3">
+          <li style="display: flex; gap: 12px;">
+            <span aria-hidden="true" style="flex: none; width: 32px; height: 32px; border-radius: 9px; background: #E0F0FB; color: #0B5583; display: grid; place-items: center; transform: rotate(45deg) scale(0.86);"><span style="transform: rotate(-45deg); font-size: 11px; font-weight: 700;">{{t.mark}}</span></span>
+            <span style="flex: 1; min-width: 0;"><span style="display: flex; justify-content: space-between; gap: 8px;"><span style="font-weight: 600;">{{t.title}}</span><span class="tabular" style="color: #5E584D; font-size: 12.5px; white-space: nowrap;">{{t.when}}</span></span><span style="display: block; color: #5E584D; font-size: 13px; line-height: 18px;">{{t.detail}}</span></span>
+          </li>
+        </sc-for>
+      </ol>
+    </div>
+
+    <div style="flex: none; display: flex; gap: 10px; padding: 14px 24px; border-block-start: 1px solid #DDD6C9;">
+      <button type="button" style="flex: 1; height: 44px; border: 1px solid #9C907B; background: #FFFEFB; border-radius: 10px; font-weight: 600; color: #13294B; cursor: pointer;">Journaliser une activité</button>
+      <button type="button" style="flex: 1; height: 44px; border: 0; background: #0369A1; color: #FFFFFF; border-radius: 10px; font-weight: 600; cursor: pointer;">Créer un devis</button>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const chipBase = "display:inline-flex;align-items:center;gap:5px;height:26px;padding-inline:9px 11px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;";
+    const chip = {
+      actif: chipBase + "background:#E3F1E7;color:#1B5E36;",
+      nego: chipBase + "background:#E0F0FB;color:#0B5583;",
+      prospect: chipBase + "background:#ECE9F7;color:#4A3A8F;",
+      risque: chipBase + "background:#FBEBD9;color:#8A3B0A;",
+      inactif: chipBase + "background:#ECE8E1;color:#575046;"
+    };
+    const arch = "flex:none;width:30px;height:34px;border-radius:15px 15px 5px 5px;display:grid;place-items:center;font-size:11.5px;font-weight:700;";
+    const grid = "display:grid;grid-template-columns:44px 286px 150px 140px 118px 150px 140px 1fr;align-items:center;box-sizing:border-box;border-block-start:1px solid #ECE6DC;";
+    const raw = [
+      ["Sahara Emballages SA","SE","Emballage carton","001528463000072","Casablanca","Yasmine Benali","Client actif","actif","4.862.300 MAD","il y a 2 h",true],
+      ["Coopérative Souss Primeurs","CS","Agrumes et primeurs","002317845000039","Agadir","Karim El Idrissi","Client actif","actif","2.145.900 MAD","hier",false],
+      ["Rif Plastiques Industrie SA","RP","Injection plastique","001675342000025","Tanger","Karim El Idrissi","Client actif","actif","1.904.100 MAD","il y a 6 h",false],
+      ["Tanger Med Logistique SARL","TM","Transport et entreposage","001984520000058","Tanger","Salma Tazi","Négociation","nego","1.378.450 MAD","il y a 3 j",false],
+      ["Fès Textiles Modernes SA","FT","Textile","000846219000091","Fès","Yasmine Benali","À risque","risque","986.200 MAD","il y a 12 j",false],
+      ["Marrakech Hôtellerie Services","MH","Hôtellerie","001237694000083","Marrakech","Salma Tazi","Client actif","actif","742.600 MAD","il y a 5 h",false],
+      ["Oriental Matériaux BTP SARL","OM","Matériaux de construction","002098751000046","Oujda","Omar Chraibi","Inactif","inactif","318.750 MAD","il y a 64 j",false],
+      ["Rabat Distribution Pharma","RD","Distribution pharmaceutique","002563178000014","Rabat","Omar Chraibi","Prospect qualifié","prospect","—","hier",false]
+    ];
+    const rows = raw.map(r => ({
+      name: r[0], initials: r[1], sector: r[2], ice: r[3], city: r[4], rep: r[5], status: r[6],
+      chipStyle: chip[r[7]], ca: r[8], last: r[9],
+      isActif: r[7] === "actif", isNego: r[7] === "nego", isProspect: r[7] === "prospect", isRisque: r[7] === "risque", isInactif: r[7] === "inactif",
+      archStyle: arch + (r[10] ? "background:#13294B;color:#FFFFFF;" : "background:#E9E4DA;color:#13294B;"),
+      rowStyle: grid + (r[10] ? "height:52px;background:#E0F2FE;" : "height:52px;"),
+      checkLabel: "Sélectionner " + r[0]
+    }));
+    const navItem = (cur) => "display:flex;align-items:center;gap:12px;height:40px;padding-inline:12px;border-radius:10px;text-decoration:none;font-size:14px;" + (cur ? "background:#FFFEFB;color:#13294B;font-weight:700;box-shadow:0 1px 2px rgba(19,41,75,0.10);" : "color:#2F3A4C;font-weight:500;");
+    const navDot = (cur) => "width:8px;height:8px;transform:rotate(45deg);" + (cur ? "background:#0369A1;" : "border:1.5px solid #9C907B;box-sizing:border-box;");
+    const nav1 = [["Tableau de bord",""],["Comptes","214"],["Contacts","632"],["Pistes","41"],["Opportunités","27"],["Devis","18"]].map((n,i) => ({ label: n[0], count: n[1], current: i === 1 ? "page" : "false", style: navItem(i === 1), dotStyle: navDot(i === 1) }));
+    const nav2 = ["Tâches","Activités","Rapports"].map(l => ({ label: l, style: navItem(false), dotStyle: navDot(false) }));
+    const contacts = [
+      { name: "Nadia Alaoui", initials: "NA", role: "Directrice achats" },
+      { name: "Hicham Berrada", initials: "HB", role: "Responsable logistique" },
+      { name: "Leila Fassi", initials: "LF", role: "Comptabilité fournisseurs" }
+    ].map(c => ({ ...c, callLabel: "Appeler " + c.name, mailLabel: "Écrire à " + c.name }));
+    const activities = [
+      { mark: "AP", when: "Auj. 10:24", title: "Appel, relance du devis", detail: "DV-2026-0418 : accord de principe pour 12.000 caisses." },
+      { mark: "DV", when: "26 nov.", title: "Devis envoyé", detail: "DV-2026-0418, 486.000 MAD HT, validité 30 jours." },
+      { mark: "X3", when: "14 nov.", title: "Commande reçue de Sage X3", detail: "CMD-X3-88214, 212.400 MAD." }
+    ];
+    return { rows, nav1, nav2, contacts, activities };
+  }
+}
+</script>
+</body>
+</html>
