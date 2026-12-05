@@ -1,15 +1,17 @@
-// "exception expiry" gate (called by scripts/ci.sh and scripts/ci.ps1).
+// "exception expiry" gate and Trivy HIGH,CRITICAL evaluator (called by scripts/ci.sh and scripts/ci.ps1).
 // Reads docs/exceptions.json (authoritative dates for docs/REVIEW-GATES.md section 5) and
 //   - FAILS when today (UTC) is after `expires` and the `stillPresent` check still matches;
 //   - FAILS on an invalid file, an unknown check type, or a mismatch with the approved ids / expiry dates in section 5;
 //   - WARNS within 14 days of `expires` or `nextReview` (and when `nextReview` is overdue);
-//   - FAILS when .trivyignore.yaml suppresses anything not declared by an approved, unexpired exception
-//     (`trivyIgnore`), or when any other Trivy ignore mechanism is present (see the guard section below).
-//     `--trivy-ignore` runs only that guard (used by the Trivy gate step right before it applies the file).
+//   - FAILS on Trivy ignore mechanisms (ignore files, Rego policies, non-allow-listed trivy.yaml content, ignore or
+//     filter options / TRIVY_* settings in the CI scripts and workflows) — a guard against accidental or common misuse.
+// `--trivy-gate <trivy-vuln.json>`: the HIGH,CRITICAL step of the "trivy vulnerabilities" gate. Fails on every HIGH or
+// CRITICAL finding whose exact (VulnerabilityID, PURL) pair is not declared in `trivyIgnore` of an approved,
+// temporary, unexpired exception, and when the report does not cover every lock file. No Trivy ignore file is used.
 // Warnings are written to artifacts/exceptions-warnings.txt (printed after the CI summary table) and, in GitHub
 // Actions, appended to $GITHUB_STEP_SUMMARY.
 // ALIAS_EXCEPTIONS_TODAY=YYYY-MM-DD overrides today's date. It exists ONLY for the gate's negative tests and must never
-// be set in CI; the gate prints a loud notice when it is used.
+// be set in CI; the gate prints a loud notice when it is used. Self-test: node scripts/check-exceptions.test.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,9 +54,20 @@ if (override) console.log(`!!! DATE OVERRIDE IN USE (test only): today = ${today
 const days = (from, to) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
+// C0/C1 controls (except tab, LF, CR), U+2028/U+2029 and BOM: invisible line breaks that tools may read differently.
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029\uFEFF]/;
+const gateIndex = process.argv.indexOf("--trivy-gate");
+const gateReport = gateIndex >= 0 ? (process.argv[gateIndex + 1] ?? "") : undefined;
+if (gateReport === "") {
+  console.error("usage: node scripts/check-exceptions.mjs [--trivy-gate <trivy-vuln.json>]");
+  process.exit(1);
+}
+
 let data;
 try {
-  data = JSON.parse(fs.readFileSync(path.join(root, "docs/exceptions.json"), "utf8"));
+  const raw = fs.readFileSync(path.join(root, "docs/exceptions.json"), "utf8");
+  if (CONTROL.test(raw)) throw new Error("contains control or line-separator characters");
+  data = JSON.parse(raw);
 } catch (error) {
   console.error(`cannot read docs/exceptions.json: ${error.message}`);
   process.exit(1);
@@ -159,168 +172,46 @@ for (const e of entries) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Trivy ignore-file guard (EX-04). .trivyignore.yaml is read ONLY by the HIGH,CRITICAL step of the
-// "trivy vulnerabilities" gate. It may suppress only what an approved (REVIEW-GATES §5), unexpired, temporary
-// exception declares in `trivyIgnore` ({id, purl} or a list), for that exact package version, and no longer than
-// the end of the exception's expiry day. Any other ignore mechanism fails.
-const TRIVY_IGNORE_FILE = ".trivyignore.yaml";
-const TRIVY_IGNORE_MOUNT = "/ignore/trivyignore.yaml"; // container path used by the gate step in both CI scripts
+// Accepted Trivy findings (EX-04 and later). There is NO Trivy ignore file: Trivy always reports every finding,
+// and `--trivy-gate <report.json>` (the HIGH,CRITICAL step of the "trivy vulnerabilities" gate) fails on every
+// HIGH/CRITICAL finding unless its exact (VulnerabilityID, PkgIdentifier.PURL) pair is declared in `trivyIgnore`
+// of an exception that is approved (REVIEW-GATES §5 row), temporary (has `expires`) and not expired (valid through
+// its `expires` UTC day).
 const EXACT_PURL = /^pkg:[a-z][a-z0-9.+-]*\/[^\s@?#]+@[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 const VULN_ID = /^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})$/;
-const trivyLines = [];
-const ignoreErrors = []; // also merged into errors (gate "exception expiry")
-let ignoreItemCount = 0;
-
-const declaredIgnores = new Map(); // vulnerability id -> [{ exception, purl }]
+const FULL_SEVERITY = "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL";
+const declLines = [];
+const accepted = new Map(); // "<id> <purl>" -> exception id
 for (const e of entries) {
   if (e.trivyIgnore === undefined) continue;
   const id = e.id ?? "?";
   const decls = Array.isArray(e.trivyIgnore) ? e.trivyIgnore : [e.trivyIgnore];
-  if (decls.length === 0) ignoreErrors.push(`${id}: empty trivyIgnore`);
-  if (!e.expires || !realDate(e.expires))
-    ignoreErrors.push(
-      `${id}: trivyIgnore is allowed only for a temporary exception with an expiry date`,
-    );
+  if (decls.length === 0) errors.push(`${id}: empty trivyIgnore`);
+  const temporary = Boolean(e.expires) && realDate(e.expires);
+  if (!temporary)
+    errors.push(`${id}: trivyIgnore is allowed only for a temporary exception with an expiry date`);
+  const valid = temporary && approvedRows.has(id) && days(today, e.expires) >= 0;
   for (const d of decls) {
     if (!d || typeof d.id !== "string" || !VULN_ID.test(d.id) || typeof d.purl !== "string") {
-      ignoreErrors.push(
+      errors.push(
         `${id}: trivyIgnore entries need a CVE/GHSA 'id' and a 'purl': ${JSON.stringify(d)}`,
       );
       continue;
     }
-    if (!EXACT_PURL.test(d.purl))
-      ignoreErrors.push(
-        `${id}: trivyIgnore purl '${d.purl}' is not an exact versioned package URL`,
-      );
-    const list = declaredIgnores.get(d.id) ?? [];
-    list.push({ exception: e, purl: d.purl });
-    declaredIgnores.set(d.id, list);
-  }
-}
-
-// Strict reader for the only accepted layout (no YAML library; anything else is rejected, so the file cannot
-// carry other sections, path-wide entries or multi-line tricks):
-//   vulnerabilities:
-//     - id: <CVE/GHSA id>
-//       purls:
-//         - <exact purl>
-//       expired_at: <YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ>
-//       statement: "<text naming the exception id>"
-function readTrivyIgnore(text) {
-  const items = [];
-  const fail = (n, msg) => ignoreErrors.push(`${TRIVY_IGNORE_FILE}:${n}: ${msg}`);
-  const unquote = (v) => v.replace(/^"([^"\\]*)"$/, "$1").replace(/^'([^']*)'$/, "$1");
-  let section = false;
-  let item = null;
-  let inPurls = false;
-  const setOnce = (n, key, value) => {
-    if (item[key] !== undefined) fail(n, `duplicate key '${key}'`);
-    item[key] = value;
-  };
-  text
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .forEach((raw, i) => {
-      const n = i + 1;
-      let m;
-      if (/^\s*(#.*)?$/.test(raw)) return;
-      if (raw.includes("\t")) return fail(n, "tab character");
-      if (raw === "vulnerabilities:") {
-        if (section) fail(n, "duplicate 'vulnerabilities:' section");
-        section = true;
-        return;
-      }
-      if (!section || /^\S/.test(raw))
-        return fail(n, "only one top-level 'vulnerabilities:' list is allowed");
-      if ((m = raw.match(/^ {2}- id: (\S+)$/))) {
-        item = { line: n, id: unquote(m[1]), purls: undefined };
-        items.push(item);
-        inPurls = false;
-        return;
-      }
-      if (!item) return fail(n, "expected '  - id: <vulnerability id>'");
-      if (raw === "    purls:") {
-        setOnce(n, "purls", []);
-        inPurls = true;
-        return;
-      }
-      if (inPurls && (m = raw.match(/^ {6}- (\S+)$/))) {
-        item.purls.push(unquote(m[1]));
-        return;
-      }
-      inPurls = false;
-      if ((m = raw.match(/^ {4}expired_at: (\S+)$/))) return setOnce(n, "expiredAt", unquote(m[1]));
-      if ((m = raw.match(/^ {4}statement: "([^"\\]+)"$/))) return setOnce(n, "statement", m[1]);
-      fail(
-        n,
-        "unsupported line (allowed: id, purls list, expired_at, double-quoted one-line statement)",
-      );
-    });
-  return items;
-}
-
-const ignorePath = path.join(root, TRIVY_IGNORE_FILE);
-if (fs.existsSync(ignorePath)) {
-  const seen = new Set();
-  const items = readTrivyIgnore(fs.readFileSync(ignorePath, "utf8"));
-  ignoreItemCount = items.length;
-  for (const item of items) {
-    const where = `${TRIVY_IGNORE_FILE}:${item.line} ${item.id}`;
-    if (seen.has(item.id)) ignoreErrors.push(`${where}: duplicate entry`);
-    seen.add(item.id);
-    const decls = declaredIgnores.get(item.id) ?? [];
-    if (decls.length === 0) {
-      ignoreErrors.push(
-        `${where}: not declared in the trivyIgnore of any approved exception (docs/exceptions.json)`,
-      );
+    if (!EXACT_PURL.test(d.purl)) {
+      errors.push(`${id}: trivyIgnore purl '${d.purl}' is not an exact versioned package URL`);
       continue;
     }
-    const owners = [...new Set(decls.map((d) => d.exception))];
-    const exceptionIds = owners.map((o) => o.id).join(", ");
-    for (const owner of owners) {
-      if (!approvedRows.has(owner.id))
-        ignoreErrors.push(`${where}: ${owner.id} is not approved in REVIEW-GATES §5`);
-      if (owner.expires && realDate(owner.expires) && days(today, owner.expires) < 0)
-        ignoreErrors.push(`${where}: ${owner.id} expired on ${owner.expires} — remove the entry`);
-    }
-    if (!Array.isArray(item.purls) || item.purls.length === 0)
-      ignoreErrors.push(
-        `${where}: no purls (an id-only entry would suppress every package and version)`,
-      );
-    for (const purl of item.purls ?? []) {
-      if (!EXACT_PURL.test(purl))
-        ignoreErrors.push(`${where}: purl '${purl}' is not an exact versioned package URL`);
-      else if (!decls.some((d) => d.purl === purl))
-        ignoreErrors.push(`${where}: purl '${purl}' is not the one declared by ${exceptionIds}`);
-    }
-    // Trivy stops applying an entry at expired_at; a date without time means 00:00:00 UTC of that day.
-    const at = item.expiredAt;
-    const instant = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}Z)?$/.test(at ?? "")
-      ? Date.parse(at.length === 10 ? `${at}T00:00:00Z` : at)
-      : NaN;
-    if (at === undefined) ignoreErrors.push(`${where}: missing expired_at`);
-    else if (!Number.isFinite(instant) || !realDate(at.slice(0, 10)))
-      ignoreErrors.push(
-        `${where}: expired_at '${at}' must be YYYY-MM-DD or YYYY-MM-DDTHH:MM:SSZ (UTC)`,
-      );
-    else
-      for (const owner of owners) {
-        const limit = Date.parse(`${owner.expires}T23:59:59Z`);
-        if (!Number.isFinite(limit) || instant > limit)
-          ignoreErrors.push(
-            `${where}: expired_at ${at} is later than the end of ${owner.id}'s expiry day (${owner.expires})`,
-          );
-      }
-    if (!item.statement) ignoreErrors.push(`${where}: missing statement`);
-    else if (!owners.some((o) => item.statement.includes(o.id)))
-      ignoreErrors.push(`${where}: statement must name the exception (${exceptionIds})`);
-    trivyLines.push(`${item.id} ${(item.purls ?? []).join(" ")} until ${at} (${exceptionIds})`);
+    if (valid) accepted.set(`${d.id} ${d.purl}`, id);
+    declLines.push(
+      `${id}: ${d.id} ${d.purl} ${valid ? `accepted through ${e.expires}` : "NOT accepted (not approved in §5, or expired)"}`,
+    );
   }
 }
 
-// No other ignore mechanism: no other .trivyignore* file or Rego ignore policy in the repository, no
-// ignore/VEX keys in trivy.yaml, and in the CI scripts and workflows only `--ignorefile=` (disabled) plus,
-// in each CI script, at most one gate-step use of the mounted file.
+// Defence in depth against accidental or common misuse (deliberate edits of the CI scripts are caught by the
+// gate-configuration file review; the owner merges). Collected separately so the Trivy gate step fails on them too.
+const guardErrors = [];
 const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
@@ -331,32 +222,59 @@ const SKIP_DIRS = new Set([
   "coverage",
   ".vs",
 ]);
+const lockFiles = []; // packages.lock.json files Trivy must have scanned
 function walk(dir, rel) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const relPath = rel ? `${rel}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       if (!SKIP_DIRS.has(entry.name) && relPath !== ".claude/worktrees")
         walk(path.join(dir, entry.name), relPath);
-    } else if (relPath !== TRIVY_IGNORE_FILE && /^\.trivyignore/i.test(entry.name)) {
-      ignoreErrors.push(
-        `${relPath}: Trivy ignore files other than ${TRIVY_IGNORE_FILE} are not allowed`,
+    } else if (/^\.trivyignore/i.test(entry.name)) {
+      guardErrors.push(
+        `${relPath}: Trivy ignore files are not allowed (accepted findings: docs/exceptions.json)`,
       );
     } else if (/\.rego$/i.test(entry.name)) {
-      ignoreErrors.push(`${relPath}: Rego policy files (Trivy ignore policies) are not allowed`);
+      guardErrors.push(`${relPath}: Rego policy files (Trivy ignore policies) are not allowed`);
+    } else if (entry.name === "packages.lock.json") {
+      lockFiles.push(relPath);
     }
   }
 }
 walk(root, "");
+
+// trivy.yaml: allow-list layout — only the `license:` categories with plain list items (block style; the only
+// flow syntax accepted is an empty list `[]`). Anything else (severity, scan.skip-*, vulnerability.*, ...) fails.
 const trivyConfig = path.join(root, "trivy.yaml");
-if (fs.existsSync(trivyConfig))
-  fs.readFileSync(trivyConfig, "utf8")
-    .split(/\r?\n/)
-    .forEach((line, i) => {
-      if (/^\s*(-\s*)?["']?[\w.-]*(ignore|vex|suppress)[\w.-]*["']?\s*:/i.test(line))
-        ignoreErrors.push(
-          `trivy.yaml:${i + 1}: ignore/VEX settings are not allowed ('${line.trim()}')`,
-        );
-    });
+if (fs.existsSync(trivyConfig)) {
+  const text = fs.readFileSync(trivyConfig, "utf8");
+  if (CONTROL.test(text))
+    guardErrors.push("trivy.yaml: contains control or line-separator characters");
+  text.split("\n").forEach((rawLine, i) => {
+    const line = rawLine.replace(/\r$/, "");
+    if (/^\s*(#.*)?$/.test(line)) return;
+    if (
+      line === "license:" ||
+      /^ {2}(forbidden|restricted|reciprocal|notice|permissive|unencumbered):( \[\])?$/.test(
+        line,
+      ) ||
+      /^ {4}- [A-Za-z0-9.+-]+$/.test(line)
+    )
+      return;
+    guardErrors.push(
+      `trivy.yaml:${i + 1}: not allowed by the licence-policy allow-list ('${line.trim()}')`,
+    );
+  });
+}
+
+// CI scripts and workflows: ignore files stay disabled (`--ignorefile=` only), no other ignore/filter flags,
+// fixed skip-dirs, full severity list on the vulnerability scan, no TRIVY_* settings other than the scripts' own.
+const ALLOWED_TRIVY_NAMES = new Set([
+  "TRIVY_IMAGE",
+  "TRIVY_CACHE_VOLUME",
+  "TRIVY_CACHE_DIR",
+  "TRIVY_FS",
+]);
+const ALLOWED_SKIP_DIRS = new Set(["**/bin", "**/obj", "artifacts", ".claude/worktrees"]);
 const workflowDir = path.join(root, ".github/workflows");
 const ciFiles = [
   "scripts/ci.sh",
@@ -372,47 +290,150 @@ for (const rel of ciFiles) {
   const file = path.join(root, rel);
   if (!fs.existsSync(file)) continue;
   const text = fs.readFileSync(file, "utf8");
-  const forbidden = text.match(
-    /--ignore-(policy|unfixed|status)|--vex\b|\bTRIVY_(IGNOREFILE|IGNORE_POLICY|IGNORE_UNFIXED|IGNORE_STATUS|VEX)\b/gi,
+  const lineOf = (index) =>
+    text.slice(text.lastIndexOf("\n", index) + 1, text.indexOf("\n", index) >>> 0);
+  const flags = text.match(
+    /--(ignore-unfixed|ignore-status|ignore-policy|vex|skip-files|env-file|show-suppressed)\b/g,
   );
-  if (forbidden)
-    ignoreErrors.push(
-      `${rel}: forbidden Trivy ignore mechanism(s): ${[...new Set(forbidden)].join(", ")}`,
-    );
-  let gateUses = 0;
-  for (const m of text.matchAll(/--ignorefile(=?)([^\s'"`)]*)/g)) {
-    if (m[1] === "=" && m[2] === "") continue; // ignore files disabled
-    if (m[1] === "=" && m[2] === TRIVY_IGNORE_MOUNT && rel.startsWith("scripts/")) gateUses++;
-    else
-      ignoreErrors.push(
-        `${rel}: unexpected '${m[0]}' (only --ignorefile= or the gate step's ${TRIVY_IGNORE_MOUNT})`,
+  if (flags)
+    guardErrors.push(`${rel}: forbidden Trivy option(s): ${[...new Set(flags)].join(", ")}`);
+  const names = [...text.matchAll(/\bTRIVY_[A-Z0-9_]+/g)].map((m) => m[0]);
+  const unknown = [...new Set(names)].filter((n) => !ALLOWED_TRIVY_NAMES.has(n));
+  if (unknown.length) guardErrors.push(`${rel}: Trivy settings not allowed: ${unknown.join(", ")}`);
+  for (const m of text.matchAll(/--ignorefile\S*/g)) {
+    const after = text.slice(m.index + m[0].length);
+    const quote = m[0].match(/^--ignorefile=(['"])/)?.[1];
+    if (
+      !/^--ignorefile=['"]?\)?$/.test(m[0]) ||
+      (quote && text[m.index - 1] !== quote) ||
+      /^\s*\+/.test(after)
+    )
+      guardErrors.push(
+        `${rel}: '${m[0]}' — only an empty --ignorefile= (ignore files disabled) is allowed`,
       );
   }
-  if (rel.startsWith("scripts/") && gateUses > 1)
-    ignoreErrors.push(
-      `${rel}: ${TRIVY_IGNORE_MOUNT} is used ${gateUses} times (only the HIGH,CRITICAL gate step)`,
-    );
+  for (const m of text.matchAll(/--skip-dirs['"]?(?:,\s*|\s+|=)['"]?([^\s'",)]+)/g))
+    if (!ALLOWED_SKIP_DIRS.has(m[1]))
+      guardErrors.push(`${rel}: --skip-dirs '${m[1]}' is not allowed`);
+  for (const m of text.matchAll(/--severity['"]?(?:,\s*|\s+|=)['"]?([A-Z,]+)/g)) {
+    const licence = /license/.test(lineOf(m.index));
+    if (m[1] !== FULL_SEVERITY && !(licence && m[1] === "UNKNOWN,HIGH,CRITICAL"))
+      guardErrors.push(
+        `${rel}: --severity ${m[1]} is not allowed (vulnerability scan: ${FULL_SEVERITY})`,
+      );
+  }
+  if (rel.startsWith("scripts/")) {
+    const vulnScans = [...text.matchAll(/--scanners['"]?(?:,\s*|\s+)['"]?vuln\b/g)];
+    if (vulnScans.length === 0) guardErrors.push(`${rel}: no Trivy vulnerability scan found`);
+    for (const m of vulnScans)
+      if (
+        !/--severity['"]?(?:,\s*|\s+)['"]?UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL\b/.test(lineOf(m.index))
+      )
+        guardErrors.push(`${rel}: the vulnerability scan must pass --severity ${FULL_SEVERITY}`);
+  }
 }
-errors.push(...ignoreErrors);
 
-const ignoreSummary = `trivy ignore file ${TRIVY_IGNORE_FILE}: ${
-  fs.existsSync(ignorePath) ? `${ignoreItemCount} entry(ies)` : "absent"
-}`;
-// `--trivy-ignore`: only the ignore-file guard, run by the HIGH,CRITICAL step of the "trivy vulnerabilities" gate
-// right before it applies the file (no warnings file, no job summary).
-if (process.argv.includes("--trivy-ignore")) {
-  console.log(`today (UTC): ${today}; ${ignoreSummary}`);
-  for (const line of trivyLines) console.log(`  ${line}`);
-  for (const e of ignoreErrors) console.log(`FAIL: ${e}`);
-  process.exit(ignoreErrors.length === 0 ? 0 : 1);
+// `--trivy-gate <report.json>`: evaluate the unfiltered Trivy JSON report (no warnings file, no job summary).
+if (gateReport !== undefined) {
+  const gateErrors = [...guardErrors];
+  let report;
+  try {
+    report = JSON.parse(fs.readFileSync(path.resolve(gateReport), "utf8"));
+  } catch (error) {
+    console.log(`FAIL: cannot read the Trivy report ${gateReport}: ${error.message}`);
+    process.exit(1);
+  }
+  const results = Array.isArray(report.Results) ? report.Results : [];
+  if (report.SchemaVersion !== 2 || !Array.isArray(report.Results))
+    gateErrors.push("the report is not a Trivy JSON report (SchemaVersion 2 with Results)");
+  // The report must cover every lock file of the repository (nothing skipped or filtered out of the scan).
+  const byTarget = new Map(results.map((r) => [r.Target, r]));
+  const expected = [
+    ...(fs.existsSync(path.join(root, "pnpm-lock.yaml")) ? [["pnpm-lock.yaml", "pnpm"]] : []),
+    // Lock files with no NuGet package (empty, or project references only) produce no Trivy result; unreadable
+    // ones are expected.
+    ...lockFiles
+      .filter((f) => {
+        try {
+          const deps = JSON.parse(fs.readFileSync(path.join(root, f), "utf8")).dependencies ?? {};
+          return Object.values(deps).some((tfm) =>
+            Object.values(tfm ?? {}).some((p) => p?.type !== "Project"),
+          );
+        } catch {
+          return true;
+        }
+      })
+      .sort()
+      .map((f) => [f, "nuget"]),
+  ];
+  for (const [target, type] of expected) {
+    const r = byTarget.get(target);
+    if (!r || r.Type !== type) gateErrors.push(`the report has no ${type} result for ${target}`);
+    else if (!Array.isArray(r.Packages) || r.Packages.length === 0)
+      gateErrors.push(`the report lists no packages for ${target} (expected --list-all-pkgs)`);
+  }
+  for (const r of results)
+    if (Array.isArray(r.ModifiedFindings) && r.ModifiedFindings.length)
+      gateErrors.push(
+        `${r.Target}: the report contains suppressed findings (ignore mechanism in use)`,
+      );
+
+  const rows = [];
+  for (const r of results)
+    for (const v of r.Vulnerabilities ?? []) {
+      if (v.Severity !== "HIGH" && v.Severity !== "CRITICAL") continue;
+      const purl = v.PkgIdentifier?.PURL ?? "";
+      const by = accepted.get(`${v.VulnerabilityID} ${purl}`);
+      rows.push({ r, v, purl, by });
+    }
+  const fmt = (cells) =>
+    cells.map((c, i) => String(c).padEnd([28, 14, 11, 18, 9, 14, 0][i])).join(" ");
+  console.log(`today (UTC): ${today}; HIGH/CRITICAL findings: ${rows.length}`);
+  if (rows.length) {
+    console.log(
+      fmt(["TARGET", "PACKAGE", "VERSION", "VULNERABILITY", "SEVERITY", "FIXED", "DECISION"]),
+    );
+    for (const { r, v, by } of rows)
+      console.log(
+        fmt([
+          r.Target,
+          v.PkgName,
+          v.InstalledVersion,
+          v.VulnerabilityID,
+          v.Severity,
+          v.FixedVersion ?? "-",
+          by ? `accepted (${by})` : "FAIL",
+        ]),
+      );
+  }
+  const acceptedRows = rows.filter((x) => x.by);
+  const blocking = rows.filter((x) => !x.by);
+  if (acceptedRows.length) {
+    console.log(
+      "Accepted by approved, unexpired exceptions (docs/exceptions.json trivyIgnore, REVIEW-GATES §5):",
+    );
+    for (const { v, purl, by } of acceptedRows)
+      console.log(`  ${by}: ${v.VulnerabilityID} ${purl} (${v.Severity})`);
+  }
+  for (const { v, purl } of blocking)
+    gateErrors.push(
+      `${v.VulnerabilityID} ${purl || v.PkgName} (${v.Severity}) is not covered by an approved, unexpired exception`,
+    );
+  for (const e of gateErrors) console.log(`FAIL: ${e}`);
+  console.log(
+    gateErrors.length === 0
+      ? `PASS: no HIGH/CRITICAL finding outside approved exceptions (${acceptedRows.length} accepted)`
+      : `FAIL: ${blocking.length} blocking HIGH/CRITICAL finding(s), ${gateErrors.length - blocking.length} other error(s)`,
+  );
+  process.exit(gateErrors.length === 0 ? 0 : 1);
 }
+errors.push(...guardErrors);
 
 console.log(
   `today (UTC): ${today}; ${entries.length} exception(s); warning window ${WARN_DAYS} days`,
 );
 for (const line of lines) console.log(`  ${line}`);
-console.log(ignoreSummary);
-for (const line of trivyLines) console.log(`  ${line}`);
+for (const line of declLines) console.log(`  trivyIgnore ${line}`);
 for (const w of warnings) console.log(`WARN: ${w}`);
 for (const e of errors) console.log(`FAIL: ${e}`);
 
@@ -426,7 +447,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "## Exception expiry",
     "",
     ...lines.map((l) => `- \`${l}\``),
-    ...trivyLines.map((l) => `- Trivy ignore (HIGH,CRITICAL gate step only): \`${l}\``),
+    ...declLines.map((l) => `- trivyIgnore \`${l}\``),
     ...warnings.map((w) => `- **WARN:** ${w}`),
     ...errors.map((e) => `- **FAIL:** ${e}`),
     "",
