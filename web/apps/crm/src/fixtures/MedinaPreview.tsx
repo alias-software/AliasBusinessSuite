@@ -207,12 +207,13 @@ export function MedinaPreview() {
       />
 
       <div className="flex flex-col gap-4">
-        {/* Review F2: saved views above the search until the desktop width, so no tab is clipped. */}
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        {/* Review F2 / New-1: saved views above the search until xl (1280 px); in one row the views keep
+            their full width and the search shrinks, so no tab is clipped. */}
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div
             role="group"
             aria-label={t("views.label")}
-            className="-mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:inline-flex md:self-start md:rounded-full md:bg-surface-sunken md:p-1"
+            className="-mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:inline-flex md:self-start md:rounded-full xl:shrink-0 md:bg-surface-sunken md:p-1"
           >
             {savedViews.map(([id, count]) => (
               <button
@@ -229,7 +230,7 @@ export function MedinaPreview() {
               </button>
             ))}
           </div>
-          <div className="relative lg:ms-auto lg:w-72">
+          <div className="relative xl:ms-auto xl:w-72 xl:min-w-0">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
