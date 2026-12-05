@@ -223,7 +223,7 @@ button,input{font:inherit;color:inherit}
       <dl style="margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
         <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">CA 12 mois</dt><dd class="tabular" style="margin: 2px 0 0; font-size: 18px; line-height: 24px; font-weight: 700; color: #13294B;">4.862.300 MAD</dd></div>
         <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">Encours / plafond</dt><dd class="tabular" style="margin: 2px 0 0; font-size: 18px; line-height: 24px; font-weight: 700; color: #13294B;">612.400 <span style="font-size: 13px; font-weight: 500; color: #5E584D;">/ 900.000 MAD</span></dd></div>
-        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">ICE</dt><dd class="tabular" style="margin: 2px 0 0; font-weight: 600;">001528463000072</dd></div>
+        <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">ICE</dt><dd class="tabular" style="margin: 2px 0 0; font-weight: 600;">000000000000001</dd></div>
         <div style="padding: 10px 12px; background: #F6F3EE; border-radius: 10px;"><dt style="color: #5E584D; font-size: 12.5px;">Paiement</dt><dd style="margin: 2px 0 0; font-weight: 600;">60 jours fin de mois</dd></div>
       </dl>
 
@@ -271,14 +271,14 @@ class Component extends DCLogic {
     const arch = "flex:none;width:30px;height:34px;border-radius:15px 15px 5px 5px;display:grid;place-items:center;font-size:11.5px;font-weight:700;";
     const grid = "display:grid;grid-template-columns:44px 286px 150px 140px 118px 150px 140px 1fr;align-items:center;box-sizing:border-box;border-block-start:1px solid #ECE6DC;";
     const raw = [
-      ["Sahara Emballages SA","SE","Emballage carton","001528463000072","Casablanca","Yasmine Benali","Client actif","actif","4.862.300 MAD","il y a 2 h",true],
-      ["Coopérative Souss Primeurs","CS","Agrumes et primeurs","002317845000039","Agadir","Karim El Idrissi","Client actif","actif","2.145.900 MAD","hier",false],
-      ["Rif Plastiques Industrie SA","RP","Injection plastique","001675342000025","Tanger","Karim El Idrissi","Client actif","actif","1.904.100 MAD","il y a 6 h",false],
-      ["Tanger Med Logistique SARL","TM","Transport et entreposage","001984520000058","Tanger","Salma Tazi","Négociation","nego","1.378.450 MAD","il y a 3 j",false],
-      ["Fès Textiles Modernes SA","FT","Textile","000846219000091","Fès","Yasmine Benali","À risque","risque","986.200 MAD","il y a 12 j",false],
-      ["Marrakech Hôtellerie Services","MH","Hôtellerie","001237694000083","Marrakech","Salma Tazi","Client actif","actif","742.600 MAD","il y a 5 h",false],
-      ["Oriental Matériaux BTP SARL","OM","Matériaux de construction","002098751000046","Oujda","Omar Chraibi","Inactif","inactif","318.750 MAD","il y a 64 j",false],
-      ["Rabat Distribution Pharma","RD","Distribution pharmaceutique","002563178000014","Rabat","Omar Chraibi","Prospect qualifié","prospect","—","hier",false]
+      ["Sahara Emballages SA","SE","Emballage carton","000000000000001","Casablanca","Yasmine Benali","Client actif","actif","4.862.300 MAD","il y a 2 h",true],
+      ["Coopérative Souss Primeurs","CS","Agrumes et primeurs","000000000000002","Agadir","Karim El Idrissi","Client actif","actif","2.145.900 MAD","hier",false],
+      ["Rif Plastiques Industrie SA","RP","Injection plastique","000000000000003","Tanger","Karim El Idrissi","Client actif","actif","1.904.100 MAD","il y a 6 h",false],
+      ["Noria Logistique Nord SARL","NL","Transport et entreposage","000000000000004","Tanger","Salma Tazi","Négociation","nego","1.378.450 MAD","il y a 3 j",false],
+      ["Fès Textiles Modernes SA","FT","Textile","000000000000005","Fès","Yasmine Benali","À risque","risque","986.200 MAD","il y a 12 j",false],
+      ["Marrakech Hôtellerie Services","MH","Hôtellerie","000000000000006","Marrakech","Salma Tazi","Client actif","actif","742.600 MAD","il y a 5 h",false],
+      ["Oriental Matériaux BTP SARL","OM","Matériaux de construction","000000000000007","Oujda","Omar Chraibi","Inactif","inactif","318.750 MAD","il y a 64 j",false],
+      ["Rabat Distribution Pharma","RD","Distribution pharmaceutique","000000000000008","Rabat","Omar Chraibi","Prospect qualifié","prospect","—","hier",false]
     ];
     const rows = raw.map(r => ({
       name: r[0], initials: r[1], sector: r[2], ice: r[3], city: r[4], rep: r[5], status: r[6],
