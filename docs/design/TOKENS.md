@@ -84,6 +84,8 @@ Both ink scopes (`[data-surface="ink"]` and `[data-surface="ink-until-md"]` belo
 
 Zellige lines (`ink-pattern` ink-700 `#25436f`, `ink-pattern-strong` ink-600 `#2b4a78`) are decorative; over them white text stays at 9.95:1 or more, `on-ink-muted` at 6.76 / 6.06 and the sky-400 focus ring / accent at 4.64 / 4.17 (all asserted in `tokens.test.ts`). The mockup's ink-400 control border (2.71:1 on ink-800) was replaced by ink-300 so a hovered control keeps 3:1.
 
+**Rule — no control relies on the lattice as its background.** The ink-300 control border is only 2.72:1 against an ink-700 lattice line and 2.44:1 against ink-600, so: bordered controls on the band have an opaque fill (secondary buttons and the company switcher fill with `surface` = ink-900, so the lattice never shows inside them), the border's 3:1 is measured against the fill and the plain band (3.97, hover 3.33), and every header control is also identified by its text or icon (SC 1.4.11 does not depend on where a 1 px lattice line touches the border). Do not place borderless or transparent controls whose boundary matters over the lattice; the lattice stays decorative (`aria-hidden`, fading out towards the start).
+
 ## Shape, elevation, typography, motion
 
 | Token | Value | Use |
