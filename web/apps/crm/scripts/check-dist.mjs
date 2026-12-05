@@ -33,7 +33,9 @@ const all = files(dist);
 // Precondition (review R4-L1): the source-path markers are only visible in source maps; without them the
 // scan would pass vacuously.
 if (!all.some((file) => file.endsWith(".js.map"))) {
-  problems.push("no .js.map in the build output — source maps are needed to scan for fixture sources");
+  problems.push(
+    "no .js.map in the build output — source maps are needed to scan for fixture sources",
+  );
 }
 for (const file of all) {
   const name = relative(dist, file).replaceAll("\\", "/");
