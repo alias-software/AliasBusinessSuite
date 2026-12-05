@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatAmount, formatCurrency, formatDate, formatDateTime, formatNumber } from "./format";
-import { intlLocale } from "./locale";
+import { intlLocale, type Locale } from "./locale";
 
 const arabicIndicDigits = /[٠-٩]/;
 const latinDigits = /[0-9]/;
@@ -144,6 +144,11 @@ describe("formatAmount (owner decisions D-26, D-28: 4.862.300 MAD; en 4,862,300 
     expect(formatAmount(4862300.5, "MAD", "en")).toBe("4,862,300.50 MAD");
     expect(formatAmount(4862300, "MAD", "en")).toBe("4,862,300 MAD");
     expect(formatAmount(-1500.5, "MAD", "en")).toBe("-1,500.50 MAD");
+  });
+
+  it("rejects an unsupported locale at runtime (review R4-N3)", () => {
+    expect(() => formatAmount(1, "MAD", "de" as Locale)).toThrow(RangeError);
+    expect(() => formatAmount(1, "MAD", "toString" as Locale)).toThrow(RangeError);
     // French by default.
     expect(formatAmount(1234)).toBe(formatAmount(1234, "MAD", "fr"));
   });

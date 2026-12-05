@@ -122,6 +122,9 @@ const currencyCode = /^[A-Z]{3}$/;
  * The input must already be an amount in centimes precision (a decimal value from the API, rounded to the
  * hundredth). Binary floating point cannot represent most half-centimes exactly, so a value such as
  * `1.005` is not rounded "half up" here: do money arithmetic on the server or in integer centimes.
+ *
+ * @throws RangeError for a non-finite amount, an amount too large for centimes, an invalid currency code
+ * or an unsupported locale.
  */
 export function formatAmount(
   amount: number,
@@ -133,6 +136,10 @@ export function formatAmount(
   const hundredths = Math.round(Math.abs(amount) * 100);
   if (!Number.isFinite(hundredths)) throw new RangeError(`Amount too large: ${String(amount)}`);
   const decimals = hundredths % 100 === 0 ? 0 : 2;
+  // Runtime guard (review R4-N3): callers outside TypeScript, or a locale string cast from storage.
+  if (!Object.hasOwn(amountSeparators, locale)) {
+    throw new RangeError(`Unsupported locale: ${locale}`);
+  }
   const separators = amountSeparators[locale];
   const digits = numberFormat("en-u-nu-latn", {
     useGrouping: true,
