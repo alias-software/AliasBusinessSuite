@@ -262,7 +262,8 @@ The document never scrolls horizontally (document width = viewport at every widt
 | `86e4c3d`, `92adfea` | R4-L1 | `check-dist.mjs` fails without a `.js.map` and scans for the fixture-only name "Noria Logistique Nord" ("Sahara Emballages SA" is unusable: it is the JSDoc example in `ui/src/components/initials.ts`). Verified negatively: injected name in JS → exit 1, in CSS → exit 1, maps removed → exit 1; clean build → PASS |
 | `9d21ce9` | R4-N1, R4-N2 | inner scroller no longer repeats `hidden md:block`; the fade ends above a classic scrollbar track (`offsetHeight - clientHeight - 1`, 1 px with overlay scrollbars) + test |
 | `d0c37d6` | R4-N3 | `formatAmount` throws `RangeError` for an unsupported locale (incl. prototype keys such as `toString`) + test |
-| (this commit) | Security Info | S2 follow-up (§8) names `UserMenu` |
+| `b4853e9` | Security Info | S2 follow-up (§8) names `UserMenu`; this table |
+| `4e1cb41` | — | `data.test.tsx` mobile-card test checks the wrapper's `hidden md:block` (moved there by R4-N1; caught by the full test run) |
 
 View-tab measurements after New-1 (group `scrollWidth / clientWidth`, `/fixtures/medina.html`, headless shell via CDP; table scroller in brackets):
 
@@ -276,6 +277,8 @@ View-tab measurements after New-1 (group `scrollWidth / clientWidth`, `/fixtures
 | 1440 | 617 / 617 (1150 / 1150, fits) | 557 / 557 (1150 / 1150) | 472 / 472 (1150 / 1150) |
 
 Screenshots of these widths: `artifacts/medina-r3/<locale>-<width>.png` (git-ignored).
+
+Results on `4e1cb41` (frontend-ui, worktree root, 2026-12-06): `pnpm run format:check` exit 0; `pnpm lint` exit 0 (`i18n completeness: PASS (4 bundle(s), locales fr, en, ar)`); `pnpm typecheck` exit 0; `pnpm test` exit 0 — **366 passed / 0 failed** (api-client 5, eslint-plugin 116, i18n 36, ui 202, crm 7); `pnpm build` exit 0 — CSS 42.91 kB (8.58 kB gzip), JS 439.27 kB (141.46 kB gzip), `check-dist: PASS`. CI scripts not re-run by this agent (D2).
 
 **Follow-ups**
 
