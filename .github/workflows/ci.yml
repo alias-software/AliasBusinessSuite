@@ -57,6 +57,8 @@ jobs:
           if [ "$EVENT_NAME" = "pull_request" ]; then range="origin/${BASE_REF}...HEAD"; else range="${BEFORE_SHA}..HEAD"; fi
           # Files that define or configure the gates, toolchain pins or dependency sources (NUL-separated, so
           # paths with spaces or special characters are listed correctly).
+          # '**/.trivyignore*' is a tripwire: no Trivy ignore file exists (accepted findings live in
+          # docs/exceptions.json), so any re-introduced ignore file is listed here for the reviewer.
           gate_files=(
             ':(glob).semgrep/**' .semgrepignore trivy.yaml ':(glob)**/.trivyignore*' ':(glob)scripts/**' ':(glob).github/**'
             Directory.Build.props Directory.Packages.props nuget.config global.json .node-version
