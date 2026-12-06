@@ -34,8 +34,8 @@ export const isMeResponse: Guard<MeResponse> = (value): value is MeResponse => {
   return (
     isRecord(user) &&
     isString(user["id"]) &&
+    isString(user["userName"]) &&
     isString(user["displayName"]) &&
-    isString(user["email"]) &&
     Array.isArray(memberships) &&
     memberships.every(isMembership)
   );

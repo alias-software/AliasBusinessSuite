@@ -13,6 +13,7 @@ export {
   type AppShellProps,
   type NavigationItem,
 } from "./components/AppShell";
+export { archShapeClassName } from "./components/arch";
 export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge";
 export { Button, type ButtonProps } from "./components/Button";
 export { buttonClassName, type ButtonSize, type ButtonVariant } from "./components/button-styles";

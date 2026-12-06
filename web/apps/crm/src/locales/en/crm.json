@@ -3,8 +3,137 @@
     "name": "ALIAS CRM",
     "product": "CRM"
   },
-  "home": {
-    "title": "Welcome to ALIAS CRM",
-    "description": "Sign-in, company selection and customer accounts arrive in the next steps of version 1."
+  "nav": {
+    "accounts": "Customer accounts"
+  },
+  "roles": {
+    "TenantAdmin": "Administrator",
+    "SalesManager": "Sales manager",
+    "SalesRep": "Sales representative",
+    "ReadOnly": "Read only"
+  },
+  "session": {
+    "checking": "Checking your session…",
+    "unreachableTitle": "ALIAS CRM is not responding",
+    "unreachableText": "The server could not process the request. Try again in a moment.",
+    "signOutFailed": "Signing out failed. Check your connection, then try again."
+  },
+  "errors": {
+    "network": "The server cannot be reached. Check your internet connection, then try again."
+  },
+  "company": {
+    "switched": "Active company: {{company}}",
+    "noneTitle": "No company assigned",
+    "noneText": "Your account is not linked to any company. Ask your administrator to give you access."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This address does not match any page of ALIAS CRM.",
+    "back": "Go to customer accounts"
+  },
+  "login": {
+    "documentTitle": "Sign in | ALIAS CRM",
+    "brandTitle": "Your customer accounts, company by company.",
+    "brandText": "Each company of your group keeps its own accounts, permissions and history.",
+    "title": "Sign in",
+    "subtitle": "Use the email address of your ALIAS account.",
+    "email": "Email address",
+    "password": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "submit": "Sign in",
+    "signingIn": "Signing in…",
+    "expired": "Your session has expired. Sign in again to continue where you left off.",
+    "errors": {
+      "invalidCredentials": "Incorrect email address or password, or the account is temporarily unavailable.",
+      "tooManyAttempts": "Too many sign-in attempts. Wait a few minutes before trying again.",
+      "unreachable": "The server cannot be reached. Check your internet connection, then try again.",
+      "unexpected": "Signing in did not complete. Try again in a moment."
+    }
+  },
+  "accounts": {
+    "documentTitle": "Customer accounts | ALIAS CRM",
+    "title": "Customer accounts",
+    "count_one": "{{formatted}} customer account",
+    "count_other": "{{formatted}} customer accounts",
+    "none": "Not provided",
+    "justCreated": "New",
+    "source": {
+      "manual": "Entered in ALIAS",
+      "erp": "Synced from ERP"
+    },
+    "search": {
+      "label": "Search accounts",
+      "placeholder": "Account name or code"
+    },
+    "table": {
+      "caption": "Customer accounts",
+      "account": "Account",
+      "ice": "ICE",
+      "city": "City",
+      "country": "Country",
+      "source": "Origin",
+      "created": "Created"
+    },
+    "error": {
+      "title": "Customer accounts cannot be shown"
+    },
+    "noResults": {
+      "title": "No account matches “{{search}}”",
+      "text": "Check the spelling, or search by account code.",
+      "clear": "Clear search"
+    },
+    "empty": {
+      "title": "No customer accounts yet",
+      "text": "Create the first account of this company, or run a sync with the ERP.",
+      "textReadOnly": "This company's accounts will appear here as soon as they are created."
+    },
+    "denied": {
+      "list": "Your role at {{company}} does not allow viewing customer accounts.",
+      "create": "Your role at {{company}} does not allow creating customer accounts.",
+      "back": "Back to customer accounts"
+    },
+    "create": {
+      "open": "New account",
+      "title": "New customer account",
+      "description": "Only the name is required; add the rest when you have it.",
+      "cancel": "Cancel",
+      "submit": "Create account",
+      "submitting": "Creating the account…",
+      "summary_one": "Correct the highlighted field.",
+      "summary_other": "Correct the {{count}} highlighted fields.",
+      "created": "Account “{{name}}” created",
+      "reference": "Support reference: {{reference}}",
+      "errors": {
+        "network": "The account was not created: the server cannot be reached. Your entries are kept; try again.",
+        "inFlight": "The same creation is still in progress. Wait a few seconds, then try again.",
+        "keyReused": "This creation could not be confirmed. Check the account list before starting again.",
+        "forbidden": "Your role no longer allows creating accounts in this company.",
+        "unexpected": "The account was not created. Try again in a moment."
+      }
+    },
+    "fields": {
+      "name": "Company name",
+      "code": "Customer code",
+      "codeHint": "Up to 30 characters, unique within the company.",
+      "ice": "ICE",
+      "iceHint": "Moroccan common company identifier, 15 digits.",
+      "email": "Email",
+      "phone": "Phone",
+      "city": "City",
+      "country": "Country"
+    },
+    "errors": {
+      "codeDuplicate": "This code is already used by another account of the company."
+    },
+    "detail": {
+      "loadingTitle": "Account record",
+      "loading": "Loading the account record…",
+      "notFoundTitle": "Account not found",
+      "notFoundText": "This account does not exist or does not belong to the active company.",
+      "created": "Created",
+      "updated": "Updated",
+      "place": "{{city}}, {{country}}"
+    }
   }
 }

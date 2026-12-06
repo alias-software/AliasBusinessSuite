@@ -16,7 +16,7 @@ async function failure(promise: Promise<unknown>): Promise<ApiError> {
 async function signedIn(email: string = demoUsers.rep.email) {
   const fake = createFakeApi();
   const client = createApiClient({ fetch: fake.fetch });
-  await client.login({ email, password: demoPassphrase });
+  await client.login({ userName: email, password: demoPassphrase });
   client.setCompany(demoCompanies.atlas.id);
   return { fake, client };
 }
@@ -48,20 +48,23 @@ describe("fake CRM API (dev/test only)", () => {
     ]);
   });
 
-  it("answers wrong credentials generically and locks out after 5 failures", async () => {
+  it("answers every sign-in failure with the same generic 401, also once locked out", async () => {
     const fake = createFakeApi();
     const client = createApiClient({ fetch: fake.fetch });
     const attempt = () =>
-      client.login({ email: demoUsers.rep.email, password: "wrong pass phrase" });
+      client.login({ userName: demoUsers.rep.email, password: "wrong pass phrase" });
     for (let index = 0; index < 5; index += 1) {
       expect((await failure(attempt())).kind).toBe("invalid-credentials");
     }
-    const locked = await failure(attempt());
-    expect(locked.kind).toBe("locked-out");
-    expect(locked.retryAfter).toBe(900);
+    expect((await failure(attempt())).kind).toBe("invalid-credentials");
+    // Locked out: even the right pass phrase gets the generic answer.
+    const locked = await failure(
+      client.login({ userName: demoUsers.rep.email, password: demoPassphrase }),
+    );
+    expect(locked.kind).toBe("invalid-credentials");
     // Unknown users get the same answers (no account enumeration).
     const unknown = await failure(
-      client.login({ email: "nobody@demo.alias.example", password: "x" }),
+      client.login({ userName: "nobody@demo.alias.example", password: "x" }),
     );
     expect(unknown.kind).toBe("invalid-credentials");
   });

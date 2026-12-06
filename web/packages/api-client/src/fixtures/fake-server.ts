@@ -282,7 +282,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
   function me(user: (typeof users)[number]): MeResponse {
     return {
-      user: { id: user.id, displayName: user.displayName, email: user.email },
+      user: { id: user.id, userName: user.email, displayName: user.displayName },
       memberships: user.memberships.map((membership) => ({
         companyId: membership.companyId,
         companyName: companies.find((company) => company.id === membership.companyId)?.name ?? "—",
@@ -324,26 +324,15 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     body: unknown,
   ): FakeResponse {
     if (method === "POST" && path === "/auth/login") {
-      const email =
-        typeof (body as { email?: unknown } | null)?.email === "string"
-          ? (body as { email: string }).email.trim().toLowerCase()
-          : "";
-      const password = (body as { password?: unknown } | null)?.password;
+      const login = body as { userName?: unknown; password?: unknown } | null;
+      const email = typeof login?.userName === "string" ? login.userName.trim().toLowerCase() : "";
+      const password = login?.password;
       const failed = failures.get(email) ?? 0;
-      if (failed >= lockoutThreshold) {
-        return problem(
-          429,
-          problemTypes.rateLimited,
-          { messageKey: serverMessageKeys.lockedOut },
-          { "Retry-After": "900" },
-        );
-      }
       const user = users.find((candidate) => candidate.email === email);
-      if (!user || password !== user.password) {
+      // T03: unknown user, wrong password and locked out (after 5 failures) get the same generic 401.
+      if (!user || password !== user.password || failed >= lockoutThreshold) {
         failures.set(email, failed + 1);
-        return problem(401, problemTypes.invalidCredentials, {
-          messageKey: serverMessageKeys.invalidCredentials,
-        });
+        return problem(401, problemTypes.unauthenticated);
       }
       failures.delete(email);
       session = { userId: user.id, token: `fake-af-${String(next())}` };
@@ -351,6 +340,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     }
 
     const user = userById(session?.userId);
+    // Unauthenticated is checked first (T03), antiforgery included.
     if (!session || !user) return problem(401, problemTypes.unauthenticated);
 
     if (method !== "GET") {
@@ -373,6 +363,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     if (!path.startsWith("/crm/")) return problem(404, problemTypes.notFound);
     const companyId = headers.get(companyHeader);
     const membership = user.memberships.find((candidate) => candidate.companyId === companyId);
+    // T03: no company header on a permission endpoint → 403; malformed → 400; non-member → 403.
+    if (companyId !== null && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(companyId)) {
+      return problem(400, problemTypes.validation);
+    }
     if (!companyId || !membership) return problem(403, problemTypes.forbidden);
     const granted = new Set(membership.roles.flatMap((role) => fakeRolePermissions[role] ?? []));
 

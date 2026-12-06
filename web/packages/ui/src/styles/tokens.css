@@ -279,6 +279,11 @@
   --alias-monogram-lg: 3.5rem;
   --alias-monogram-lg-font: 1.125rem;
   --alias-state-icon-size: 3rem;
+
+  /* Sign-in page (T08): ink brand panel from 1024 px, the arch doorway mark, the form column */
+  --alias-auth-panel-width: 30rem;
+  --alias-auth-arch-width: 5.5rem;
+  --alias-auth-form-width: 24rem;
 }
 
 /* Below 1536 px the table cells are tighter, so the customer list fits at 1280 and 1440 px (review F1). */

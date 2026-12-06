@@ -10,6 +10,8 @@
     "email": "Enter a valid email address.",
     "minLength": "Enter at least {{min}} characters.",
     "maxLength": "Enter at most {{max}} characters.",
-    "invalid": "This value is not valid."
+    "invalid": "This value is not valid.",
+    "ice": "The ICE has exactly 15 digits (0 to 9), without spaces.",
+    "countryCode": "Choose a country from the list."
   }
 }

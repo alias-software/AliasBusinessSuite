@@ -1,56 +1,139 @@
+import type { FetchLike } from "@alias/api-client";
 import { I18nProvider, useTranslation, type I18nInstance } from "@alias/i18n";
 import {
-  AppShell,
+  Button,
   DensityProvider,
-  LanguageSwitcher,
-  PageHeader,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Logo,
+  OfflineBanner,
+  PermissionDenied,
   ToastProvider,
-  UserMenu,
 } from "@alias/ui";
-import { useEffect } from "react";
+import { Compass } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { AccountsPage } from "./accounts/AccountsPage";
+import { LoginScreen } from "./auth/LoginScreen";
+import { Link, RouterProvider } from "./Router";
+import { paths, useRouter } from "./routes";
+import { useSession } from "./session/session-context";
+import { SessionProvider } from "./session/SessionProvider";
+import { CrmShell } from "./shell/CrmShell";
 
-function Home() {
-  const { t } = useTranslation("crm");
-  useEffect(() => {
-    document.title = t("app.name");
-  }, [t]);
+/** Before the session is known (or when the server cannot be reached): brand and one message. */
+function StartupFrame({ children }: { readonly children: ReactNode }) {
   return (
-    <AppShell
-      productName={t("app.product")}
-      headerEnd={
-        <>
-          <LanguageSwitcher />
-          <UserMenu />
-        </>
+    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+      <div data-surface="ink" className="bg-surface px-4 py-4 text-fg">
+        <Logo />
+      </div>
+      <OfflineBanner />
+      <main className="flex flex-1 items-start justify-center px-4 pt-16">
+        <div className="w-full max-w-md">{children}</div>
+      </main>
+    </div>
+  );
+}
+
+function NotFound() {
+  const { t } = useTranslation("crm");
+  return (
+    <EmptyState
+      icon={Compass}
+      title={t("notFound.title")}
+      description={t("notFound.text")}
+      action={
+        <Button asChild variant="secondary">
+          <Link to={paths.accounts}>{t("notFound.back")}</Link>
+        </Button>
       }
-    >
-      <PageHeader
-        title={t("home.title")}
-        description={t("home.description")}
-        className="md:max-w-2xl"
-      />
-    </AppShell>
+    />
+  );
+}
+
+function Page() {
+  const { route } = useRouter();
+  return route.name === "not-found" ? <NotFound /> : <AccountsPage />;
+}
+
+function Root() {
+  const { t } = useTranslation("crm");
+  const { state, retry, activeCompany } = useSession();
+  const { route, navigate } = useRouter();
+
+  useEffect(() => {
+    if (route.name === "home") navigate(paths.accounts, { replace: true });
+  }, [route.name, navigate]);
+
+  switch (state.status) {
+    case "checking":
+      return (
+        <StartupFrame>
+          <LoadingState label={t("session.checking")} />
+        </StartupFrame>
+      );
+    case "unreachable":
+      return (
+        <StartupFrame>
+          <ErrorState
+            title={t("session.unreachableTitle")}
+            description={t(
+              state.error.kind === "network" ? "errors.network" : "session.unreachableText",
+            )}
+            onRetry={retry}
+            {...(state.error.traceId ? { reference: state.error.traceId } : {})}
+          />
+        </StartupFrame>
+      );
+    case "signed-out":
+      return <LoginScreen reason={state.reason} />;
+    case "signed-in":
+      return (
+        <CrmShell>
+          {activeCompany ? (
+            // Remounted per company: nothing loaded for one company is ever shown under another.
+            <Page key={activeCompany.companyId} />
+          ) : (
+            <PermissionDenied title={t("company.noneTitle")} description={t("company.noneText")} />
+          )}
+        </CrmShell>
+      );
+  }
+}
+
+/** Display density remembered per signed-in user (opaque user id, review SR-1). */
+function SessionDensity({ children }: { readonly children: ReactNode }) {
+  const { state } = useSession();
+  return (
+    <DensityProvider userId={state.status === "signed-in" ? state.me.user.id : undefined}>
+      {children}
+    </DensityProvider>
   );
 }
 
 export interface AppProps {
   readonly i18n: I18nInstance;
+  /** API transport; default the browser's `fetch` (tests and the dev mock pass the fake API). */
+  readonly fetch?: FetchLike;
 }
 
 /**
- * CRM application root: translations (French by default, `<html lang dir>` kept in sync), the display
- * density (comfortable by default, compact on request — remembered in this browser until sign-in brings a
- * user id, T07b), notifications and the application shell. Sign-in, company switching and the accounts
- * screens arrive with T07b/T08.
+ * CRM application root: translations (French by default, `<html lang dir>` kept in sync), the cookie
+ * session and active company, the display density, notifications and the routes.
  */
-export function App({ i18n }: AppProps) {
+export function App({ i18n, fetch }: AppProps) {
   return (
     <I18nProvider i18n={i18n}>
-      <DensityProvider>
-        <ToastProvider>
-          <Home />
-        </ToastProvider>
-      </DensityProvider>
+      <SessionProvider fetch={fetch}>
+        <SessionDensity>
+          <ToastProvider>
+            <RouterProvider>
+              <Root />
+            </RouterProvider>
+          </ToastProvider>
+        </SessionDensity>
+      </SessionProvider>
     </I18nProvider>
   );
 }

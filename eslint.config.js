@@ -60,9 +60,14 @@ export default defineConfig(
     },
   },
   {
-    // Dev-only visual fixtures are never imported by application code (review SR-2).
+    // Dev-only fixtures (the visual fixture, the fake API `@alias/api-client/fixtures`) are never imported
+    // by application code (review SR-2); tests and the dev entry may use them.
     files: ["web/apps/*/src/**/*.{ts,tsx}"],
-    ignores: ["web/apps/*/src/fixtures/**"],
+    ignores: [
+      "web/apps/*/src/fixtures/**",
+      "web/apps/*/src/**/*.test.{ts,tsx}",
+      "web/apps/*/src/test/**",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
