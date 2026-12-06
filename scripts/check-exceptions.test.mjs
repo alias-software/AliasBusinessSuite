@@ -344,6 +344,22 @@ const cases = [
     1,
     "is not an exact versioned package URL",
   ],
+  ["--trivy-gate without a path fails", {}, ["--trivy-gate"], 1, "--trivy-gate needs a report path"],
+  [
+    "--trivy-gate=<path> form fails",
+    {},
+    ["--trivy-gate=artifacts/report.json"],
+    1,
+    "'--trivy-gate=<path>' is not supported",
+  ],
+  ["unknown argument fails", {}, ["--gate"], 1, "unknown argument '--gate'"],
+  [
+    "extra argument after the report fails",
+    {},
+    ["--trivy-gate", "artifacts/report.json", "--verbose"],
+    1,
+    "unknown argument '--verbose'",
+  ],
 ];
 
 let failed = 0;

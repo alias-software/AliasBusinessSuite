@@ -56,11 +56,21 @@ const days = (from, to) =>
 
 // C0/C1 controls (except tab, LF, CR), U+2028/U+2029 and BOM: invisible line breaks that tools may read differently.
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029\uFEFF]/;
-const gateIndex = process.argv.indexOf("--trivy-gate");
-const gateReport = gateIndex >= 0 ? (process.argv[gateIndex + 1] ?? "") : undefined;
-if (gateReport === "") {
-  console.error("usage: node scripts/check-exceptions.mjs [--trivy-gate <trivy-vuln.json>]");
+// Arguments: none, or exactly `--trivy-gate <report.json>`. Anything else is a usage error (exit 1).
+const usageError = (message) => {
+  console.error(`${message}\nusage: node scripts/check-exceptions.mjs [--trivy-gate <trivy-vuln.json>]`);
   process.exit(1);
+};
+const argv = process.argv.slice(2);
+let gateReport;
+if (argv.length > 0) {
+  if (argv[0].startsWith("--trivy-gate="))
+    usageError("'--trivy-gate=<path>' is not supported: pass the report path as a separate argument");
+  if (argv[0] !== "--trivy-gate") usageError(`unknown argument '${argv[0]}'`);
+  if (argv.length < 2 || argv[1] === "" || argv[1].startsWith("-"))
+    usageError("--trivy-gate needs a report path");
+  if (argv.length > 2) usageError(`unknown argument '${argv[2]}'`);
+  gateReport = argv[1];
 }
 
 let data;
