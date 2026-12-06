@@ -1,18 +1,31 @@
 #!/usr/bin/env node
 // PreToolUse hook (all tools) — owner rule 2026-11-28:
 //   >= 80% of the 5-hour session limit: warn (finish the step, commit, write the handover).
-//   >= 90%: PAUSE — deny every tool except the handover (STATUS.md edits, git status/add/commit/log,
+//   >= 90% (estimate: 85%): PAUSE — deny every tool except the handover (STATUS.md edits, git status/add/commit/log/push,
 //           Control Room data writes, stopping background tasks) until the window resets.
 // Reads .claude/state/usage.json written by statusline-usage.mjs. If no fresh snapshot exists the
 // guard cannot know the usage and lets the call through (fail-open, documented limitation).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-// Exact status-line data: warn 80 / pause 90. Estimated data (usage-estimator.mjs, VS Code panel): warn 60 /
-// pause 70 until the estimate is proven (28 Nov: usage outside Claude Code shares the quota and is invisible
-// to the estimator, which then underestimates).
+// Exact status-line data: warn 80 / pause 90. Estimated data (usage-estimator.mjs, VS Code panel): warn 75 /
+// pause 85 — owner decision 2026-12-05 (was 60/70). Caveat: usage outside Claude Code shares the quota and is
+// invisible to the estimator, which can then underestimate.
 const EXACT = { WARN: 80, STOP: 90 };
-const ESTIMATED = { WARN: 60, STOP: 70 };
+const ESTIMATED = { WARN: 75, STOP: 85 };
+
+// Handover shell commands allowed while paused: an optional leading `cd <dir> &&`, then one or more git
+// status/add/commit/log/diff --stat/push commands joined by `&&`. Quoted text (commit messages, which contain
+// `<noreply@…>`) is ignored for the metacharacter check, except `$` and backticks inside double quotes.
+function isHandoverShell(cmd) {
+  const doubleQuoted = [...cmd.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+  if (doubleQuoted.some((s) => /[$`]/.test(s))) return false;
+  const bare = cmd.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, "Q").replace(/2>&1/g, "");
+  const parts = bare.split("&&").map((s) => s.trim());
+  if (parts.some((p) => p === "" || /[;|`$><&\n]/.test(p))) return false;
+  if (/^cd\s+\S+$/.test(parts[0]) && parts.length > 1) parts.shift();
+  return parts.every((p) => /^git(\s+-C\s+\S+)?\s+(status|add|commit|log|diff\s+--stat|push)\b/.test(p));
+}
 const MAX_AGE_MS = 20 * 60 * 1000; // ignore snapshots older than 20 minutes
 
 const raw = await new Promise((resolve) => {
@@ -51,8 +64,8 @@ if (pct >= STOP) {
   const cmd = String(ti.command ?? "").trim();
   const handoverAllowed =
     ((tool === "Edit" || tool === "Write" || tool === "MultiEdit") && /(^|\/)(STATUS\.md|docs\/status\/HISTORY\.md)$/.test(target)) ||
-    ((tool === "Bash" || tool === "PowerShell") && /^git\s+(status|add|commit|log|diff\s+--stat)\b/.test(cmd) && !/[;&|`$><]/.test(cmd.replace(/2>&1/g, ""))) ||
-    /^(ArtifactData|TaskStop)$/.test(tool) || tool === "ToolSearch";
+    ((tool === "Bash" || tool === "PowerShell") && isHandoverShell(cmd)) ||
+    /^(ArtifactData|TaskStop)$/.test(tool) || /^mcp__claude-artifacts__db_(write|get)$/.test(tool) || tool === "ToolSearch";
   if (handoverAllowed) process.exit(0);
   out({
     hookSpecificOutput: {

@@ -46,7 +46,7 @@ if (existsSync(interruptedFile)) {
 parts.push(
   "ALIAS session handover — 'Current state' of STATUS.md below. Read the rest of STATUS.md and the files it points to before acting.",
   "Rules: approved milestone only; review agents (code-reviewer, security-reviewer, qa) run in separate contexts; record ACTUAL command results in STATUS.md (`handover` skill).",
-  "Usage rule (owner, 2026-11-28): at 80% of the 5-hour limit finish the current step and hand over; at 90% pause (usage-guard hook) until the reset. With the VS Code estimate (source: estimate) the guard warns at 60% and pauses at 70%. Work in small commits.",
+  "Usage rule (owner, 2026-11-28): at 80% of the 5-hour limit finish the current step and hand over; at 90% pause (usage-guard hook) until the reset. With the VS Code estimate (source: estimate) the guard warns at 75% and pauses at 85% (owner, 2026-12-05). Work in small commits.",
   "----",
   excerpt,
 );

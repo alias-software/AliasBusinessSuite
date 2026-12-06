@@ -8,7 +8,7 @@ Inspected 2026-11-25 (read-only; no global settings changed). Machine: Windows 1
 |---|---|---|---|
 | Claude Code | 2.1.158 | all work | OK |
 | Git | 2.55.0.windows.5 (`core.autocrlf=true`) | VCS | OK — add `.gitattributes` to normalise line endings |
-| .NET SDK | 10.0.400, 10.0.401 (2026-11-25; see update 2026-11-29 below) | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
+| .NET SDK | 10.0.404 only (since 2026-11-30; 10.0.400/10.0.401 installed 2026-11-25, see updates below) | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
 | Node.js | 24.14.0 | frontend tooling | OK (Node 24 LTS line) |
 | npm / pnpm | 11.9.0 / 12.8.1 | packages | OK — pnpm proposed |
 | PostgreSQL | 18 (Windows service `postgresql-x64-18`, running) | local dev DB | OK for dev; `psql` not on PATH |
@@ -50,10 +50,13 @@ Not yet verified: the .NET Testcontainers integration test itself (needs M1 code
 
 | Component | Versions installed | Selected for ALIAS |
 |---|---|---|
-| .NET SDK (winget id `Microsoft.DotNet.SDK.10`) | 10.0.400, 10.0.401, 10.0.404 | 10.0.404 (`global.json`, `rollForward: disable`) |
-| Microsoft.NETCore.App / Microsoft.AspNetCore.App / Microsoft.WindowsDesktop.App | 10.0.11, 10.0.12, 10.0.15 | 10.0.15 (highest patch; checked >= 10.0.15 by the "toolchain versions" gate) |
+| .NET SDK (winget id `Microsoft.DotNet.SDK.10`) | 10.0.404 (10.0.400 and 10.0.401 removed 2026-11-30, D-22) | 10.0.404 (`global.json`, `rollForward: disable`) |
+| Microsoft.NETCore.App / Microsoft.AspNetCore.App / Microsoft.WindowsDesktop.App | 10.0.15 (10.0.11 and 10.0.12 removed with their SDK bundles 2026-11-30) | 10.0.15 (highest patch; checked >= 10.0.15 by the "toolchain versions" gate) |
 
 The runtimes are components of the SDK bundles (no separate `Microsoft.DotNet.Runtime.10` / `AspNetCore.10` / `DesktopRuntime.10` winget packages): 10.0.11 came with SDK 10.0.400, 10.0.12 with SDK 10.0.401, 10.0.15 with SDK 10.0.404. Removal of the old versions is owner decision D-22 (uninstall the SDK bundles 10.0.400 and 10.0.401; their runtimes go with them unless another bundle references them). Also found: Visual Studio Build Tools 2026 18.10 (no .NET SDK component; MSBuild resolves SDKs from `C:\Program Files\dotnet`) and SSMS 22, which ships its own private .NET runtimes (10.0.12, 8.0.31) under its install directory, independent of the shared installation.
+
+
+**D-22 executed 2026-11-30 ~15:50 UTC (lead):** `winget uninstall --id Microsoft.DotNet.SDK.10 --version 10.0.400 --exact` and `… --version 10.0.401 --exact` → both "Successfully uninstalled"; `dotnet --list-sdks` = 10.0.404 only; `dotnet --list-runtimes` = Microsoft.AspNetCore.App / NETCore.App / WindowsDesktop.App 10.0.15 only. Pre-check found nothing else needing the old versions (Alias BI global.json rollForward latestPatch; VS Build Tools 2026 has no .NET component; SSMS 22 ships private runtimes). Re-verified after removal: `bash scripts/ci.sh` and `pwsh -NoProfile -File scripts/ci.ps1` PASS 19/19 (exit 0) on T07a 7b7460b from a full clone (Docker 29.9.3; an earlier run failed only because Docker Desktop was not running), dotnet test 128/0.
 
 ## Consequences / actions
 1. ~~Start Docker Desktop~~ — done and verified 2026-11-25 (see above). Keep it running throughout M1.
