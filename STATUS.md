@@ -62,6 +62,16 @@
   - code: APPROVE WITH NITS; QA: PASS (1024–1280 px in fr/en/ar, no page overflow, tabs never clipped); 366/0.
   - Pre-existing Medium, confirmed by the lead: `.prettierignore` `src/`, `tests/` and `tools/` were not anchored to the root, so `format:check` skipped about 108 web files.
   - frontend-ui is anchoring those patterns, reformatting, and fixing the nits.
+- **D-29 approved by the owner** (2026-12-06, AskUserQuestion, option A). Claude had first marked it decided itself; that was withdrawn, because accepting a new HIGH finding needs the owner.
+- **EX-04 — PR #9** https://github.com/alias-software/AliasBusinessSuite/pull/9 (head d07724f).
+  - Hardening round 27bc281: all 8 review items done; self-test 66/0, with mutation checks.
+  - D-29 commit af5b98e. Fresh-clone results on af5b98e: ci.sh **PASS 19/19**, ci.ps1 **PASS 19/19**, Trivy gate `3 accepted`.
+  - Security re-check of 4016332..af5b98e: not merge-blocking (0 Critical, High or Medium).
+    - I-A fixed in d07724f.
+    - **L-A (Low) follow-up for the 7.1.2 removal PR:** the scan-option guard misses Trivy's short `-c`/`-s` flags on Trivy command lines. Reject them and add a test.
+  - ESLint's spawn targets (`npx`/`npm`/`node`) are plain program names, which is relevant to CVE-2026-137197 condition (2).
+  - Merge order: #9, then #8, then T07a.
+- **T07a** is pushed at bff6353: `.prettierignore` anchored (c9b5705), reformat (48133a1), nits fixed; 366/0; format, lint, typecheck and build pass. Next: after #9 merges, rebase, full-clone CI, then the PR.
 - **T07a:** the final-round commits 20a79b3..d0c37d6 cover New-1, Low 1, Low 2, R4-L1 and R4-N1..N3. The frontend agent was asked to finish S2 and report lint/typecheck/test/build results (running).
 
 ### 2026-12-05 ~evening — guard pause at 70% — EX-04 redesign CI PASS, T07a Médina final round
