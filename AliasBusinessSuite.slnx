@@ -21,6 +21,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Alias.Architecture.Tests/Alias.Architecture.Tests.csproj" />
+    <Project Path="tests/Alias.Connect.Tests/Alias.Connect.Tests.csproj" />
     <Project Path="tests/Alias.Core.Tests/Alias.Core.Tests.csproj" />
     <Project Path="tests/Alias.Crm.IntegrationTests/Alias.Crm.IntegrationTests.csproj" />
     <Project Path="tests/Alias.Crm.Tests/Alias.Crm.Tests.csproj" />

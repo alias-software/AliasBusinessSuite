@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Faults and fixtures are internal: products see only MockErpAdapter (architecture test); tests configure faults. -->
+    <InternalsVisibleTo Include="Alias.Connect.Tests" />
+    <InternalsVisibleTo Include="Alias.Crm.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Alias.Connect.Abstractions\Alias.Connect.Abstractions.csproj" />
   </ItemGroup>
 

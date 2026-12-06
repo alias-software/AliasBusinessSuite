@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Abstractions\Alias.Connect.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Mock\Alias.Connect.Mock.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,33 @@
+using System.Globalization;
+using Alias.Connect.Abstractions.Sources;
+
+namespace Alias.Connect.Runtime;
+
+/// <summary>
+/// Text form of a watermark in <c>connect.sync_watermarks.change_marker</c>: the UTC change timestamp (round-trip
+/// format) and, when it fits the column, <c>|external id</c> of the last record processed. Only the timestamp is read
+/// back: the next run reads changes <b>at or after</b> it (overlap, ADR-0007), so records sharing that timestamp are
+/// read again and applied idempotently rather than lost.
+/// </summary>
+internal static class ChangeMarker
+{
+    public const int MaxLength = 200;
+
+    public static string Format(ErpChangeCursor cursor)
+    {
+        var timestamp = cursor.ChangedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        var full = timestamp + "|" + cursor.ExternalId;
+        return full.Length <= MaxLength ? full : timestamp;
+    }
+
+    /// <exception cref="FormatException">The marker was not written by <see cref="Format"/>.</exception>
+    public static DateTimeOffset ParseTimestamp(string marker)
+    {
+        ArgumentNullException.ThrowIfNull(marker);
+        var separator = marker.IndexOf('|', StringComparison.Ordinal);
+        var timestamp = separator < 0 ? marker : marker[..separator];
+        return DateTimeOffset.TryParseExact(timestamp, "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value)
+            ? value.ToUniversalTime()
+            : throw new FormatException("Unreadable sync watermark.");
+    }
+}
