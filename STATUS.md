@@ -69,6 +69,20 @@
 
 ## Handovers (newest first)
 
+### 2026-12-06 ~late evening — usage 81%, pausing new work (window resets 02:40 Casablanca)
+- **T03 (`m1/03-auth`, HEAD 8f4a6fe, pushed).**
+  - QA wrote 57 acceptance tests first (dbc606d, 98abad6, 06855e3, 8f4a6fe). They run on real PostgreSQL 18.6: 55 fail as expected (no endpoints yet) and 2 pass (a control test and a self-test). The full solution reports 185 total, 55 failed, 130 passed, so all earlier tests pass.
+  - The binding contract is in `tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs`. QA's choices, accepted by the lead: bad antiforgery → 400; a permission endpoint without a company header → 403.
+  - The **backend agent stopped before coding** (usage). Its notes for the next session:
+    1. No new packages and no schema change appear needed. Check that `alias_app` can SELECT/INSERT on `core.data_protection_keys` and SELECT on companies, memberships, membership_roles and role_permissions.
+    2. The audit writer inserts without reading back (`alias_app` has no SELECT on audit). The denied-company audit row goes in its own transaction.
+    3. Startup checks go in `IHostedLifecycleService.StartingAsync`: collect every violation and throw once with all contract tokens. `Program` catches the exception, logs only the message and returns a non-zero exit code.
+    4. Pipeline order: authentication (revalidate stamp, disabled flag, memberships, and the 12 h absolute limit with the DI `TimeProvider`) → company middleware (400 malformed / 403 plus denied audit) → authorization → a **custom antiforgery check for POST/PUT/PATCH/DELETE** (the built-in check covers forms only), with login exempt. 401/403 return `application/problem+json`.
+    5. Use `AddIdentityCore<AliasUser>` with the sign-in manager on `CoreDbContext`, without `Stores.SchemaVersion`. Login uses `CheckPasswordSignInAsync` with lockout; logout updates the security stamp.
+  - **NEXT (first task of the next window):** re-run the `backend` agent on T03, then fresh-clone CI, then code and security review.
+- **T06a (`m1/06-connect`)** and **T07b/T08 (`m1/08-accounts-ui`)**: the agents were still running at this pause. Collect their reports; the T08 client has been aligned with the T03 contract.
+- **Tooling defect (Medium) found by QA:** `.claude/hooks/path-scope.mjs` resolves paths from the main checkout, so it blocks agent edits inside `.claude/worktrees/<name>/`. Agents fall back to shell writes. Fix: strip the worktree prefix, plus a hook self-test. Not yet changed: the lead told the owner and will fix it next window unless the owner objects.
+
 ### 2026-12-06 — owner grants full autonomy; guard at 85% done; EX-04 re-reviews re-run
 - **Merged by the owner today:** #9 EX-04 (39b0e5f), then #8 docs/ADR-0013/guard (61c0115).
 - **T07a PR opened** (branch `m1/07a-web-foundation`, rebased onto 61c0115).
