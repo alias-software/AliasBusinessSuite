@@ -39,6 +39,20 @@
 
 ## Handovers (newest first)
 
+### 2026-12-05 ~evening — guard pause at 70% — EX-04 redesign CI PASS, T07a Médina final round
+- **Owner request (2026-12-05): the usage guard should pause at 85%, not 70%.** It is NOT applied yet, because the guard blocks every tool except the handover. FIRST TASK of the next window (from 22:30 Casablanca): change the estimate thresholds in the usage-guard hook to warn 75 / pause 85, run `node .claude/hooks/test-hooks.mjs`, and update the session-start rule text and the CLAUDE-TOOLING notes.
+- **EX-04 (branch `m1/ex-04-cross-spawn`, HEAD 4016332, worktree `.claude/worktrees/ex-04`, NOT pushed):**
+  - Redesign done: there is no Trivy ignore file anymore. The evaluator `check-exceptions.mjs --trivy-gate` accepts only the declared (CVE, PURL) pairs of approved, unexpired exceptions. A self-test of 26 cases runs in the exception-expiry gate.
+  - EX-04 now expires **2026-12-14** (owner amendment 2026-12-05).
+  - Results reported by devops, from a fresh full clone of 4016332: `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**; `pwsh … ci.ps1` → **PASS (19 gates)**. Self-test 26/0. With `ALIAS_EXCEPTIONS_TODAY=2026-12-15` the gate exits 1.
+  - Security and code re-reviews of the redesign were RUNNING at the pause.
+- **T07a (HEAD e1f69fa, worktree m1-07a):** the Médina fix round and D-28 are done; web tests 364/0.
+  - Re-reviews: security found all SR items fixed. Code review: APPROVE WITH NITS (R4-L1 check-dist relies on the source map). QA: PASS, F1–F7 and D-28 confirmed; new Medium: the filters clip between 1024 and about 1210 px.
+  - The lead verified that the fixture-import ESLint rule fires and that the `pnpm build` check-dist passes.
+  - The final small round (QA New-1, Low 1, Low 2, R4-L1, R4-N1..N3, S2 text) was RUNNING at the pause.
+- **Docker Desktop** is installed per user at `C:\Users\Lenovo\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe` (not Program Files). Start it before running CI.
+- **Next:** (0) set the guard thresholds to 85; (1) collect the EX-04 re-reviews, fix any findings, push, and open the PR for the owner; (2) collect the final T07a round, have QA quickly check 1024 px; after EX-04 merges, rebase, run ci.sh and ci.ps1 from a full clone, push, and open the T07a PR; (3) the architect registers PP-16 (D-28); (4) Sat 12 Dec after 18:48 UTC: open the cross-spawn 7.1.0 upgrade PR and remove EX-04.
+
 ### 2026-12-05 — M1 T07a Médina restyle + EX-04 (D-27) — branches `m1/07a-web-foundation`, `m1/ex-04-cross-spawn`, `m1/status-after-d20`
 - **Completed:**
   - Stale agent worktree removed (it was clean, at ff074fc = origin/main). Local main fast-forwarded to ff074fc. Harness `isolation: worktree` fails on this machine (path check `d:\` vs `D:/`), so worktrees are now created manually with `git worktree add` (`.claude/worktrees/ex-04`).
