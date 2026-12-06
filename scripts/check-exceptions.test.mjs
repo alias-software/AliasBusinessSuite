@@ -1,8 +1,10 @@
 // Self-test for scripts/check-exceptions.mjs (exception gate, Trivy ignore-mechanism guard, `--trivy-gate` evaluator).
 // Plain node, no dependency. Each case builds a throw-away repository fixture in the OS temp directory (copies of the
 // real check-exceptions.mjs, ci.sh, ci.ps1, workflows and trivy.yaml plus synthetic exceptions, §5 table, lock files
-// and Trivy report), runs the script there and checks the exit code and output. Dates are relative to the real UTC
-// day, so no ALIAS_EXCEPTIONS_TODAY override is needed (it is refused in CI). Run: node scripts/check-exceptions.test.mjs
+// and Trivy report), runs the script there and checks the exit code and output. "Today" is computed ONCE (UTC) and
+// passed to every child run through ALIAS_EXCEPTIONS_TODAY, so the expiry cases cannot flip at midnight; the child
+// runs without CI / GITHUB_ACTIONS because the script refuses that override in CI (the real gate never gets it).
+// Run: node scripts/check-exceptions.test.mjs
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,16 +12,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const dayOffset = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const TODAY = new Date().toISOString().slice(0, 10);
+const dayOffset = (n) =>
+  new Date(Date.parse(`${TODAY}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const PURL = "pkg:npm/demo@1.0.0";
 
 function vuln(id, severity, purl = PURL) {
-  const version = purl.split("@").pop();
+  const name = purl.replace(/^pkg:npm\//, "").split("@")[0];
+  const version = purl.split("@").pop().split("?")[0];
   return {
     VulnerabilityID: id,
-    PkgName: "demo",
+    PkgID: `${name}@${version}`,
+    PkgName: name,
     InstalledVersion: version,
-    PkgIdentifier: { PURL: purl },
+    PkgIdentifier: { PURL: purl, UID: `uid-${name}-${version}` },
     Severity: severity,
     FixedVersion: "9.9.9",
   };
@@ -33,6 +39,7 @@ function baseFixture() {
     exceptionsExtra: "",
     vulns: [vuln("CVE-2099-0001", "CRITICAL"), vuln("CVE-2099-0100", "MEDIUM")],
     nugetResult: true,
+    dev: true, // Dev flag of the pnpm package demo@1.0.0 in the report
     files: {}, // extra or replaced files: relative path -> content (null = delete)
     edit: {}, // relative path -> (text) => text
   };
@@ -88,7 +95,15 @@ function build(f) {
       Target: "pnpm-lock.yaml",
       Class: "lang-pkgs",
       Type: "pnpm",
-      Packages: [{ Name: "demo", Version: "1.0.0" }],
+      Packages: [
+        {
+          ID: "demo@1.0.0",
+          Name: "demo",
+          Identifier: { PURL: f.packagePurl ?? PURL, UID: "uid-demo-1.0.0" },
+          Version: "1.0.0",
+          Dev: f.dev,
+        },
+      ],
       Vulnerabilities: f.vulns,
     },
   ];
@@ -109,17 +124,21 @@ function build(f) {
   return dir;
 }
 
-function run(dir, gate) {
-  const env = { ...process.env };
-  delete env.ALIAS_EXCEPTIONS_TODAY;
+// mode: "gate" (--trivy-gate <report>), "main" (no argument), or an explicit argument list (relative to the fixture).
+function run(dir, mode, extraEnv = {}) {
+  const env = { ...process.env, ALIAS_EXCEPTIONS_TODAY: TODAY };
+  delete env.CI;
+  delete env.GITHUB_ACTIONS;
   delete env.GITHUB_STEP_SUMMARY;
+  Object.assign(env, extraEnv);
   const args = [path.join(dir, "scripts/check-exceptions.mjs")];
-  if (gate) args.push("--trivy-gate", path.join(dir, "artifacts/report.json"));
+  if (mode === "gate") args.push("--trivy-gate", path.join(dir, "artifacts/report.json"));
+  else if (Array.isArray(mode)) args.push(...mode);
   const r = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-// [name, fixture changes, mode ("gate" | "main"), expected exit code, text the output must contain]
+// [name, fixture changes, mode ("gate" | "main" | argument list), expected exit code, text(s) the output must contain]
 const cases = [
   ["declared pair accepted (gate)", {}, "gate", 0, "accepted (EX-99)"],
   ["baseline exception gate", {}, "main", 0, "trivyIgnore EX-99"],
@@ -314,11 +333,16 @@ const cases = [
     "--env-file",
   ],
   [
+    // The finding carries the same qualified purl, so it would be accepted without the exact-purl check.
     "non-exact trivyIgnore purl is rejected",
-    { trivyIgnore: [{ id: "CVE-2099-0001", purl: "pkg:npm/demo" }] },
-    "gate",
+    {
+      trivyIgnore: [{ id: "CVE-2099-0001", purl: "pkg:npm/demo@1.0.0?arch=x" }],
+      vulns: [vuln("CVE-2099-0001", "CRITICAL", "pkg:npm/demo@1.0.0?arch=x")],
+      packagePurl: "pkg:npm/demo@1.0.0?arch=x",
+    },
+    "main",
     1,
-    "is not covered",
+    "is not an exact versioned package URL",
   ],
 ];
 
@@ -327,14 +351,15 @@ for (const [name, changes, mode, code, text] of cases) {
   const fixture = { ...baseFixture(), ...changes };
   const dir = build(fixture);
   try {
-    const r = run(dir, mode === "gate");
-    const ok = r.code === code && r.out.includes(text);
+    const r = run(dir, mode, fixture.env);
+    const ok = r.code === code && [text].flat().every((s) => r.out.includes(s));
     if (!ok) failed++;
-    console.log(`${ok ? "ok  " : "FAIL"} ${name} (${mode}: exit ${r.code}, expected ${code})`);
+    const label = Array.isArray(mode) ? "args" : mode;
+    console.log(`${ok ? "ok  " : "FAIL"} ${name} (${label}: exit ${r.code}, expected ${code})`);
     if (!ok) console.log(r.out.replace(/^/gm, "     | "));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-console.log(`check-exceptions self-test: ${cases.length - failed} passed, ${failed} failed`);
+console.log(`check-exceptions self-test (today = ${TODAY} UTC, fixed for all cases): ${cases.length - failed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
