@@ -74,7 +74,8 @@
   },
   "userMenu": {
     "label": "User menu",
-    "preferences": "Display preferences"
+    "preferences": "Display preferences",
+    "signOut": "Sign out"
   },
   "density": {
     "label": "Display density",

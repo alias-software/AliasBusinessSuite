@@ -1,0 +1,81 @@
+// T07b/T08 additions to the design system: sign-out in the user menu, leading media in the drawer header.
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { expectNoSeriousA11yViolations } from "../test/axe";
+import { renderWithI18n } from "../test/render";
+import { DensityProvider } from "./DensityProvider";
+import { Drawer, DrawerContent } from "./Drawer";
+import { Monogram } from "./Monogram";
+import { UserMenu } from "./UserMenu";
+
+describe("UserMenu — sign out", () => {
+  it("offers 'Se déconnecter' after the display preferences, keyboard only", async () => {
+    const user = userEvent.setup();
+    const onSignOut = vi.fn();
+    renderWithI18n(
+      <DensityProvider userId="u-1">
+        <UserMenu user={{ name: "Yasmine Benali", detail: "Commerciale" }} onSignOut={onSignOut} />
+      </DensityProvider>,
+    );
+    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    await user.keyboard("{Enter}");
+    const menu = screen.getByRole("menu");
+    const items = [...menu.querySelectorAll('[role^="menuitem"]')];
+    expect(items.map((item) => item.getAttribute("role"))).toEqual([
+      "menuitemradio",
+      "menuitemradio",
+      "menuitem",
+    ]);
+    expect(items.at(-1)?.textContent).toBe("Se déconnecter");
+    await expectNoSeriousA11yViolations(menu);
+    // Focus starts on Comfortable; Compact, then sign out.
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no sign-out item without a handler, and translates it in Arabic", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithI18n(
+      <DensityProvider>
+        <UserMenu user={{ name: "Yasmine Benali" }} />
+      </DensityProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: /^Yasmine Benali/ }));
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    unmount();
+
+    renderWithI18n(
+      <DensityProvider>
+        <UserMenu user={{ name: "Yasmine Benali" }} onSignOut={() => undefined} />
+      </DensityProvider>,
+      { locale: "ar" },
+    );
+    await user.click(screen.getByRole("button", { name: /^Yasmine Benali/ }));
+    expect(screen.getByRole("menuitem", { name: "تسجيل الخروج" })).toBeTruthy();
+  });
+});
+
+describe("DrawerContent — media", () => {
+  it("renders the media before the title, hidden from assistive technology when decorative", async () => {
+    renderWithI18n(
+      <Drawer open>
+        <DrawerContent
+          title="Sahara Emballages SA"
+          media={<Monogram name="Sahara Emballages SA" />}
+        >
+          <p>Fiche</p>
+        </DrawerContent>
+      </Drawer>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Sahara Emballages SA" });
+    const heading = within(dialog).getByRole("heading", { name: "Sahara Emballages SA" });
+    const media = dialog.querySelector("[data-drawer-media]");
+    expect(media?.textContent).toBe("SE");
+    expect(
+      media !== null &&
+        Boolean(media.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    await expectNoSeriousA11yViolations(dialog);
+  });
+});

@@ -17,6 +17,8 @@ export type DrawerSide = "start" | "end";
 export interface DrawerContentProps {
   readonly title: string;
   readonly description?: string;
+  /** Shown before the title, e.g. a record's monogram (decorative: the title names the record). */
+  readonly media?: ReactNode;
   readonly side?: DrawerSide;
   readonly footer?: ReactNode;
   readonly className?: string;
@@ -38,6 +40,7 @@ const sideClasses: Record<DrawerSide, string> = {
 export function DrawerContent({
   title,
   description,
+  media,
   side = "end",
   footer,
   className,
@@ -59,7 +62,12 @@ export function DrawerContent({
       >
         <ZelligeStrip />
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4">
-          <div className="flex flex-col gap-1">
+          {media ? (
+            <div data-drawer-media="" aria-hidden="true" className="shrink-0">
+              {media}
+            </div>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
             <DialogPrimitive.Title className="text-xl font-bold tracking-tight text-fg-strong">
               {title}
             </DialogPrimitive.Title>
