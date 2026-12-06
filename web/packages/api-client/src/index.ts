@@ -1,13 +1,30 @@
-/**
- * Placeholder for the client generated from the host's OpenAPI document (ADR-0008, M1 day 5).
- * Until then it only owns the versioned base path and refuses to address another origin.
- */
-export const apiBasePath = "/api/v1";
-
-/** Builds a same-origin, versioned API path such as `/api/v1/accounts`. */
-export function apiPath(path: string): string {
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
-    throw new Error(`API paths must be relative to ${apiBasePath} and start with a single '/'.`);
-  }
-  return `${apiBasePath}${path}`;
-}
+// @alias/api-client — typed, same-origin client of the product API (ADR-0005, ADR-0008). Hand-written from
+// the M1 §4 contract (contract.ts) until T05 commits the OpenAPI document; the types are then generated and
+// compared with contract.ts.
+export * from "./contract";
+export {
+  accountFields,
+  accountRules,
+  emptyAccountDraft,
+  toCreateAccountRequest,
+  validateAccountDraft,
+  type AccountDraft,
+  type AccountField,
+} from "./account-rules";
+export {
+  apiPath,
+  createApiClient,
+  type ApiClient,
+  type ApiClientOptions,
+  type CreateOptions,
+  type FetchLike,
+  type RequestOptions,
+} from "./client";
+export { countryCodes, isCountryCode } from "./countries";
+export { ApiError, isApiError, normaliseFieldPath, problemSlug, type ApiErrorKind } from "./errors";
+export {
+  canonicalJson,
+  createIdempotentAttempt,
+  randomUuid,
+  type IdempotentAttempt,
+} from "./idempotency";
