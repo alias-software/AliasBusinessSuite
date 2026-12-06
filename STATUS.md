@@ -1,6 +1,6 @@
 # Project status
 
-## Current state (2026-12-05 — usage 68%, pausing; read the 2026-12-05 handover first: EX-04 branch + T07a Médina at dd02800, fix round in progress)
+## Current state (2026-12-06 — owner granted full autonomy; read the 2026-12-06 and 2026-12-05 handovers first: EX-04 re-review running, T07a final round)
 - **M1 in progress** (started 27 Nov; target 11 Dec, contingency to 15 Dec per D-15). Architecture accepted (ADR-0001…0009, 0012 in principle). Repo: https://github.com/alias-software/AliasBusinessSuite (private, GitHub Free: owner merges every PR; agents are denied merges).
 - **Done:** T01 scaffold + 19 CI gates — PR #2 merged (1cd28dd). **T02 database — PR #5 squash-merged by the owner 2026-11-29 13:27 UTC (c142f65).** **D-20 .NET pin + D-21 gates — PR #6 merged (a1bdf58). Dependabot PR #4 (Mvc.Testing 10.0.15, tests only) merged by owner on lead advice (ff074fc); main CI on ff074fc **PASS** (GitHub Actions).** Dependabot PR #3 (eslint 10.15 + TypeScript 7.0.2 major) NOT merged: CI fails (web lint), TS major needs its own approval, conflicts with T07a — revisit after T07a merges (eslint bump may fix EX-03 minimatch).
 - **T02 database (branch `m1/02-schema`, **PR #5** https://github.com/alias-software/AliasBusinessSuite/pull/5 — GitHub Actions `deterministic gates` PASS in 5m46s on 53eccc2):** five review rounds done (T02-handover.md "Review round 1–4" + final checks). Round 3 found 1 HIGH (R3-01, superuser connection reading migrator-owned objects) → fixed 157007b plus search_path pin, event-trigger checks; round 4 Lows fixed 6297a18/0483201 (required vs allowed default ACLs, `event_triggers=off` on PG17+, SQL invariant test). Final checks: code APPROVE WITH NITS, security no Critical/High. **Lead-verified on 5f9765c: `bash scripts/ci.sh` PASS 19/19, `pwsh -NoProfile -File scripts/ci.ps1` PASS 19/19, dotnet test 128 / 0 failed.** MERGED (c142f65). Follow-ups (in handover): T03 MANDATORY host-startup assertion `SHOW session_replication_role = origin`; F-6 for T06; R3-3 + R5-01/R5-02/R5-03/N-a/N-b.
@@ -38,6 +38,18 @@
 - Weekly capacity review (D-06): one human owner, 15–20 h/week.
 
 ## Handovers (newest first)
+
+### 2026-12-06 — owner grants full autonomy; guard at 85% done; EX-04 re-reviews re-run
+- **Owner (2026-12-06):** do not ask the owner to validate pushes, PRs or routine decisions; allow shell commands without prompts. Applied:
+  - local `.claude/settings.local.json` (gitignored) allows Bash, PowerShell, Edit, Write, Read, Glob, Grep, WebFetch/WebSearch and the Control Room data tools;
+  - the project deny rules (secrets, keys, `.env`), `disableBypassPermissionsMode` and all hooks (usage guard, merge deny) stay in force.
+  - Limits that still apply (CLAUDE.md): production access/credentials, customer data, ERP writes, paid purchases, and merges to `main` (the owner merges).
+- **Usage guard 85% — DONE** (commit 1376aa0 on `m1/status-after-d20`, pushed):
+  - exact data: warn 80 / pause 90; estimated data: warn 75 / pause 85;
+  - handover git commands (`cd … && git add … && git commit … && git push`) are allowed while paused;
+  - `node .claude/hooks/test-hooks.mjs` → 212 passed, 0 failed.
+- **EX-04:** the earlier re-review agents ended without reports, so a fresh security-reviewer and code-reviewer are re-reviewing 4016332 (running).
+- **T07a:** the final-round commits 20a79b3..d0c37d6 cover New-1, Low 1, Low 2, R4-L1 and R4-N1..N3. The frontend agent was asked to finish S2 and report lint/typecheck/test/build results (running).
 
 ### 2026-12-05 ~evening — guard pause at 70% — EX-04 redesign CI PASS, T07a Médina final round
 - **Owner request (2026-12-05): the usage guard should pause at 85%, not 70%.** It is NOT applied yet, because the guard blocks every tool except the handover. FIRST TASK of the next window (from 22:30 Casablanca): change the estimate thresholds in the usage-guard hook to warn 75 / pause 85, run `node .claude/hooks/test-hooks.mjs`, and update the session-start rule text and the CLAUDE-TOOLING notes.
