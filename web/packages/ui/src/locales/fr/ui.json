@@ -74,7 +74,8 @@
   },
   "userMenu": {
     "label": "Menu utilisateur",
-    "preferences": "Préférences d'affichage"
+    "preferences": "Préférences d'affichage",
+    "signOut": "Se déconnecter"
   },
   "density": {
     "label": "Densité d'affichage",

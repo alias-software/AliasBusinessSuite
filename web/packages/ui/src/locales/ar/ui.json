@@ -74,7 +74,8 @@
   },
   "userMenu": {
     "label": "قائمة المستخدم",
-    "preferences": "تفضيلات العرض"
+    "preferences": "تفضيلات العرض",
+    "signOut": "تسجيل الخروج"
   },
   "density": {
     "label": "كثافة العرض",

@@ -1,6 +1,6 @@
 import { useLocale, useTranslation } from "@alias/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, LogOut, SlidersHorizontal } from "lucide-react";
 import { cn } from "../cn";
 import { buttonClassName } from "./button-styles";
 import { densities, isDensity, useDensity } from "./density-context";
@@ -17,15 +17,18 @@ export interface UserMenuUser {
 export interface UserMenuProps {
   /** Signed-in user; without one (before sign-in, T07b) the trigger is a "Display preferences" button. */
   readonly user?: UserMenuUser | undefined;
+  /** Shows a "Sign out" item at the end of the menu (signed-in user). */
+  readonly onSignOut?: (() => void) | undefined;
   readonly className?: string;
 }
 
 /**
  * User menu at the end of the header: the user's name and initials, and the display preferences — row
- * density (comfortable / compact, owner decision D-26), remembered per user by `DensityProvider`.
+ * density (comfortable / compact, owner decision D-26), remembered per user by `DensityProvider` — and,
+ * with `onSignOut`, the sign-out action.
  * Keyboard: Enter/Space/ArrowDown open it, arrows move, Enter chooses, Escape closes (Radix menu).
  */
-export function UserMenu({ user, className }: UserMenuProps) {
+export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
   const { t } = useTranslation("ui");
   const { direction } = useLocale();
   const { density, setDensity } = useDensity();
@@ -85,6 +88,15 @@ export function UserMenu({ user, className }: UserMenuProps) {
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
+          {onSignOut ? (
+            <>
+              <Menu.Separator className="-mx-1.5 my-1.5 h-px bg-border" />
+              <Menu.Item className={menuItemClassName} onSelect={onSignOut}>
+                <LogOut aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />
+                {t("userMenu.signOut")}
+              </Menu.Item>
+            </>
+          ) : null}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
