@@ -123,7 +123,7 @@ Results in the worktree at `30f48ef` (run by `frontend-ui`): `pnpm lint` exit 0 
 
 Results after the nits, worktree at `56e4fe4` (run by `frontend-ui`, 2026-11-30): `pnpm lint` exit 0 (`i18n completeness: PASS (3 bundle(s), locales fr, en, ar)`), `pnpm typecheck` exit 0, `pnpm test` exit 0 — **248 passed / 0 failed** (api-client 5, eslint-plugin 112, i18n 25, ui 103, crm 3), `pnpm run format:check` exit 0. CI scripts not re-run by this agent.
 
-Follow-ups recorded (not implemented): **S2** CSP vs `react-style-singleton` (Radix scroll lock injects a `<style>`): in T07b/T09 provide a nonce via `get-nonce` or accept a degraded scroll lock — never `'unsafe-inline'`. **S5** navigation `href`s are app-defined only (never from API data without validation). **S6** T07b: server-side membership check on company switch; map problem details to message keys. **L-3 / D1** named i18n gate (devops). **D2** CI from a worktree (devops). **Playwright-only (T07b–T09)**: layout at 1440/768/390, rendered contrast and focus ring, zoom/reflow (400 %), target sizes in the browser, screen-reader announcements, Arabic font rendering. **N-8, N-10** as listed by the reviewer.
+Follow-ups recorded (not implemented): **S2** CSP vs `react-style-singleton` (Radix scroll lock injects a `<style>`; applies to every Radix overlay, including the Médina `UserMenu` added in §10): in T07b/T09 provide a nonce via `get-nonce` or accept a degraded scroll lock — never `'unsafe-inline'`. **S5** navigation `href`s are app-defined only (never from API data without validation). **S6** T07b: server-side membership check on company switch; map problem details to message keys. **L-3 / D1** named i18n gate (devops). **D2** CI from a worktree (devops). **Playwright-only (T07b–T09)**: layout at 1440/768/390, rendered contrast and focus ring, zoom/reflow (400 %), target sizes in the browser, screen-reader announcements, Arabic font rendering. **N-8, N-10** as listed by the reviewer.
 
 ## 9. Review round 2 fixes (2026-12-02)
 
@@ -251,6 +251,31 @@ CI scripts (`scripts/ci.sh` / `ci.ps1`) not re-run by this agent (worktree limit
 The document never scrolls horizontally (document width = viewport at every width). Before the fixes: fr 1440 1164 / 1150, en 1440 1158 / 1150, fr 1280 1164 / 990. At 1440 the ICE column is shown; at 1280 and 768 it is hidden (0 px) and stays in the mobile cards. The view tabs fit their group at 768 px and above; at 390 px they are a horizontally scrolling row (641 / 390 fr, 496 / 390 ar), as in the mockup.
 
 **Screenshots** (git-ignored, `artifacts/medina-r2/` in the worktree): `fr-desktop-1440.png`, `en-desktop-1440.png`, `ar-desktop-1440.png`, `fr-desktop-1440-compact.png`, `fr-desktop-1280.png`, `en-desktop-1280.png`, `ar-desktop-1280.png`, `fr-tablet-768.png`, `ar-tablet-768.png`, `fr-mobile-390.png`, `ar-mobile-390.png`, `ar-mobile-390-compact.png`, `crm-home-fr-1440.png`. These are scripted CDP captures, not Playwright tests.
+
+**Re-review round (2026-12-05/06):** security all SR fixed; code APPROVE WITH NITS; QA PASS (F1–F7, D-28 confirmed). Final fixes:
+
+| Commit | Item | Change |
+|---|---|---|
+| `20a79b3` | QA New-1 (Medium) | fixture filters stack until `xl` (1280 px); in the row the view tabs keep their width (`xl:shrink-0`) and the search shrinks (`xl:min-w-0`) |
+| `19c3985` | QA Low 1 | CRM language test: Tab from the language switcher reaches "Préférences d'affichage", Shift+Tab returns |
+| `fd5b027` | QA Low 2 | TOKENS.md rule: no control relies on the zellige lattice as background (ink-300 border is 2.72 / 2.44 against lattice lines) |
+| `86e4c3d`, `92adfea` | R4-L1 | `check-dist.mjs` fails without a `.js.map` and scans for the fixture-only name "Noria Logistique Nord" ("Sahara Emballages SA" is unusable: it is the JSDoc example in `ui/src/components/initials.ts`). Verified negatively: injected name in JS → exit 1, in CSS → exit 1, maps removed → exit 1; clean build → PASS |
+| `9d21ce9` | R4-N1, R4-N2 | inner scroller no longer repeats `hidden md:block`; the fade ends above a classic scrollbar track (`offsetHeight - clientHeight - 1`, 1 px with overlay scrollbars) + test |
+| `d0c37d6` | R4-N3 | `formatAmount` throws `RangeError` for an unsupported locale (incl. prototype keys such as `toString`) + test |
+| (this commit) | Security Info | S2 follow-up (§8) names `UserMenu` |
+
+View-tab measurements after New-1 (group `scrollWidth / clientWidth`, `/fixtures/medina.html`, headless shell via CDP; table scroller in brackets):
+
+| Width | fr | en | ar |
+|---|---|---|---|
+| 1024 | 617 / 617 (table 947 / 734, scrolls with fade) | 557 / 557 (942 / 734) | 472 / 472 (873 / 734) |
+| 1100 | 617 / 617 (947 / 810) | 557 / 557 (942 / 810) | 472 / 472 (873 / 810) |
+| 1200 | 617 / 617 (947 / 910) | 557 / 557 (942 / 910) | 472 / 472 (910 / 910, fits) |
+| 1279 | 617 / 617 (989 / 989, fits) | 557 / 557 (989 / 989) | 472 / 472 (989 / 989) |
+| 1280 | 617 / 617 (990 / 990, fits) | 557 / 557 (990 / 990) | 472 / 472 (990 / 990) |
+| 1440 | 617 / 617 (1150 / 1150, fits) | 557 / 557 (1150 / 1150) | 472 / 472 (1150 / 1150) |
+
+Screenshots of these widths: `artifacts/medina-r3/<locale>-<width>.png` (git-ignored).
 
 **Follow-ups**
 
