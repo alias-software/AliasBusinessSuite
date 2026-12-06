@@ -49,6 +49,19 @@
   - handover git commands (`cd … && git add … && git commit … && git push`) are allowed while paused;
   - `node .claude/hooks/test-hooks.mjs` → 212 passed, 0 failed.
 - **EX-04:** the earlier re-review agents ended without reports, so a fresh security-reviewer and code-reviewer are re-reviewing 4016332 (running).
+- **D-29 (lead decision under delegated autonomy):** CI on PR #8 found a third cross-spawn 7.0.6 CVE, **CVE-2026-137197** (HIGH, Windows command injection, fixed in 7.1.1).
+  - EX-04 is extended to cover it with the same expiry, 2026-12-14. It is the same class of flaw in the same dev-only tooling as D-27.
+  - Upgrade target is cross-spawn **7.1.2**, which passes the 14-day release-age rule on 13 Dec at about 04:00 UTC (7.1.1 passes on 12 Dec at 23:10 UTC).
+  - PR #8 CI fails until EX-04 merges, which is expected. Merge order: the EX-04 PR first, then #8.
+- **EX-04 reviews (4016332):**
+  - security: no Critical, High or Medium findings;
+  - code: CHANGES REQUIRED (Medium test-coverage gaps; gate mode should fail on its own on `exceptions.json` errors);
+  - the lead ran the self-test: 26/0; the gate accepts the 2 declared pairs.
+  - devops is fixing all items plus D-29.
+- **T07a reviews (9bdf944):**
+  - code: APPROVE WITH NITS; QA: PASS (1024–1280 px in fr/en/ar, no page overflow, tabs never clipped); 366/0.
+  - Pre-existing Medium, confirmed by the lead: `.prettierignore` `src/`, `tests/` and `tools/` were not anchored to the root, so `format:check` skipped about 108 web files.
+  - frontend-ui is anchoring those patterns, reformatting, and fixing the nits.
 - **T07a:** the final-round commits 20a79b3..d0c37d6 cover New-1, Low 1, Low 2, R4-L1 and R4-N1..N3. The frontend agent was asked to finish S2 and report lint/typecheck/test/build results (running).
 
 ### 2026-12-05 ~evening — guard pause at 70% — EX-04 redesign CI PASS, T07a Médina final round
