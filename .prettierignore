@@ -1,13 +1,14 @@
 # Prettier formats the web workspace and its root configuration only.
 # Documentation, specifications, Claude configuration and .NET sources have their own conventions
-# (.NET is checked by `dotnet format`).
-docs/
-products/
+# (.NET is checked by `dotnet format`). Root-only folders are anchored with a leading slash so the web
+# workspace's own src/, tests/ and tools/ folders are still formatted.
+/docs/
+/products/
 .claude/
-src/
-tests/
-tools/
-artifacts/
+/src/
+/tests/
+/tools/
+/artifacts/
 *.md
 pnpm-lock.yaml
 **/dist/
