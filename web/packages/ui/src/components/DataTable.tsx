@@ -266,7 +266,7 @@ export function DataTable<TRow extends RowData>({
                 data-alias-scroll-fade=""
                 style={{ insetBlockEnd: `${String(bottomInset)}px` }}
                 className={cn(
-                  "pointer-events-none absolute top-px end-px w-12 from-surface to-transparent ltr:bg-linear-to-l rtl:bg-linear-to-r",
+                  "pointer-events-none absolute inset-bs-px end-px w-12 from-surface to-transparent ltr:bg-linear-to-l rtl:bg-linear-to-r",
                   // Above a classic scrollbar track only the top corner meets the sheet's rounded edge.
                   bottomInset > 1 ? "rounded-se-container" : "rounded-e-container",
                 )}
