@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\crm\Alias.Crm.Host\Alias.Crm.Host.csproj" />
     <ProjectReference Include="..\..\tools\Alias.Seed\Alias.Seed.csproj" />
+    <!-- Mock ERP faults are internal to the adapter (InternalsVisibleTo); products never reference the adapter. -->
+    <ProjectReference Include="..\..\src\connect\Alias.Connect.Mock\Alias.Connect.Mock.csproj" />
   </ItemGroup>
 
 </Project>
