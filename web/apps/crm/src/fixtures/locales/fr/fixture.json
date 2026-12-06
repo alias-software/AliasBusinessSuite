@@ -1,0 +1,74 @@
+{
+  "title": "Aperçu Médina (fixture de développement)",
+  "nav": {
+    "dashboard": "Tableau de bord",
+    "accounts": "Comptes",
+    "contacts": "Contacts",
+    "leads": "Pistes",
+    "opportunities": "Opportunités",
+    "quotes": "Devis",
+    "tasks": "Tâches",
+    "activities": "Activités",
+    "reports": "Rapports"
+  },
+  "user": {
+    "role": "Responsable commerciale"
+  },
+  "page": {
+    "title": "Comptes clients",
+    "description": "{{accounts}} comptes suivis par {{reps}} commerciaux",
+    "import": "Importer",
+    "create": "Nouveau compte"
+  },
+  "views": {
+    "label": "Vues enregistrées",
+    "all": "Tous les comptes",
+    "mine": "Mes comptes",
+    "atRisk": "À risque",
+    "idle": "Sans activité 30 j"
+  },
+  "toolbar": {
+    "search": "Filtrer les comptes",
+    "searchPlaceholder": "Nom, ICE ou ville"
+  },
+  "table": {
+    "caption": "Comptes clients",
+    "account": "Compte",
+    "stage": "Étape",
+    "revenue": "CA 12 mois",
+    "city": "Ville",
+    "ice": "ICE",
+    "rep": "Commercial",
+    "lastActivity": "Dernière activité",
+    "noRevenue": "Aucun chiffre d'affaires"
+  },
+  "status": {
+    "active": "Client actif",
+    "negotiation": "Négociation",
+    "prospect": "Prospect qualifié",
+    "atRisk": "À risque",
+    "inactive": "Inactif"
+  },
+  "sector": {
+    "packaging": "Emballage carton",
+    "produce": "Agrumes et primeurs",
+    "plastics": "Injection plastique",
+    "logistics": "Transport et entreposage",
+    "textile": "Textile",
+    "hospitality": "Hôtellerie",
+    "building": "Matériaux de construction",
+    "pharma": "Distribution pharmaceutique"
+  },
+  "city": {
+    "casablanca": "Casablanca",
+    "agadir": "Agadir",
+    "tangier": "Tanger",
+    "fes": "Fès",
+    "marrakech": "Marrakech",
+    "oujda": "Oujda",
+    "rabat": "Rabat"
+  },
+  "card": {
+    "meta": "{{city}}, {{rep}}"
+  }
+}

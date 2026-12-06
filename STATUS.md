@@ -40,6 +40,17 @@
 ## Handovers (newest first)
 
 ### 2026-12-06 — owner grants full autonomy; guard at 85% done; EX-04 re-reviews re-run
+- **Merged by the owner today:** #9 EX-04 (39b0e5f), then #8 docs/ADR-0013/guard (61c0115).
+- **T07a PR opened** (branch `m1/07a-web-foundation`, rebased onto 61c0115).
+  - Fresh-clone CI on 0b22340, which differs from the PR head only by the #8 docs: `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**; `pwsh -NoProfile -File scripts/ci.ps1` → **CI RESULT: PASS (19 gates)**.
+  - Test results: .NET 128 total, passed; web 366/0 (api-client 5, eslint-plugin 116, i18n 36, ui 202, crm 7); Trivy gate 3 accepted (EX-04); exceptions self-test 66/0.
+  - Reviews of the final rounds: code APPROVE WITH NITS (nits fixed in bff6353 before the rebase); QA PASS at 1024–1280 px in fr/en/ar.
+- **Next:**
+  1. The owner merges the T07a PR.
+  2. Then M1 T03 (API host with the mandatory `session_replication_role` startup assertion).
+  3. Sun 13 Dec after 03:57 UTC: the cross-spawn 7.1.2 PR (remove EX-04, plus security L-A).
+  4. The architect registers PP-16 (D-28).
+  5. Revisit Dependabot #7.
 - **Owner (2026-12-06):** do not ask the owner to validate pushes, PRs or routine decisions; allow shell commands without prompts. Applied:
   - local `.claude/settings.local.json` (gitignored) allows Bash, PowerShell, Edit, Write, Read, Glob, Grep, WebFetch/WebSearch and the Control Room data tools;
   - the project deny rules (secrets, keys, `.env`), `disableBypassPermissionsMode` and all hooks (usage guard, merge deny) stay in force.

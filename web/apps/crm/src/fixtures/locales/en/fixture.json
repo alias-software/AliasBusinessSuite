@@ -1,0 +1,74 @@
+{
+  "title": "Médina preview (development fixture)",
+  "nav": {
+    "dashboard": "Dashboard",
+    "accounts": "Accounts",
+    "contacts": "Contacts",
+    "leads": "Leads",
+    "opportunities": "Opportunities",
+    "quotes": "Quotes",
+    "tasks": "Tasks",
+    "activities": "Activities",
+    "reports": "Reports"
+  },
+  "user": {
+    "role": "Sales manager"
+  },
+  "page": {
+    "title": "Customer accounts",
+    "description": "{{accounts}} accounts managed by {{reps}} sales reps",
+    "import": "Import",
+    "create": "New account"
+  },
+  "views": {
+    "label": "Saved views",
+    "all": "All accounts",
+    "mine": "My accounts",
+    "atRisk": "At risk",
+    "idle": "No activity 30 d"
+  },
+  "toolbar": {
+    "search": "Filter accounts",
+    "searchPlaceholder": "Name, ICE or city"
+  },
+  "table": {
+    "caption": "Customer accounts",
+    "account": "Account",
+    "stage": "Stage",
+    "revenue": "12-month revenue",
+    "city": "City",
+    "ice": "ICE",
+    "rep": "Sales rep",
+    "lastActivity": "Last activity",
+    "noRevenue": "No revenue"
+  },
+  "status": {
+    "active": "Active customer",
+    "negotiation": "Negotiation",
+    "prospect": "Qualified prospect",
+    "atRisk": "At risk",
+    "inactive": "Inactive"
+  },
+  "sector": {
+    "packaging": "Corrugated packaging",
+    "produce": "Citrus and produce",
+    "plastics": "Plastic injection",
+    "logistics": "Transport and warehousing",
+    "textile": "Textile",
+    "hospitality": "Hospitality",
+    "building": "Building materials",
+    "pharma": "Pharmaceutical distribution"
+  },
+  "city": {
+    "casablanca": "Casablanca",
+    "agadir": "Agadir",
+    "tangier": "Tangier",
+    "fes": "Fez",
+    "marrakech": "Marrakesh",
+    "oujda": "Oujda",
+    "rabat": "Rabat"
+  },
+  "card": {
+    "meta": "{{city}}, {{rep}}"
+  }
+}

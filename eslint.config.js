@@ -5,6 +5,15 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+import alias from "./web/packages/eslint-plugin/src/index.js";
+
+// Product UI code checked by the ALIAS rules.
+const uiSources = [
+  "web/apps/*/src",
+  "web/packages/ui/src",
+  "web/packages/ui/brand",
+  "web/packages/i18n/src",
+];
 
 export default defineConfig(
   { ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**"] },
@@ -38,5 +47,38 @@ export default defineConfig(
         },
       ],
     },
+  },
+  {
+    // ALIAS rules (T07a) for product UI code: RTL-safe logical utilities, design tokens only and
+    // translated text. Tests may use literal strings (sample data, assertions).
+    files: uiSources.map((dir) => `${dir}/**/*.{ts,tsx}`),
+    plugins: { alias },
+    rules: {
+      "alias/logical-properties": "error",
+      "alias/design-tokens": "error",
+      "alias/no-literal-ui-text": ["error", { allow: ["ALIAS"] }],
+    },
+  },
+  {
+    // Dev-only visual fixtures are never imported by application code (review SR-2).
+    files: ["web/apps/*/src/**/*.{ts,tsx}"],
+    ignores: ["web/apps/*/src/fixtures/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/fixtures", "**/fixtures/**"],
+              message: "Dev-only fixtures (src/fixtures) must not be imported by application code.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: uiSources.flatMap((dir) => [`${dir}/**/*.test.{ts,tsx}`, `${dir}/test/**/*.{ts,tsx}`]),
+    rules: { "alias/no-literal-ui-text": "off" },
   },
 );

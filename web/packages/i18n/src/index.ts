@@ -1,19 +1,29 @@
-/** Locales supported by every ALIAS product (ADR-0009). French is the default. */
-export const supportedLocales = ["fr", "en", "ar"] as const;
-
-export type Locale = (typeof supportedLocales)[number];
-
-export type TextDirection = "ltr" | "rtl";
-
-export const defaultLocale: Locale = "fr";
-
-const rightToLeftLocales: ReadonlySet<Locale> = new Set<Locale>(["ar"]);
-
-export function isSupportedLocale(value: string): value is Locale {
-  return (supportedLocales as readonly string[]).includes(value);
-}
-
-/** Text direction for the `<html dir>` attribute of a locale. */
-export function textDirection(locale: Locale): TextDirection {
-  return rightToLeftLocales.has(locale) ? "rtl" : "ltr";
-}
+export {
+  defaultLocale,
+  intlLocale,
+  isSupportedLocale,
+  supportedLocales,
+  textDirection,
+  type DigitStyle,
+  type Locale,
+  type TextDirection,
+} from "./locale";
+export {
+  defaultCurrency,
+  formatAmount,
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  type FormatOptions,
+} from "./format";
+export {
+  commonNamespace,
+  commonResources,
+  type LocaleResources,
+  type TranslationTree,
+} from "./resources";
+export { createI18n, type CreateI18nOptions, type I18nInstance } from "./createI18n";
+export { useFormatters, useLocale, type LocaleContextValue } from "./context";
+export { I18nProvider, type I18nProviderProps } from "./I18nProvider";
+export { Trans, useTranslation } from "react-i18next";

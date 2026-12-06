@@ -1,0 +1,86 @@
+{
+  "brand": {
+    "home": "ALIAS — الصفحة الرئيسية",
+    "homeProduct": "ALIAS {{product}} — الصفحة الرئيسية"
+  },
+  "actions": {
+    "retry": "إعادة المحاولة"
+  },
+  "select": {
+    "placeholder": "اختر…"
+  },
+  "dialog": {
+    "close": "إغلاق النافذة"
+  },
+  "drawer": {
+    "close": "إغلاق اللوحة"
+  },
+  "toast": {
+    "label": "إشعار",
+    "region": "الإشعارات ({{hotkey}})",
+    "close": "إغلاق الإشعار",
+    "tone": {
+      "success": "نجاح",
+      "info": "معلومة",
+      "warning": "تنبيه",
+      "danger": "خطأ"
+    }
+  },
+  "loading": {
+    "label": "جارٍ التحميل…"
+  },
+  "empty": {
+    "title": "لا توجد عناصر لعرضها",
+    "description": "ستظهر العناصر هنا فور إنشائها."
+  },
+  "error": {
+    "title": "تعذّر عرض هذا المحتوى",
+    "description": "حدث خطأ أثناء التحميل. يُرجى إعادة المحاولة بعد لحظات.",
+    "reference": "مرجع الخطأ: {{reference}}"
+  },
+  "permissionDenied": {
+    "title": "الوصول غير مسموح",
+    "description": "لا يسمح لك دورك بعرض هذا المحتوى. تواصل مع مسؤول شركتك إذا كنت بحاجة إليه."
+  },
+  "offline": {
+    "title": "أنت غير متصل بالإنترنت.",
+    "description": "قد تكون البيانات المعروضة قديمة، ولا يمكن حفظ التعديلات."
+  },
+  "pagination": {
+    "label": "ترقيم الصفحات",
+    "previous": "الصفحة السابقة",
+    "next": "الصفحة التالية",
+    "status": "الصفحة {{page}} من {{pageCount}}",
+    "range": "{{from}}–{{to}} من {{total}}"
+  },
+  "table": {
+    "loading": "جارٍ تحميل البيانات…"
+  },
+  "shell": {
+    "skipToContent": "الانتقال إلى المحتوى الرئيسي",
+    "navigation": "التنقل الرئيسي",
+    "openNavigation": "فتح قائمة التنقل",
+    "menu": "القائمة"
+  },
+  "language": {
+    "change": "تغيير اللغة — اللغة الحالية: {{language}}"
+  },
+  "company": {
+    "label": "الشركة",
+    "current": "الشركة: {{company}}",
+    "change": "تغيير الشركة — الشركة الحالية: {{company}}",
+    "none": "لا توجد شركة متاحة",
+    "loading": "جارٍ تحميل الشركات…"
+  },
+  "userMenu": {
+    "label": "قائمة المستخدم",
+    "preferences": "تفضيلات العرض"
+  },
+  "density": {
+    "label": "كثافة العرض",
+    "comfortable": "مريح",
+    "comfortableHint": "صفوف متباعدة، موصى به",
+    "compact": "مضغوط",
+    "compactHint": "صفوف متقاربة، بيانات أكثر على الشاشة"
+  }
+}

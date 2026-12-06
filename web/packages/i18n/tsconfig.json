@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "compilerOptions": {
+    // The i18n completeness gate (scripts/*.mjs) is plain JavaScript checked through its JSDoc (review N-9).
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src", "scripts", "vitest.config.ts"]
 }

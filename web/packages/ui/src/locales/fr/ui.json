@@ -1,0 +1,86 @@
+{
+  "brand": {
+    "home": "ALIAS — accueil",
+    "homeProduct": "ALIAS {{product}} — accueil"
+  },
+  "actions": {
+    "retry": "Réessayer"
+  },
+  "select": {
+    "placeholder": "Sélectionner…"
+  },
+  "dialog": {
+    "close": "Fermer la fenêtre"
+  },
+  "drawer": {
+    "close": "Fermer le panneau"
+  },
+  "toast": {
+    "label": "Notification",
+    "region": "Notifications ({{hotkey}})",
+    "close": "Fermer la notification",
+    "tone": {
+      "success": "Succès",
+      "info": "Information",
+      "warning": "Avertissement",
+      "danger": "Erreur"
+    }
+  },
+  "loading": {
+    "label": "Chargement en cours…"
+  },
+  "empty": {
+    "title": "Aucun élément à afficher",
+    "description": "Les éléments apparaîtront ici dès qu'ils seront créés."
+  },
+  "error": {
+    "title": "Impossible d'afficher ce contenu",
+    "description": "Une erreur est survenue pendant le chargement. Réessayez dans quelques instants.",
+    "reference": "Référence de l'erreur : {{reference}}"
+  },
+  "permissionDenied": {
+    "title": "Accès non autorisé",
+    "description": "Votre rôle ne permet pas d'afficher ce contenu. Contactez l'administrateur de votre société si vous en avez besoin."
+  },
+  "offline": {
+    "title": "Vous êtes hors ligne.",
+    "description": "Les données affichées peuvent être obsolètes et les modifications ne peuvent pas être enregistrées."
+  },
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Page précédente",
+    "next": "Page suivante",
+    "status": "Page {{page}} sur {{pageCount}}",
+    "range": "{{from}}–{{to}} sur {{total}}"
+  },
+  "table": {
+    "loading": "Chargement des données…"
+  },
+  "shell": {
+    "skipToContent": "Aller au contenu principal",
+    "navigation": "Navigation principale",
+    "openNavigation": "Ouvrir le menu de navigation",
+    "menu": "Menu"
+  },
+  "language": {
+    "change": "Changer de langue — langue actuelle : {{language}}"
+  },
+  "company": {
+    "label": "Société",
+    "current": "Société : {{company}}",
+    "change": "Changer de société — société actuelle : {{company}}",
+    "none": "Aucune société disponible",
+    "loading": "Chargement des sociétés…"
+  },
+  "userMenu": {
+    "label": "Menu utilisateur",
+    "preferences": "Préférences d'affichage"
+  },
+  "density": {
+    "label": "Densité d'affichage",
+    "comfortable": "Confortable",
+    "comfortableHint": "Lignes aérées, recommandé",
+    "compact": "Compact",
+    "compactHint": "Lignes resserrées, plus de données à l'écran"
+  }
+}

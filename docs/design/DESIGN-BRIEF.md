@@ -2,6 +2,8 @@
 
 Status: **draft direction**. Tokens and components are not final, and the design is not extended to other products, until the owner approves the representative screens at the end of M1.
 
+Visual direction (D-26, 2026-11-30): **B — Médina** — limestone and sand surfaces, ink-navy header band with a zellige lattice at its edge, arch-shaped monograms, sky only on navy. Mockups: [medina/](medina/README.md); tokens: [TOKENS.md](TOKENS.md). Owner decisions with it: amounts as `4.862.300 MAD`; comfortable rows by default with a per-user compact mode.
+
 ## Identity
 - Brand name: **ALIAS** only — never "ALIAS Informatique".
 - Character: modern, premium, professional enterprise software. Calm and dense enough for daily ERP-adjacent work; no decorative gimmicks.

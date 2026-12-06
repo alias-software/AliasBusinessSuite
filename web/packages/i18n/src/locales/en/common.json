@@ -1,0 +1,15 @@
+{
+  "locale": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English",
+    "ar": "العربية"
+  },
+  "validation": {
+    "required": "This field is required.",
+    "email": "Enter a valid email address.",
+    "minLength": "Enter at least {{min}} characters.",
+    "maxLength": "Enter at most {{max}} characters.",
+    "invalid": "This value is not valid."
+  }
+}
