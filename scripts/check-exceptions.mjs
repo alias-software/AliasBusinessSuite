@@ -98,8 +98,16 @@ function stillPresent(check, id) {
   return new RegExp(check.pattern, "m").test(fs.readFileSync(file, "utf8"));
 }
 
-const entries = Array.isArray(data.exceptions) ? data.exceptions : [];
-if (entries.length === 0) errors.push("docs/exceptions.json has no exceptions array");
+const rawEntries = Array.isArray(data?.exceptions) ? data.exceptions : [];
+if (rawEntries.length === 0) errors.push("docs/exceptions.json has no exceptions array");
+const entries = rawEntries.filter((e) => e !== null && typeof e === "object" && !Array.isArray(e));
+if (entries.length !== rawEntries.length)
+  errors.push("docs/exceptions.json: every exception must be an object");
+// Duplicate ids: the entries could disagree, so none of them is valid (and the register fails).
+const idCount = new Map();
+for (const e of entries) idCount.set(e.id, (idCount.get(e.id) ?? 0) + 1);
+const duplicateIds = new Set([...idCount].filter(([, n]) => n > 1).map(([id]) => id));
+for (const id of duplicateIds) errors.push(`duplicate exception id '${id}' in docs/exceptions.json`);
 for (const e of entries) {
   const id = e.id ?? "?";
   if (!/^EX-\d{2,}$/.test(id)) errors.push(`invalid id '${id}'`);
@@ -152,8 +160,11 @@ const section = (gates.split(/^## 5\. /m)[1] ?? "").split(/^## /m)[0];
 const approvedRows = new Map();
 for (const row of section.split("\n")) {
   const match = row.match(/^\| (EX-\d+) \(approved/);
-  if (match) approvedRows.set(match[1], row);
+  if (!match) continue;
+  if (approvedRows.has(match[1])) errors.push(`${match[1]}: more than one row in REVIEW-GATES §5`);
+  approvedRows.set(match[1], row);
 }
+const expiryMatches = new Set(); // ids whose §5 Expiry column states exactly their 'expires' date (or none)
 if (approvedRows.size === 0) errors.push("no approved exceptions found in docs/REVIEW-GATES.md §5");
 const ids = new Set(entries.map((e) => e.id));
 for (const id of approvedRows.keys())
@@ -163,17 +174,21 @@ for (const e of entries) {
   const row = approvedRows.get(e.id);
   if (!row) errors.push(`${e.id} is in docs/exceptions.json but not approved in REVIEW-GATES §5`);
   else {
-    // Compare against the Expiry column (last column) only: its first date must equal 'expires';
-    // a null 'expires' requires the column to say none / standing / no expiry.
+    // Compare against the Expiry column (last column) only. With 'expires', the column must state exactly that
+    // date: it starts with it and contains no other date (e.g. no "2026-12-14, extended to ..."). A null 'expires'
+    // requires the column to say none / standing / no expiry.
     const cells = row.split("|").map((c) => c.trim());
     const expiryCell = (cells[cells.length - 2] ?? "").replace(/\*/g, "");
-    const firstDate = (expiryCell.match(/\d{4}-\d{2}-\d{2}/) ?? [])[0];
+    const dates = expiryCell.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
     if (e.expires) {
-      if (firstDate !== e.expires)
+      if (expiryCell.startsWith(e.expires) && dates.length === 1) expiryMatches.add(e.id);
+      else
         errors.push(
-          `${e.id}: Expiry column '${expiryCell}' does not start with ${e.expires} (docs/exceptions.json)`,
+          `${e.id}: REVIEW-GATES §5 Expiry column '${expiryCell}' must state exactly ${e.expires} (docs/exceptions.json 'expires')`,
         );
-    } else if (!/^(none|no expiry|standing)(?![a-z])/i.test(expiryCell)) {
+    } else if (/^(none|no expiry|standing)(?![a-z])/i.test(expiryCell)) {
+      expiryMatches.add(e.id);
+    } else {
       errors.push(
         `${e.id}: docs/exceptions.json has no expiry but the REVIEW-GATES §5 Expiry column says '${expiryCell}'`,
       );
@@ -185,22 +200,31 @@ for (const e of entries) {
 // Accepted Trivy findings (EX-04 and later). There is NO Trivy ignore file: Trivy always reports every finding,
 // and `--trivy-gate <report.json>` (the HIGH,CRITICAL step of the "trivy vulnerabilities" gate) fails on every
 // HIGH/CRITICAL finding unless its exact (VulnerabilityID, PkgIdentifier.PURL) pair is declared in `trivyIgnore`
-// of an exception that is approved (REVIEW-GATES §5 row), temporary (has `expires`) and not expired (valid through
-// its `expires` UTC day).
+// of an exception that is approved (exactly one REVIEW-GATES §5 row whose Expiry column states exactly its
+// `expires` date), unique (no duplicate id), temporary (has `expires`) and not expired (valid through its
+// `expires` UTC day). The gate also fails on any error of the exception register itself (it does not rely on the
+// separate "exception expiry" gate having run).
 const EXACT_PURL = /^pkg:[a-z][a-z0-9.+-]*\/[^\s@?#]+@[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 const VULN_ID = /^(CVE-\d{4}-\d{4,}|GHSA(-[23456789cfghjmpqrvwx]{4}){3})$/;
 const FULL_SEVERITY = "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL";
 const declLines = [];
 const accepted = new Map(); // "<id> <purl>" -> exception id
+const declared = new Map(); // every declared pair -> exception id (duplicates fail)
 for (const e of entries) {
   if (e.trivyIgnore === undefined) continue;
   const id = e.id ?? "?";
-  const decls = Array.isArray(e.trivyIgnore) ? e.trivyIgnore : [e.trivyIgnore];
-  if (decls.length === 0) errors.push(`${id}: empty trivyIgnore`);
+  if (!Array.isArray(e.trivyIgnore)) errors.push(`${id}: trivyIgnore must be a list of {id, purl}`);
+  const decls = Array.isArray(e.trivyIgnore) ? e.trivyIgnore : [];
+  if (Array.isArray(e.trivyIgnore) && decls.length === 0) errors.push(`${id}: empty trivyIgnore`);
   const temporary = Boolean(e.expires) && realDate(e.expires);
   if (!temporary)
     errors.push(`${id}: trivyIgnore is allowed only for a temporary exception with an expiry date`);
-  const valid = temporary && approvedRows.has(id) && days(today, e.expires) >= 0;
+  const valid =
+    temporary &&
+    approvedRows.has(id) &&
+    expiryMatches.has(id) &&
+    !duplicateIds.has(id) &&
+    days(today, e.expires) >= 0;
   for (const d of decls) {
     if (!d || typeof d.id !== "string" || !VULN_ID.test(d.id) || typeof d.purl !== "string") {
       errors.push(
@@ -212,9 +236,12 @@ for (const e of entries) {
       errors.push(`${id}: trivyIgnore purl '${d.purl}' is not an exact versioned package URL`);
       continue;
     }
-    if (valid) accepted.set(`${d.id} ${d.purl}`, id);
+    const key = `${d.id} ${d.purl}`;
+    if (declared.has(key)) errors.push(`${id}: trivyIgnore pair ${key} is already declared by ${declared.get(key)}`);
+    declared.set(key, id);
+    if (valid) accepted.set(key, id);
     declLines.push(
-      `${id}: ${d.id} ${d.purl} ${valid ? `accepted through ${e.expires}` : "NOT accepted (not approved in §5, or expired)"}`,
+      `${id}: ${d.id} ${d.purl} ${valid ? `accepted through ${e.expires}` : "NOT accepted (not approved in §5 with the same expiry, duplicate id, or expired)"}`,
     );
   }
 }
@@ -345,7 +372,8 @@ for (const rel of ciFiles) {
 
 // `--trivy-gate <report.json>`: evaluate the unfiltered Trivy JSON report (no warnings file, no job summary).
 if (gateReport !== undefined) {
-  const gateErrors = [...guardErrors];
+  // Register errors (docs/exceptions.json and REVIEW-GATES §5) fail this step too.
+  const gateErrors = [...errors.map((e) => `exception register: ${e}`), ...guardErrors];
   let report;
   try {
     report = JSON.parse(fs.readFileSync(path.resolve(gateReport), "utf8"));

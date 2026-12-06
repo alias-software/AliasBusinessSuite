@@ -31,6 +31,13 @@ function vuln(id, severity, purl = PURL) {
   };
 }
 
+// Edit docs/exceptions.json as an object.
+const json = (fn) => (text) => {
+  const data = JSON.parse(text);
+  fn(data);
+  return JSON.stringify(data, null, 2);
+};
+
 function baseFixture() {
   return {
     expires: dayOffset(30),
@@ -72,7 +79,7 @@ function build(f) {
   };
   write("docs/exceptions.json", JSON.stringify(exceptions, null, 2));
   const row = f.section5
-    ? `| EX-99 (approved 2026-01-01, self-test) | g | s | r | a | ${f.expires} |\n`
+    ? `| EX-99 (approved 2026-01-01, self-test) | g | s | r | a | ${f.section5Expiry ?? f.expires} |\n`
     : "";
   write(
     "docs/REVIEW-GATES.md",
@@ -360,6 +367,91 @@ const cases = [
     1,
     "unknown argument '--verbose'",
   ],
+  // Exception register errors fail the Trivy gate on their own (it does not rely on the "exception expiry" gate).
+  [
+    "missing docs/exceptions.json fails",
+    { files: { "docs/exceptions.json": null } },
+    "gate",
+    1,
+    "cannot read docs/exceptions.json",
+  ],
+  [
+    "unparseable docs/exceptions.json fails",
+    { files: { "docs/exceptions.json": "{ not json" } },
+    "gate",
+    1,
+    "cannot read docs/exceptions.json",
+  ],
+  [
+    "duplicate exception id fails (gate)",
+    { edit: { "docs/exceptions.json": json((d) => d.exceptions.push({ ...d.exceptions[0] })) } },
+    "gate",
+    1,
+    ["duplicate exception id 'EX-99'", "CVE-2099-0001 pkg:npm/demo@1.0.0 (CRITICAL) is not covered"],
+  ],
+  [
+    "duplicate exception id fails (main)",
+    { edit: { "docs/exceptions.json": json((d) => d.exceptions.push({ ...d.exceptions[0] })) } },
+    "main",
+    1,
+    "duplicate exception id 'EX-99'",
+  ],
+  [
+    "§5 expiry different from the JSON expiry fails the gate",
+    { section5Expiry: dayOffset(40) },
+    "gate",
+    1,
+    ["must state exactly", "CVE-2099-0001 pkg:npm/demo@1.0.0 (CRITICAL) is not covered"],
+  ],
+  [
+    "§5 expiry with a second date fails the gate",
+    { section5Expiry: `${dayOffset(30)} — extended to ${dayOffset(60)}` },
+    "gate",
+    1,
+    ["must state exactly", "is not covered"],
+  ],
+  [
+    "malformed trivyIgnore id fails",
+    { trivyIgnore: [{ id: "CVE-1", purl: PURL }] },
+    "gate",
+    1,
+    "trivyIgnore entries need a CVE/GHSA 'id' and a 'purl'",
+  ],
+  [
+    "non-string trivyIgnore id fails",
+    { trivyIgnore: [{ id: 42, purl: PURL }] },
+    "gate",
+    1,
+    "trivyIgnore entries need a CVE/GHSA 'id' and a 'purl'",
+  ],
+  [
+    "trivyIgnore on an exception without expiry fails",
+    { expires: null, section5Expiry: "none" },
+    "gate",
+    1,
+    ["trivyIgnore is allowed only for a temporary exception", "is not covered"],
+  ],
+  ["empty trivyIgnore fails", { trivyIgnore: [] }, "gate", 1, "EX-99: empty trivyIgnore"],
+  [
+    "trivyIgnore that is not a list fails",
+    { trivyIgnore: { id: "CVE-2099-0001", purl: PURL } },
+    "gate",
+    1,
+    "trivyIgnore must be a list",
+  ],
+  [
+    "pair declared twice fails",
+    {
+      trivyIgnore: [
+        { id: "CVE-2099-0001", purl: PURL },
+        { id: "CVE-2099-0001", purl: PURL },
+      ],
+    },
+    "gate",
+    1,
+    "is already declared by EX-99",
+  ],
+  ["date override refused in CI", { env: { CI: "true" } }, "gate", 1, "refused in CI"],
 ];
 
 let failed = 0;
