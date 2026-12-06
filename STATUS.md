@@ -80,7 +80,16 @@
     4. Pipeline order: authentication (revalidate stamp, disabled flag, memberships, and the 12 h absolute limit with the DI `TimeProvider`) → company middleware (400 malformed / 403 plus denied audit) → authorization → a **custom antiforgery check for POST/PUT/PATCH/DELETE** (the built-in check covers forms only), with login exempt. 401/403 return `application/problem+json`.
     5. Use `AddIdentityCore<AliasUser>` with the sign-in manager on `CoreDbContext`, without `Stores.SchemaVersion`. Login uses `CheckPasswordSignInAsync` with lockout; logout updates the security stamp.
   - **NEXT (first task of the next window):** re-run the `backend` agent on T03, then fresh-clone CI, then code and security review.
-- **T06a (`m1/06-connect`)** and **T07b/T08 (`m1/08-accounts-ui`)**: the agents were still running at this pause. Collect their reports; the T08 client has been aligned with the T03 contract.
+- **The guard PAUSED at 89% (estimate).** The lead stopped the T06a agent. The T08 agent ended without delivering a report.
+- **T06a (`m1/06-connect`, pushed up to b3dad59; NOT finished):**
+  - Pushed: abstractions (ca174ea), mock adapter + runtime helpers + new `tests/Alias.Connect.Tests` (abd0804), lease-protected sync runner + CRM upsert port + 23 PostgreSQL integration tests (b3dad59).
+  - The agent reports, in Debug: Connect unit tests 39/0, Connect integration 23/0, architecture 12/0.
+  - **Uncommitted in the worktree:** 2 architecture rules (runtime and CRM must not reference the mock adapter) in `tests/Alias.Architecture.Tests/DependencyRules.cs` and `DependencyRuleTests.cs`.
+  - **NEXT:** commit those files; run the full `dotnet test`; run fresh-clone ci.sh + ci.ps1 (`…/scratchpad/t06-ci`); write `T06-handover.md`; then security + code review.
+- **T07b/T08 (`m1/08-accounts-ui`, HEAD 9a4ef12, WIP; the agent's report was not delivered):**
+  - Commits: 68ea8d7 api-client, 5ffdf9d dev/test fake API, e4dcb4a UserMenu sign-out + Drawer media, 9a4ef12 login/session/company context/accounts list-create-detail (WIP).
+  - `pnpm-lock.yaml` is modified and uncommitted. Mid-work editor diagnostics showed type errors (login field `email` vs the contract's `userName`; missing message keys), so the gates are probably NOT green yet.
+  - **NEXT:** resume the frontend agent: align with the T03 contract (sent to it); run format:check, lint, typecheck, test, build; write `T08-handover.md`.
 - **Tooling defect (Medium) found by QA:** `.claude/hooks/path-scope.mjs` resolves paths from the main checkout, so it blocks agent edits inside `.claude/worktrees/<name>/`. Agents fall back to shell writes. Fix: strip the worktree prefix, plus a hook self-test. Not yet changed: the lead told the owner and will fix it next window unless the owner objects.
 
 ### 2026-12-06 — owner grants full autonomy; guard at 85% done; EX-04 re-reviews re-run
