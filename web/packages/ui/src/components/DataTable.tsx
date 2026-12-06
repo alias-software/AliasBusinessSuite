@@ -159,7 +159,8 @@ export function DataTable<TRow extends RowData>({
   // then scroll it); otherwise it is not an extra tab stop.
   // Review F1: a fade on the end edge shows that more columns follow (decorative; the region is named and
   // focusable for keyboard scrolling).
-  const [{ overflowing: scrollable, hiddenEnd, bottomInset }, updateOverflow] = useHorizontalOverflow(scroller);
+  const [{ overflowing: scrollable, hiddenEnd, bottomInset }, updateOverflow] =
+    useHorizontalOverflow(scroller);
   const announce = useAnnounce();
   const statusRef = useRef<HTMLParagraphElement>(null);
   const loadingText = t("table.loading");
