@@ -29,6 +29,9 @@ $env:TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'
 $Solution = 'AliasBusinessSuite.slnx'
 $Artifacts = Join-Path $Root 'artifacts'
 $TrivyCacheVolume = 'alias-trivy-cache'
+# No Trivy ignore file: every Trivy run passes --ignorefile= (ignore files disabled), so the scan, the table and
+# the SBOM show every finding. HIGH/CRITICAL findings are accepted only by approved exceptions declared in
+# docs/exceptions.json (trivyIgnore), evaluated by scripts/check-exceptions.mjs --trivy-gate (REVIEW-GATES section 5).
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 $SemgrepRegistryPacks = @('p/csharp', 'p/typescript', 'p/react', 'p/secrets')
@@ -159,10 +162,11 @@ function Invoke-Trivy {
         @cacheArgs $TrivyImage @args
 }
 $TrivyFs = @('fs', '--cache-dir', '/cache', '--disable-telemetry', '--skip-version-check', '--config', '/src/trivy.yaml',
-    '--include-dev-deps', '--skip-dirs', '**/bin', '--skip-dirs', '**/obj', '--skip-dirs', 'artifacts', '--skip-dirs', '.claude/worktrees', '--quiet')
+    '--include-dev-deps', '--skip-dirs', '**/bin', '--skip-dirs', '**/obj', '--skip-dirs', 'artifacts', '--skip-dirs', '.claude/worktrees', '--quiet',
+    '--ignorefile=')
 # Report conversion runs offline (no network: no telemetry or version checks; convert has no flags for them).
 function Invoke-TrivyConvert {
-    docker run --rm --network none -v "$(ConvertTo-HostPath $Artifacts):/artifacts:ro" $TrivyImage convert --quiet @args
+    docker run --rm --network none -v "$(ConvertTo-HostPath $Artifacts):/artifacts:ro" $TrivyImage convert --quiet '--ignorefile=' @args
 }
 
 function Assert-NuGetFolder {
@@ -172,11 +176,11 @@ function Assert-NuGetFolder {
 function Invoke-TrivyVulnerabilities {
     Assert-NuGetFolder
     # The report is decoded as UTF-8 (see OutputEncoding above) and written as UTF-8.
-    Invoke-Trivy @TrivyFs --scanners vuln --format json --list-all-pkgs /src > (Join-Path $Artifacts 'trivy-vuln.json')
-    Write-Host '-- all findings (information; only HIGH and CRITICAL fail the gate)'
+    Invoke-Trivy @TrivyFs --scanners vuln --severity 'UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL' --format json --list-all-pkgs /src > (Join-Path $Artifacts 'trivy-vuln.json')
+    Write-Host '-- all findings (information, unfiltered; only HIGH and CRITICAL fail the gate)'
     Invoke-TrivyConvert --format table /artifacts/trivy-vuln.json
-    Write-Host '-- gate: HIGH,CRITICAL'
-    Invoke-TrivyConvert --format table --severity 'HIGH,CRITICAL' --exit-code 1 /artifacts/trivy-vuln.json
+    Write-Host '-- gate: HIGH,CRITICAL (accepted only if declared by an approved exception: docs/exceptions.json trivyIgnore)'
+    node scripts/check-exceptions.mjs --trivy-gate artifacts/trivy-vuln.json
 }
 
 function Invoke-TrivyLicenses {
@@ -207,7 +211,7 @@ if ((Test-Command 'node') -and (Test-Command 'pnpm') -and (Test-Command 'dotnet'
 else { Skip-Gate 'toolchain versions' 'node, pnpm or dotnet not on PATH' }
 
 # Approved exceptions (docs/exceptions.json): fail after expiry while the issue is still present.
-if (Test-Command 'node') { Invoke-Gate 'exception expiry' { node scripts/check-exceptions.mjs } }
+if (Test-Command 'node') { Invoke-Gate 'exception expiry' { node scripts/check-exceptions.test.mjs; node scripts/check-exceptions.mjs } }
 else { Skip-Gate 'exception expiry' 'node not on PATH' }
 
 # .NET

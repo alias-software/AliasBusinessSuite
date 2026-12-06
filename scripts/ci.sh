@@ -16,6 +16,9 @@ export MSYS_NO_PATHCONV=1
 SOLUTION="AliasBusinessSuite.slnx"
 ARTIFACTS="$ROOT/artifacts"
 TRIVY_CACHE_VOLUME="alias-trivy-cache"
+# No Trivy ignore file: every Trivy run passes --ignorefile= (ignore files disabled), so the scan, the table and
+# the SBOM show every finding. HIGH/CRITICAL findings are accepted only by approved exceptions declared in
+# docs/exceptions.json (trivyIgnore), evaluated by scripts/check-exceptions.mjs --trivy-gate (docs/REVIEW-GATES.md §5).
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 SEMGREP_REGISTRY_PACKS=(p/csharp p/typescript p/react p/secrets)
@@ -142,19 +145,20 @@ trivy() {
     "${cache_args[@]}" "$TRIVY_IMAGE" "$@"
 }
 TRIVY_FS=(fs --cache-dir /cache --disable-telemetry --skip-version-check --config /src/trivy.yaml
-  --include-dev-deps --skip-dirs '**/bin' --skip-dirs '**/obj' --skip-dirs artifacts --skip-dirs .claude/worktrees --quiet)
+  --include-dev-deps --skip-dirs '**/bin' --skip-dirs '**/obj' --skip-dirs artifacts --skip-dirs .claude/worktrees --quiet
+  --ignorefile=)
 # Report conversion runs offline (no network: no telemetry or version checks; convert has no flags for them).
 trivy_convert() {
-  docker run --rm --network none -v "$ARTIFACTS_MOUNT:/artifacts:ro" "$TRIVY_IMAGE" convert --quiet "$@"
+  docker run --rm --network none -v "$ARTIFACTS_MOUNT:/artifacts:ro" "$TRIVY_IMAGE" convert --quiet --ignorefile= "$@"
 }
 
 trivy_vulnerabilities() {
   [ -d "$NUGET_DIR" ] || { echo "NuGet packages folder not found: $NUGET_DIR (run dotnet restore first)"; return 1; }
-  trivy "${TRIVY_FS[@]}" --scanners vuln --format json --list-all-pkgs /src > "$ARTIFACTS/trivy-vuln.json" || return 1
-  echo "-- all findings (information; only HIGH and CRITICAL fail the gate)"
+  trivy "${TRIVY_FS[@]}" --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --format json --list-all-pkgs /src > "$ARTIFACTS/trivy-vuln.json" || return 1
+  echo "-- all findings (information, unfiltered; only HIGH and CRITICAL fail the gate)"
   trivy_convert --format table /artifacts/trivy-vuln.json || return 1
-  echo "-- gate: HIGH,CRITICAL"
-  trivy_convert --format table --severity HIGH,CRITICAL --exit-code 1 /artifacts/trivy-vuln.json
+  echo "-- gate: HIGH,CRITICAL (accepted only if declared by an approved exception: docs/exceptions.json trivyIgnore)"
+  node scripts/check-exceptions.mjs --trivy-gate artifacts/trivy-vuln.json
 }
 
 trivy_licenses() {
@@ -185,7 +189,9 @@ if have node && have pnpm && have dotnet; then gate "toolchain versions" toolcha
 else not_run "toolchain versions" "node, pnpm or dotnet not on PATH"; fi
 
 # Approved exceptions (docs/exceptions.json): fail after expiry while the issue is still present.
-if have node; then gate "exception expiry" node scripts/check-exceptions.mjs
+# The self-test (fixtures, plain node) runs first: the exception checks and the Trivy evaluator must work.
+exception_expiry() { node scripts/check-exceptions.test.mjs && node scripts/check-exceptions.mjs; }
+if have node; then gate "exception expiry" exception_expiry
 else not_run "exception expiry" "node not on PATH"; fi
 
 # .NET
