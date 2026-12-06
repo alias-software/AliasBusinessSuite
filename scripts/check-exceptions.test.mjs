@@ -351,7 +351,13 @@ const cases = [
     1,
     "is not an exact versioned package URL",
   ],
-  ["--trivy-gate without a path fails", {}, ["--trivy-gate"], 1, "--trivy-gate needs a report path"],
+  [
+    "--trivy-gate without a path fails",
+    {},
+    ["--trivy-gate"],
+    1,
+    "--trivy-gate needs a report path",
+  ],
   [
     "--trivy-gate=<path> form fails",
     {},
@@ -387,7 +393,10 @@ const cases = [
     { edit: { "docs/exceptions.json": json((d) => d.exceptions.push({ ...d.exceptions[0] })) } },
     "gate",
     1,
-    ["duplicate exception id 'EX-99'", "CVE-2099-0001 pkg:npm/demo@1.0.0 (CRITICAL) is not covered"],
+    [
+      "duplicate exception id 'EX-99'",
+      "CVE-2099-0001 pkg:npm/demo@1.0.0 (CRITICAL) is not covered",
+    ],
   ],
   [
     "duplicate exception id fails (main)",
@@ -478,7 +487,10 @@ const cases = [
           t
             .replace('"ID":"demo@1.0.0"', '"ID":"other@1.0.0"')
             .replace('"UID":"uid-demo-1.0.0"', '"UID":"uid-other"')
-            .replace('"PURL":"pkg:npm/demo@1.0.0","UID":"uid-other"', '"PURL":"pkg:npm/other@1.0.0","UID":"uid-other"'),
+            .replace(
+              '"PURL":"pkg:npm/demo@1.0.0","UID":"uid-other"',
+              '"PURL":"pkg:npm/other@1.0.0","UID":"uid-other"',
+            ),
       },
     },
     "gate",
@@ -502,7 +514,9 @@ const cases = [
   ],
   [
     "report without SchemaVersion 2 fails",
-    { edit: { "artifacts/report.json": (t) => t.replace('"SchemaVersion":2', '"SchemaVersion":1') } },
+    {
+      edit: { "artifacts/report.json": (t) => t.replace('"SchemaVersion":2', '"SchemaVersion":1') },
+    },
     "gate",
     1,
     "the report is not a Trivy JSON report (SchemaVersion 2 with Results)",
@@ -526,7 +540,10 @@ const cases = [
     {
       edit: {
         "artifacts/report.json": (t) =>
-          t.replace(/"Vulnerabilities":\[.*?\]\}/, '"Vulnerabilities":{"0":{"Severity":"CRITICAL"}}}'),
+          t.replace(
+            /"Vulnerabilities":\[.*?\]\}/,
+            '"Vulnerabilities":{"0":{"Severity":"CRITICAL"}}}',
+          ),
       },
     },
     "gate",
@@ -547,6 +564,92 @@ const cases = [
     1,
     'CVE-2099-0005 pkg:npm/demo@1.0.0 in pnpm-lock.yaml: unknown severity "SEVERE"',
   ],
+  // Scan-command guard: dev dependencies included, fixed config, no package/severity/DB source options.
+  [
+    "vulnerability scan without --include-dev-deps fails (ci.sh)",
+    {
+      edit: {
+        "scripts/ci.sh": (t) => t.replace("  --include-dev-deps --skip-dirs", "  --skip-dirs"),
+      },
+    },
+    "gate",
+    1,
+    "scripts/ci.sh: the vulnerability scan must pass --include-dev-deps",
+  ],
+  [
+    "vulnerability scan without --include-dev-deps fails (ci.ps1)",
+    { edit: { "scripts/ci.ps1": (t) => t.replace("'--include-dev-deps', ", "") } },
+    "main",
+    1,
+    "scripts/ci.ps1: the vulnerability scan must pass --include-dev-deps",
+  ],
+  [
+    "--include-dev-deps=false fails",
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace(
+            "--scanners vuln --severity",
+            "--include-dev-deps=false --scanners vuln --severity",
+          ),
+      },
+    },
+    "main",
+    1,
+    "forbidden Trivy option(s): --include-dev-deps=",
+  ],
+  [
+    "vulnerability scan without --config fails (ci.ps1)",
+    { edit: { "scripts/ci.ps1": (t) => t.replace("'--config', '/src/trivy.yaml',", "") } },
+    "gate",
+    1,
+    "scripts/ci.ps1: the vulnerability scan must pass --config /src/trivy.yaml",
+  ],
+  [
+    "other --config path fails",
+    {
+      edit: {
+        "scripts/ci.sh": (t) => t.replace("--config /src/trivy.yaml", "--config /src/other.yaml"),
+      },
+    },
+    "main",
+    1,
+    ["--config '/src/other.yaml' is not allowed", "must pass --config /src/trivy.yaml"],
+  ],
+  [
+    "second --config on the vulnerability scan fails",
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace(
+            "--scanners vuln --severity",
+            "--config=/src/x.yaml --scanners vuln --severity",
+          ),
+      },
+    },
+    "main",
+    1,
+    "--config '/src/x.yaml' is not allowed",
+  ],
+  ...[
+    "--pkg-types library",
+    "--pkg-relationships direct",
+    "--vuln-severity-source nvd",
+    "--db-repository example.invalid/db",
+    "--skip-db-update",
+    "--offline-scan",
+  ].map((option) => [
+    `forbidden option ${option.split(" ")[0]} fails`,
+    {
+      edit: {
+        "scripts/ci.ps1": (t) =>
+          t.replace("--scanners vuln --severity", `${option} --scanners vuln --severity`),
+      },
+    },
+    "gate",
+    1,
+    `scripts/ci.ps1: forbidden Trivy option(s): ${option.split(" ")[0]}`,
+  ]),
 ];
 
 let failed = 0;
@@ -564,5 +667,7 @@ for (const [name, changes, mode, code, text] of cases) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-console.log(`check-exceptions self-test (today = ${TODAY} UTC, fixed for all cases): ${cases.length - failed} passed, ${failed} failed`);
+console.log(
+  `check-exceptions self-test (today = ${TODAY} UTC, fixed for all cases): ${cases.length - failed} passed, ${failed} failed`,
+);
 process.exit(failed === 0 ? 0 : 1);

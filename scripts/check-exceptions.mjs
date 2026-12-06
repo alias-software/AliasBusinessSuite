@@ -60,14 +60,18 @@ const days = (from, to) =>
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u2028\u2029\uFEFF]/;
 // Arguments: none, or exactly `--trivy-gate <report.json>`. Anything else is a usage error (exit 1).
 const usageError = (message) => {
-  console.error(`${message}\nusage: node scripts/check-exceptions.mjs [--trivy-gate <trivy-vuln.json>]`);
+  console.error(
+    `${message}\nusage: node scripts/check-exceptions.mjs [--trivy-gate <trivy-vuln.json>]`,
+  );
   process.exit(1);
 };
 const argv = process.argv.slice(2);
 let gateReport;
 if (argv.length > 0) {
   if (argv[0].startsWith("--trivy-gate="))
-    usageError("'--trivy-gate=<path>' is not supported: pass the report path as a separate argument");
+    usageError(
+      "'--trivy-gate=<path>' is not supported: pass the report path as a separate argument",
+    );
   if (argv[0] !== "--trivy-gate") usageError(`unknown argument '${argv[0]}'`);
   if (argv.length < 2 || argv[1] === "" || argv[1].startsWith("-"))
     usageError("--trivy-gate needs a report path");
@@ -109,7 +113,8 @@ if (entries.length !== rawEntries.length)
 const idCount = new Map();
 for (const e of entries) idCount.set(e.id, (idCount.get(e.id) ?? 0) + 1);
 const duplicateIds = new Set([...idCount].filter(([, n]) => n > 1).map(([id]) => id));
-for (const id of duplicateIds) errors.push(`duplicate exception id '${id}' in docs/exceptions.json`);
+for (const id of duplicateIds)
+  errors.push(`duplicate exception id '${id}' in docs/exceptions.json`);
 for (const e of entries) {
   const id = e.id ?? "?";
   if (!/^EX-\d{2,}$/.test(id)) errors.push(`invalid id '${id}'`);
@@ -239,7 +244,8 @@ for (const e of entries) {
       continue;
     }
     const key = `${d.id} ${d.purl}`;
-    if (declared.has(key)) errors.push(`${id}: trivyIgnore pair ${key} is already declared by ${declared.get(key)}`);
+    if (declared.has(key))
+      errors.push(`${id}: trivyIgnore pair ${key} is already declared by ${declared.get(key)}`);
     declared.set(key, id);
     if (valid) accepted.set(key, id);
     declLines.push(
@@ -313,6 +319,7 @@ const ALLOWED_TRIVY_NAMES = new Set([
   "TRIVY_CACHE_DIR",
   "TRIVY_FS",
 ]);
+const TRIVY_CONFIG = "/src/trivy.yaml";
 const ALLOWED_SKIP_DIRS = new Set(["**/bin", "**/obj", "artifacts", ".claude/worktrees"]);
 const workflowDir = path.join(root, ".github/workflows");
 const ciFiles = [
@@ -331,8 +338,9 @@ for (const rel of ciFiles) {
   const text = fs.readFileSync(file, "utf8");
   const lineOf = (index) =>
     text.slice(text.lastIndexOf("\n", index) + 1, text.indexOf("\n", index) >>> 0);
+  // Ignore/filter options, and options that change which packages, severities or vulnerability DB the scan uses.
   const flags = text.match(
-    /--(ignore-unfixed|ignore-status|ignore-policy|vex|skip-files|env-file|show-suppressed)\b/g,
+    /--(?:(?:ignore-unfixed|ignore-status|ignore-policy|vex|skip-files|env-file|show-suppressed|pkg-types|pkg-relationships|vuln-severity-source|db-repository|java-db-repository|skip-db-update|skip-java-db-update|offline-scan)\b|include-dev-deps=)/g,
   );
   if (flags)
     guardErrors.push(`${rel}: forbidden Trivy option(s): ${[...new Set(flags)].join(", ")}`);
@@ -361,14 +369,39 @@ for (const rel of ciFiles) {
         `${rel}: --severity ${m[1]} is not allowed (vulnerability scan: ${FULL_SEVERITY})`,
       );
   }
+  // --config: Trivy only with /src/trivy.yaml; the Semgrep scan line only with .semgrep/alias.yml. A value that
+  // cannot be read on the same line (e.g. after a line continuation) fails too.
+  for (const m of text.matchAll(/--config\b/g)) {
+    const value = text
+      .slice(m.index + m[0].length)
+      .match(/^['"]?(?:,[ \t]*|[ \t]+|=)['"]?([^\s'",)]+)/)?.[1];
+    const semgrep = /\bsemgrep scan\b/.test(lineOf(m.index));
+    if (value !== TRIVY_CONFIG && !(semgrep && value === ".semgrep/alias.yml"))
+      guardErrors.push(
+        `${rel}: --config '${value ?? ""}' is not allowed (Trivy: --config ${TRIVY_CONFIG} only)`,
+      );
+  }
   if (rel.startsWith("scripts/")) {
+    // The vulnerability scan command = its line, with the common option array (ci.sh "${TRIVY_FS[@]}",
+    // ci.ps1 @TrivyFs) expanded from its single definition.
+    const arrayDefs = [...text.matchAll(/^(?:TRIVY_FS=\(|\$TrivyFs = @\()([^)]*)\)/gm)];
+    if (arrayDefs.length > 1)
+      guardErrors.push(`${rel}: the Trivy option array is defined more than once`);
+    const commonOptions = arrayDefs.length === 1 ? arrayDefs[0][1] : "";
     const vulnScans = [...text.matchAll(/--scanners['"]?(?:,\s*|\s+)['"]?vuln\b/g)];
     if (vulnScans.length === 0) guardErrors.push(`${rel}: no Trivy vulnerability scan found`);
-    for (const m of vulnScans)
-      if (
-        !/--severity['"]?(?:,\s*|\s+)['"]?UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL\b/.test(lineOf(m.index))
-      )
+    for (const m of vulnScans) {
+      const line = lineOf(m.index);
+      const command = /"\$\{TRIVY_FS\[@\]\}"|@TrivyFs\b/.test(line)
+        ? `${line} ${commonOptions}`
+        : line;
+      if (!/--severity['"]?(?:,\s*|\s+)['"]?UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL\b/.test(line))
         guardErrors.push(`${rel}: the vulnerability scan must pass --severity ${FULL_SEVERITY}`);
+      if (!/--include-dev-deps(?![\w=-])/.test(command))
+        guardErrors.push(`${rel}: the vulnerability scan must pass --include-dev-deps`);
+      if (!/--config['"]?(?:,\s*|\s+)['"]?\/src\/trivy\.yaml(?![\w.-])/.test(command))
+        guardErrors.push(`${rel}: the vulnerability scan must pass --config ${TRIVY_CONFIG}`);
+    }
   }
 }
 
