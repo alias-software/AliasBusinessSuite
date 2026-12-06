@@ -58,7 +58,7 @@ describe("DataTable", () => {
     const firstCard = cards[0] ?? list;
     expect(within(firstCard).getByText("Atlas Distribution")).toBeTruthy();
     expect(within(firstCard).getByText("Ville")).toBeTruthy();
-    // The table itself is hidden below the tablet width (by the wrapper around the scroller, R4-N1).
+    // The table itself is hidden below the tablet width (by the wrapper around the scroller, R4-N2).
     expect(screen.getByRole("table").parentElement?.parentElement?.className).toMatch(
       /\bhidden\b.*\bmd:block\b/,
     );

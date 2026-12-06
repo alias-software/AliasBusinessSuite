@@ -93,7 +93,7 @@ describe("F1 — end-edge fade while the table scrolls", () => {
   );
 });
 
-describe("R4-N2 — the fade stays off a classic scrollbar track", () => {
+describe("R4-N1 — the fade stays off a classic scrollbar track", () => {
   it("ends above the scrollbar (border + track), and at the border with overlay scrollbars", () => {
     ResizeObserverMock.instances.length = 0;
     vi.stubGlobal("ResizeObserver", ResizeObserverMock);
