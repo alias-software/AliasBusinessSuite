@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <!-- Redactor, retry policy, markers and settings are internal; unit and integration tests exercise them directly. -->
+    <InternalsVisibleTo Include="Alias.Connect.Tests" />
+    <InternalsVisibleTo Include="Alias.Crm.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="EFCore.NamingConventions" />
