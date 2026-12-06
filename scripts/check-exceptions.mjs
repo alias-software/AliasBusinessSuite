@@ -7,7 +7,9 @@
 //     filter options / TRIVY_* settings in the CI scripts and workflows) — a guard against accidental or common misuse.
 // `--trivy-gate <trivy-vuln.json>`: the HIGH,CRITICAL step of the "trivy vulnerabilities" gate. Fails on every HIGH or
 // CRITICAL finding whose exact (VulnerabilityID, PURL) pair is not declared in `trivyIgnore` of an approved,
-// temporary, unexpired exception, and when the report does not cover every lock file. No Trivy ignore file is used.
+// temporary, unexpired exception, or whose package is not a development dependency ("Dev": true) in the report; on
+// any exception-register error; and when the report is malformed or does not cover every lock file. No Trivy
+// ignore file is used.
 // Warnings are written to artifacts/exceptions-warnings.txt (printed after the CI summary table) and, in GitHub
 // Actions, appended to $GITHUB_STEP_SUMMARY.
 // ALIAS_EXCEPTIONS_TODAY=YYYY-MM-DD overrides today's date. It exists ONLY for the gate's negative tests and must never
@@ -374,16 +376,30 @@ for (const rel of ciFiles) {
 if (gateReport !== undefined) {
   // Register errors (docs/exceptions.json and REVIEW-GATES §5) fail this step too.
   const gateErrors = [...errors.map((e) => `exception register: ${e}`), ...guardErrors];
-  let report;
+  let reportText;
   try {
-    report = JSON.parse(fs.readFileSync(path.resolve(gateReport), "utf8"));
+    reportText = fs.readFileSync(path.resolve(gateReport), "utf8");
   } catch (error) {
     console.log(`FAIL: cannot read the Trivy report ${gateReport}: ${error.message}`);
     process.exit(1);
   }
-  const results = Array.isArray(report.Results) ? report.Results : [];
-  if (report.SchemaVersion !== 2 || !Array.isArray(report.Results))
+  let report;
+  try {
+    report = JSON.parse(reportText);
+  } catch (error) {
+    console.log(`FAIL: the Trivy report ${gateReport} is not valid JSON: ${error.message}`);
+    process.exit(1);
+  }
+  const isObject = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  if (!isObject(report) || report.SchemaVersion !== 2 || !Array.isArray(report.Results))
     gateErrors.push("the report is not a Trivy JSON report (SchemaVersion 2 with Results)");
+  const results = (isObject(report) && Array.isArray(report.Results) ? report.Results : []).filter(
+    (r) => {
+      if (isObject(r)) return true;
+      gateErrors.push("the report has a Result that is not an object");
+      return false;
+    },
+  );
   // The report must cover every lock file of the repository (nothing skipped or filtered out of the scan).
   const byTarget = new Map(results.map((r) => [r.Target, r]));
   const expected = [
@@ -416,14 +432,59 @@ if (gateReport !== undefined) {
         `${r.Target}: the report contains suppressed findings (ignore mechanism in use)`,
       );
 
+  // Every finding is checked: Vulnerabilities must be a list (when present) and every severity a known Trivy
+  // severity (compared in upper case), so a malformed report cannot hide a HIGH/CRITICAL finding.
+  const SEVERITIES = new Set(["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]);
   const rows = [];
-  for (const r of results)
-    for (const v of r.Vulnerabilities ?? []) {
-      if (v.Severity !== "HIGH" && v.Severity !== "CRITICAL") continue;
-      const purl = v.PkgIdentifier?.PURL ?? "";
-      const by = accepted.get(`${v.VulnerabilityID} ${purl}`);
-      rows.push({ r, v, purl, by });
+  for (const r of results) {
+    if (!("Vulnerabilities" in r)) continue;
+    if (!Array.isArray(r.Vulnerabilities)) {
+      gateErrors.push(`${r.Target}: Vulnerabilities is not an array in the report`);
+      continue;
     }
+    for (const v of r.Vulnerabilities) {
+      if (!isObject(v)) {
+        gateErrors.push(`${r.Target}: a vulnerability entry is not an object`);
+        continue;
+      }
+      const severity = typeof v.Severity === "string" ? v.Severity.toUpperCase() : "";
+      const purl = typeof v.PkgIdentifier?.PURL === "string" ? v.PkgIdentifier.PURL : "";
+      if (!SEVERITIES.has(severity)) {
+        gateErrors.push(
+          `${v.VulnerabilityID} ${purl || v.PkgName} in ${r.Target}: unknown severity ${JSON.stringify(v.Severity)}`,
+        );
+        continue;
+      }
+      if (severity !== "HIGH" && severity !== "CRITICAL") continue;
+      const pair = `${v.VulnerabilityID} ${purl}`;
+      let by = accepted.get(pair);
+      let notDev = false;
+      if (by) {
+        // trivyIgnore accepts development dependencies only: the finding's package in the same Result (matched by
+        // PkgID, PkgIdentifier.UID or PURL) must exist and every match must have "Dev": true.
+        const matches = (Array.isArray(r.Packages) ? r.Packages : []).filter(
+          (p) =>
+            isObject(p) &&
+            ((v.PkgID && p.ID === v.PkgID) ||
+              (v.PkgIdentifier?.UID && p.Identifier?.UID === v.PkgIdentifier.UID) ||
+              (purl && p.Identifier?.PURL === purl)),
+        );
+        if (matches.length === 0) {
+          gateErrors.push(
+            `accepted pair ${pair}: no matching package in ${r.Target} to confirm it is a development dependency`,
+          );
+          notDev = true;
+        } else if (!matches.every((p) => p.Dev === true)) {
+          gateErrors.push(
+            `accepted pair ${pair} is now in a non-dev dependency (EX condition 1/7) in ${r.Target}`,
+          );
+          notDev = true;
+        }
+        if (notDev) by = undefined;
+      }
+      rows.push({ r, v, severity, purl, by, notDev });
+    }
+  }
   const fmt = (cells) =>
     cells.map((c, i) => String(c).padEnd([28, 14, 11, 18, 9, 14, 0][i])).join(" ");
   console.log(`today (UTC): ${today}; HIGH/CRITICAL findings: ${rows.length}`);
@@ -431,16 +492,16 @@ if (gateReport !== undefined) {
     console.log(
       fmt(["TARGET", "PACKAGE", "VERSION", "VULNERABILITY", "SEVERITY", "FIXED", "DECISION"]),
     );
-    for (const { r, v, by } of rows)
+    for (const { r, v, severity, by, notDev } of rows)
       console.log(
         fmt([
           r.Target,
           v.PkgName,
           v.InstalledVersion,
           v.VulnerabilityID,
-          v.Severity,
+          severity,
           v.FixedVersion ?? "-",
-          by ? `accepted (${by})` : "FAIL",
+          by ? `accepted (${by})` : notDev ? "FAIL (not a dev dependency)" : "FAIL",
         ]),
       );
   }
@@ -450,13 +511,14 @@ if (gateReport !== undefined) {
     console.log(
       "Accepted by approved, unexpired exceptions (docs/exceptions.json trivyIgnore, REVIEW-GATES §5):",
     );
-    for (const { v, purl, by } of acceptedRows)
-      console.log(`  ${by}: ${v.VulnerabilityID} ${purl} (${v.Severity})`);
+    for (const { v, severity, purl, by } of acceptedRows)
+      console.log(`  ${by}: ${v.VulnerabilityID} ${purl} (${severity})`);
   }
-  for (const { v, purl } of blocking)
-    gateErrors.push(
-      `${v.VulnerabilityID} ${purl || v.PkgName} (${v.Severity}) is not covered by an approved, unexpired exception`,
-    );
+  for (const { v, severity, purl, notDev } of blocking)
+    if (!notDev)
+      gateErrors.push(
+        `${v.VulnerabilityID} ${purl || v.PkgName} (${severity}) is not covered by an approved, unexpired exception`,
+      );
   for (const e of gateErrors) console.log(`FAIL: ${e}`);
   console.log(
     gateErrors.length === 0

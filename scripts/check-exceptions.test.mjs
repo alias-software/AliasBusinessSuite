@@ -452,6 +452,101 @@ const cases = [
     "is already declared by EX-99",
   ],
   ["date override refused in CI", { env: { CI: "true" } }, "gate", 1, "refused in CI"],
+  // Development dependencies only (EX condition 1/7).
+  [
+    "accepted pair on a non-dev package fails",
+    { dev: false },
+    "gate",
+    1,
+    [
+      "accepted pair CVE-2099-0001 pkg:npm/demo@1.0.0 is now in a non-dev dependency",
+      "FAIL (not a dev dependency)",
+    ],
+  ],
+  [
+    "accepted pair on a package without Dev flag fails",
+    { dev: undefined },
+    "gate",
+    1,
+    "is now in a non-dev dependency",
+  ],
+  [
+    "accepted pair without a matching package fails",
+    {
+      edit: {
+        "artifacts/report.json": (t) =>
+          t
+            .replace('"ID":"demo@1.0.0"', '"ID":"other@1.0.0"')
+            .replace('"UID":"uid-demo-1.0.0"', '"UID":"uid-other"')
+            .replace('"PURL":"pkg:npm/demo@1.0.0","UID":"uid-other"', '"PURL":"pkg:npm/other@1.0.0","UID":"uid-other"'),
+      },
+    },
+    "gate",
+    1,
+    "no matching package in pnpm-lock.yaml to confirm it is a development dependency",
+  ],
+  // Malformed reports.
+  [
+    "missing report file fails",
+    { files: { "artifacts/report.json": null } },
+    "gate",
+    1,
+    "FAIL: cannot read the Trivy report",
+  ],
+  [
+    "non-JSON report fails",
+    { files: { "artifacts/report.json": "not json" } },
+    "gate",
+    1,
+    "is not valid JSON",
+  ],
+  [
+    "report without SchemaVersion 2 fails",
+    { edit: { "artifacts/report.json": (t) => t.replace('"SchemaVersion":2', '"SchemaVersion":1') } },
+    "gate",
+    1,
+    "the report is not a Trivy JSON report (SchemaVersion 2 with Results)",
+  ],
+  [
+    "report without Results fails",
+    { files: { "artifacts/report.json": '{"SchemaVersion":2}' } },
+    "gate",
+    1,
+    "the report is not a Trivy JSON report (SchemaVersion 2 with Results)",
+  ],
+  [
+    "JSON null report fails",
+    { files: { "artifacts/report.json": "null" } },
+    "gate",
+    1,
+    "the report is not a Trivy JSON report",
+  ],
+  [
+    "Vulnerabilities that is not an array fails",
+    {
+      edit: {
+        "artifacts/report.json": (t) =>
+          t.replace(/"Vulnerabilities":\[.*?\]\}/, '"Vulnerabilities":{"0":{"Severity":"CRITICAL"}}}'),
+      },
+    },
+    "gate",
+    1,
+    "pnpm-lock.yaml: Vulnerabilities is not an array",
+  ],
+  [
+    "lower-case severity is still evaluated",
+    { vulns: [vuln("CVE-2099-0001", "CRITICAL"), vuln("CVE-2099-0004", "high")] },
+    "gate",
+    1,
+    "CVE-2099-0004 pkg:npm/demo@1.0.0 (HIGH) is not covered",
+  ],
+  [
+    "unknown severity fails",
+    { vulns: [vuln("CVE-2099-0001", "CRITICAL"), vuln("CVE-2099-0005", "SEVERE")] },
+    "gate",
+    1,
+    'CVE-2099-0005 pkg:npm/demo@1.0.0 in pnpm-lock.yaml: unknown severity "SEVERE"',
+  ],
 ];
 
 let failed = 0;
