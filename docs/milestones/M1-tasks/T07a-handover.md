@@ -260,10 +260,10 @@ The document never scrolls horizontally (document width = viewport at every widt
 | `19c3985` | QA Low 1 | CRM language test: Tab from the language switcher reaches "Préférences d'affichage", Shift+Tab returns |
 | `fd5b027` | QA Low 2 | TOKENS.md rule: no control relies on the zellige lattice as background (ink-300 border is 2.72 / 2.44 against lattice lines) |
 | `86e4c3d`, `92adfea` | R4-L1 | `check-dist.mjs` fails without a `.js.map` and scans for the fixture-only name "Noria Logistique Nord" ("Sahara Emballages SA" is unusable: it is the JSDoc example in `ui/src/components/initials.ts`). Verified negatively: injected name in JS → exit 1, in CSS → exit 1, maps removed → exit 1; clean build → PASS |
-| `9d21ce9` | R4-N1, R4-N2 | inner scroller no longer repeats `hidden md:block`; the fade ends above a classic scrollbar track (`offsetHeight - clientHeight - 1`, 1 px with overlay scrollbars) + test |
+| `9d21ce9` | R4-N1, R4-N2 | **R4-N1**: the fade ends above a classic scrollbar track (`offsetHeight - clientHeight - 1`, 1 px with overlay scrollbars) + test; **R4-N2**: inner scroller no longer repeats `hidden md:block`. (The commit message and the first test labels had N1/N2 swapped; labels corrected in `880113d`, commit message left as is.) |
 | `d0c37d6` | R4-N3 | `formatAmount` throws `RangeError` for an unsupported locale (incl. prototype keys such as `toString`) + test |
 | `b4853e9` | Security Info | S2 follow-up (§8) names `UserMenu`; this table |
-| `4e1cb41` | — | `data.test.tsx` mobile-card test checks the wrapper's `hidden md:block` (moved there by R4-N1; caught by the full test run) |
+| `4e1cb41` | — | `data.test.tsx` mobile-card test checks the wrapper's `hidden md:block` (moved there by R4-N2; caught by the full test run) |
 
 View-tab measurements after New-1 (group `scrollWidth / clientWidth`, `/fixtures/medina.html`, headless shell via CDP; table scroller in brackets):
 
@@ -279,6 +279,20 @@ View-tab measurements after New-1 (group `scrollWidth / clientWidth`, `/fixtures
 Screenshots of these widths: `artifacts/medina-r3/<locale>-<width>.png` (git-ignored).
 
 Results on `4e1cb41` (frontend-ui, worktree root, 2026-12-06): `pnpm run format:check` exit 0; `pnpm lint` exit 0 (`i18n completeness: PASS (4 bundle(s), locales fr, en, ar)`); `pnpm typecheck` exit 0; `pnpm test` exit 0 — **366 passed / 0 failed** (api-client 5, eslint-plugin 116, i18n 36, ui 202, crm 7); `pnpm build` exit 0 — CSS 42.91 kB (8.58 kB gzip), JS 439.27 kB (141.46 kB gzip), `check-dist: PASS`. CI scripts not re-run by this agent (D2).
+
+**Final nits round (2026-12-06)** — code APPROVE WITH NITS, QA re-check PASS:
+
+| Commit | Item | Change |
+|---|---|---|
+| `c9b5705` | review Medium (pre-existing) | `.prettierignore`: root-only folders anchored (`/docs/`, `/products/`, `/src/`, `/tests/`, `/tools/`, `/artifacts/`). The unanchored `src/`, `tests/`, `tools/` matched every nested folder, so **`format:check` did not cover the web `src/`, `tests/` and `tools/` folders** (about 108 of 140 web files) in any earlier round; the root .NET `src/`/`tests/` stay ignored |
+| `48133a1` | same | `pnpm format`, pure reformat: only `ui/src/components/DataTable.tsx` (one 112-character line) changed |
+| `880113d` | L1 | R4-N1 / R4-N2 labels in `review3.test.tsx` and `data.test.tsx` match the review |
+| `055b9fc` | N1 | French-default `formatAmount` assertion back in the D-28 formatting test |
+| `5493ff0` | N2 | fade uses the logical `inset-bs-px` instead of `top-px` (built CSS has `inset-block-start:1px`) |
+
+Negative check: an over-long line appended to `web/packages/ui/src/cn.ts` made `pnpm run format:check` exit 1 ("Code style issues found" for that file); reverted, exit 0 again.
+
+Results on `880113d` (frontend-ui, worktree root, 2026-12-06): `pnpm run format:check` exit 0; `pnpm lint` exit 0 (`i18n completeness: PASS (4 bundle(s), locales fr, en, ar)`); `pnpm typecheck` exit 0 (5 packages); `pnpm test` exit 0 — **366 passed / 0 failed** (api-client 5, eslint-plugin 116, i18n 36, ui 202, crm 7); `pnpm build` exit 0 — CSS 42.93 kB (8.59 kB gzip), JS 439.27 kB (141.46 kB gzip), `check-dist: PASS`. CI scripts not re-run by this agent (D2).
 
 **Follow-ups**
 
