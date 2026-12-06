@@ -47,9 +47,13 @@ export type Permission = string;
 export const knownRoles = ["TenantAdmin", "SalesManager", "SalesRep", "ReadOnly"] as const;
 export type KnownRole = (typeof knownRoles)[number];
 
-/** `POST /auth/login` body. The user name is the e-mail address (seeder: `UserName = Email`). */
+/**
+ * `POST /auth/login` body (T03 contract). The user name is the e-mail address (seeder: `UserName = Email`).
+ * Answer: 200 or 204 (body ignored). Every failure — unknown user, wrong password, locked out, disabled — is
+ * the same generic 401 problem; 429 when rate-limited.
+ */
 export interface LoginRequest {
-  readonly email: string;
+  readonly userName: string;
   readonly password: string;
 }
 
@@ -63,8 +67,8 @@ export interface MeResponse {
 export interface MeUser {
   /** Opaque internal id (UUID); used as the key of display preferences, never shown. */
   readonly id: string;
+  readonly userName: string;
   readonly displayName: string;
-  readonly email: string;
 }
 
 export interface Membership {
@@ -74,7 +78,7 @@ export interface Membership {
   readonly permissions: readonly Permission[];
 }
 
-/** `GET /auth/antiforgery` → 200: the request token for the SPA (the cookie half is HttpOnly). */
+/** `GET /auth/antiforgery` (authenticated; anonymous → 401) → 200: the request token for the SPA. */
 export interface AntiforgeryResponse {
   /** Header to send the token in (default {@link defaultAntiforgeryHeader}). */
   readonly headerName?: string;
@@ -189,6 +193,4 @@ export const serverMessageKeys = {
   countryCode: "validation.countryCode",
   pageSize: "validation.pageSize",
   duplicateCode: "crm.accounts.codeDuplicate",
-  invalidCredentials: "auth.invalidCredentials",
-  lockedOut: "auth.lockedOut",
 } as const;

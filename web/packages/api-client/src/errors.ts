@@ -4,7 +4,8 @@ import { problemTypes, type ProblemDetails, type ProblemFieldError } from "./con
  * What went wrong, for the UI:
  * - `network` — no response (offline, DNS, connection reset); safe to retry the same attempt;
  * - `unauthenticated` (401) — no or expired session (the client also calls `onUnauthenticated`);
- * - `invalid-credentials` (401 on login) — generic sign-in failure; `locked-out` — lockout / rate limit;
+ * - `invalid-credentials` (401 on login) — one generic sign-in failure: the server does not tell a wrong
+ *   password from an unknown, locked or disabled user (T03), and neither does the UI;
  * - `forbidden` (403), `not-found` (404);
  * - `validation` (400 with field errors), `conflict` (409, e.g. duplicate code),
  *   `in-flight` (409 + Retry-After: the same idempotent request is still running),
@@ -16,7 +17,6 @@ export type ApiErrorKind =
   | "network"
   | "unauthenticated"
   | "invalid-credentials"
-  | "locked-out"
   | "forbidden"
   | "not-found"
   | "validation"
@@ -167,7 +167,6 @@ export function errorKindFor(
   context: { readonly login?: boolean; readonly retryAfter?: number | undefined } = {},
 ): ApiErrorKind {
   const slug = problemSlug(problem?.type);
-  if (problem?.messageKey === "auth.lockedOut") return "locked-out";
   switch (status) {
     case 400:
       if (slug === problemTypes.antiforgery) return "antiforgery";
@@ -188,7 +187,7 @@ export function errorKindFor(
     case 422:
       return slug === problemTypes.idempotencyKeyReused ? "idempotency-key-reused" : "validation";
     case 429:
-      return context.login ? "locked-out" : "rate-limited";
+      return "rate-limited";
     default:
       return "server";
   }

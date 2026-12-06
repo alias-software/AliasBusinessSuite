@@ -95,7 +95,7 @@ describe("transport", () => {
 
   it("does not send the company header on /auth requests", async () => {
     const { fetch, calls } = scripted(
-      json(200, { user: { id: "u", displayName: "U", email: "u@x" }, memberships: [] }),
+      json(200, { user: { id: "u", userName: "u@x", displayName: "U" }, memberships: [] }),
     );
     const client = createApiClient({ fetch });
     client.setCompany(companyA);
@@ -200,7 +200,7 @@ describe("antiforgery (ADR-0005)", () => {
     );
     const client = createApiClient({ fetch });
     await client.logout();
-    await client.login({ email: "a@b.c", password: "p" });
+    await client.login({ userName: "a@b.c", password: "p" });
     await client.logout();
     expect(calls[2]?.url).toBe("/api/v1/auth/login");
     expect(calls[2]?.headers.has("X-XSRF-TOKEN")).toBe(false);
@@ -382,24 +382,26 @@ describe("401 and the session-expired flow", () => {
     );
     const client = createApiClient({ fetch, onUnauthenticated });
     expect((await caught(client.me({ probe: true }))).kind).toBe("unauthenticated");
-    const login = await caught(client.login({ email: "a@b.c", password: "wrong" }));
+    const login = await caught(client.login({ userName: "a@b.c", password: "wrong" }));
     expect(login.kind).toBe("invalid-credentials");
     expect(login.messageKey).toBe("auth.invalidCredentials");
     expect(onUnauthenticated).not.toHaveBeenCalled();
   });
 
-  it("maps the lockout answers of the sign-in request", async () => {
+  it("maps every sign-in failure to one generic kind, and 429 to rate-limited", async () => {
     const { fetch } = scripted(
-      problem(429, { messageKey: "auth.lockedOut" }, { "Retry-After": "900" }),
-      problem(429, {}),
+      problem(401, { title: "Unauthorized" }),
       problem(401, { messageKey: "auth.lockedOut" }),
+      problem(429, {}, { "Retry-After": "60" }),
     );
     const client = createApiClient({ fetch });
-    const first = await caught(client.login({ email: "a@b.c", password: "p" }));
-    expect(first.kind).toBe("locked-out");
-    expect(first.retryAfter).toBe(900);
-    expect((await caught(client.login({ email: "a@b.c", password: "p" }))).kind).toBe("locked-out");
-    expect((await caught(client.login({ email: "a@b.c", password: "p" }))).kind).toBe("locked-out");
+    const login = () => client.login({ userName: "a@b.c", password: "p" });
+    expect((await caught(login())).kind).toBe("invalid-credentials");
+    // T03: a locked account is not distinguished from a wrong password, whatever the body says.
+    expect((await caught(login())).kind).toBe("invalid-credentials");
+    const limited = await caught(login());
+    expect(limited.kind).toBe("rate-limited");
+    expect(limited.retryAfter).toBe(60);
   });
 
   it("forgets the antiforgery token after a 401", async () => {
@@ -469,7 +471,7 @@ describe("no session data in web storage (ADR-0005)", () => {
     const { fetch } = scripted(
       noContent(),
       json(200, {
-        user: { id: "u", displayName: "U", email: "u@x" },
+        user: { id: "u", userName: "u@x", displayName: "U" },
         memberships: [{ companyId: companyA, companyName: "A", roles: [], permissions: [] }],
       }),
       json(200, token),
@@ -477,7 +479,7 @@ describe("no session data in web storage (ADR-0005)", () => {
       noContent(),
     );
     const client = createApiClient({ fetch });
-    await client.login({ email: "a@b.c", password: "p" });
+    await client.login({ userName: "a@b.c", password: "p" });
     await client.me();
     client.setCompany(companyA);
     await client.createAccount(body, { idempotencyKey: "k" });

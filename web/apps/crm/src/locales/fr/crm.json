@@ -3,8 +3,139 @@
     "name": "ALIAS CRM",
     "product": "CRM"
   },
-  "home": {
-    "title": "Bienvenue dans ALIAS CRM",
-    "description": "La connexion, le choix de la société et les comptes clients arrivent dans les prochaines étapes de la version 1."
+  "nav": {
+    "accounts": "Comptes clients"
+  },
+  "roles": {
+    "TenantAdmin": "Administrateur",
+    "SalesManager": "Responsable commercial",
+    "SalesRep": "Commercial",
+    "ReadOnly": "Lecture seule"
+  },
+  "session": {
+    "checking": "Vérification de votre session…",
+    "unreachableTitle": "ALIAS CRM ne répond pas",
+    "unreachableText": "Le serveur n'a pas pu traiter la demande. Réessayez dans quelques instants.",
+    "signOutFailed": "La déconnexion a échoué. Vérifiez votre connexion, puis réessayez."
+  },
+  "errors": {
+    "network": "Le serveur est injoignable. Vérifiez votre connexion internet, puis réessayez."
+  },
+  "company": {
+    "switched": "Société active : {{company}}",
+    "noneTitle": "Aucune société associée",
+    "noneText": "Votre compte n'est rattaché à aucune société. Demandez à l'administrateur de vous y donner accès."
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "text": "Cette adresse ne correspond à aucune page d'ALIAS CRM.",
+    "back": "Aller aux comptes clients"
+  },
+  "login": {
+    "documentTitle": "Connexion | ALIAS CRM",
+    "brandTitle": "Vos comptes clients, société par société.",
+    "brandText": "Chaque société de votre groupe garde ses propres comptes, ses droits et son historique.",
+    "title": "Connexion",
+    "subtitle": "Utilisez l'adresse e-mail de votre compte ALIAS.",
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "submit": "Se connecter",
+    "signingIn": "Connexion en cours…",
+    "expired": "Votre session a expiré. Reconnectez-vous pour reprendre là où vous en étiez.",
+    "errors": {
+      "invalidCredentials": "Adresse e-mail ou mot de passe incorrect, ou compte momentanément indisponible.",
+      "tooManyAttempts": "Trop de tentatives de connexion. Patientez quelques minutes avant de réessayer.",
+      "unreachable": "Le serveur est injoignable. Vérifiez votre connexion internet, puis réessayez.",
+      "unexpected": "La connexion n'a pas abouti. Réessayez dans quelques instants."
+    }
+  },
+  "accounts": {
+    "documentTitle": "Comptes clients | ALIAS CRM",
+    "title": "Comptes clients",
+    "count_one": "{{formatted}} compte client",
+    "count_many": "{{formatted}} de comptes clients",
+    "count_other": "{{formatted}} comptes clients",
+    "none": "Non renseigné",
+    "justCreated": "Nouveau",
+    "source": {
+      "manual": "Saisi dans ALIAS",
+      "erp": "Synchronisé ERP"
+    },
+    "search": {
+      "label": "Rechercher un compte",
+      "placeholder": "Nom ou code du compte"
+    },
+    "table": {
+      "caption": "Comptes clients",
+      "account": "Compte",
+      "ice": "ICE",
+      "city": "Ville",
+      "country": "Pays",
+      "source": "Origine",
+      "created": "Créé le"
+    },
+    "error": {
+      "title": "Impossible d'afficher les comptes clients"
+    },
+    "noResults": {
+      "title": "Aucun compte ne correspond à « {{search}} »",
+      "text": "Vérifiez l'orthographe, ou cherchez par code de compte.",
+      "clear": "Effacer la recherche"
+    },
+    "empty": {
+      "title": "Aucun compte client pour le moment",
+      "text": "Créez le premier compte de cette société, ou lancez une synchronisation avec l'ERP.",
+      "textReadOnly": "Les comptes de cette société apparaîtront ici dès qu'ils seront créés."
+    },
+    "denied": {
+      "list": "Votre rôle chez {{company}} ne permet pas de consulter les comptes clients.",
+      "create": "Votre rôle chez {{company}} ne permet pas de créer des comptes clients.",
+      "back": "Retour aux comptes clients"
+    },
+    "create": {
+      "open": "Nouveau compte",
+      "title": "Nouveau compte client",
+      "description": "Seul le nom est obligatoire ; complétez le reste quand vous l'avez.",
+      "cancel": "Annuler",
+      "submit": "Créer le compte",
+      "submitting": "Création du compte…",
+      "summary_one": "Corrigez le champ signalé.",
+      "summary_many": "Corrigez les {{count}} champs signalés.",
+      "summary_other": "Corrigez les {{count}} champs signalés.",
+      "created": "Compte « {{name}} » créé",
+      "reference": "Référence pour le support : {{reference}}",
+      "errors": {
+        "network": "Le compte n'a pas été créé : le serveur est injoignable. Vos saisies sont conservées, réessayez.",
+        "inFlight": "La même création est encore en cours. Patientez quelques secondes, puis réessayez.",
+        "keyReused": "Cette création n'a pas pu être confirmée. Vérifiez la liste des comptes avant de recommencer.",
+        "forbidden": "Votre rôle ne permet plus de créer des comptes dans cette société.",
+        "unexpected": "Le compte n'a pas été créé. Réessayez dans quelques instants."
+      }
+    },
+    "fields": {
+      "name": "Raison sociale",
+      "code": "Code client",
+      "codeHint": "30 caractères au plus, unique dans la société.",
+      "ice": "ICE",
+      "iceHint": "Identifiant commun de l'entreprise, 15 chiffres.",
+      "email": "E-mail",
+      "phone": "Téléphone",
+      "city": "Ville",
+      "country": "Pays"
+    },
+    "errors": {
+      "codeDuplicate": "Ce code est déjà utilisé par un autre compte de la société."
+    },
+    "detail": {
+      "loadingTitle": "Fiche du compte",
+      "loading": "Chargement de la fiche du compte…",
+      "notFoundTitle": "Compte introuvable",
+      "notFoundText": "Ce compte n'existe pas ou n'appartient pas à la société active.",
+      "created": "Créé le",
+      "updated": "Modifié le",
+      "place": "{{city}}, {{country}}"
+    }
   }
 }

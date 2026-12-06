@@ -10,6 +10,8 @@
     "email": "Saisissez une adresse e-mail valide.",
     "minLength": "Saisissez au moins {{min}} caractères.",
     "maxLength": "Saisissez au plus {{max}} caractères.",
-    "invalid": "Cette valeur n'est pas valide."
+    "invalid": "Cette valeur n'est pas valide.",
+    "ice": "L'ICE comporte exactement 15 chiffres (0 à 9), sans espace.",
+    "countryCode": "Choisissez un pays de la liste."
   }
 }
