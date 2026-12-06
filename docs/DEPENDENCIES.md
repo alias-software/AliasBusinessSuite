@@ -128,7 +128,7 @@ Transitive: 207 packages in the lockfile (all dev tooling). Trivy licence scan o
 |---|---|---|---|---|
 | gitleaks | `zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0…abbb7f` | 2026-03-21 | MIT | history (`--all`) + working tree |
 | Semgrep CE | `semgrep/semgrep:1.185.0@sha256:67518c17…95a0d` | 2026-11-10 | engine LGPL-2.1; registry rules (`p/csharp`, `p/typescript`, `p/react`, `p/secrets`) under the Semgrep Rules License v1.0 (internal use; not for a competing product) | `--metrics=off`; `--strict`; registry packs are fetched at run time and are **not version-pinned** (approved standing exception EX-02: rule inventory + hashes in `artifacts/semgrep-rules.json`, baseline `.semgrep/registry-baseline.txt`); ALIAS rules run separately with `--disable-nosem` |
-| Trivy | `aquasec/trivy:0.76.2@sha256:8f6bb947…9768fb` | 2026-11-05 | Apache-2.0 | vuln (HIGH/CRITICAL fail unless the exact id + purl pair is declared by an approved, unexpired exception — `scripts/check-exceptions.mjs --trivy-gate`, EX-04; no Trivy ignore file), licence policy `trivy.yaml`, CycloneDX SBOM; `--disable-telemetry`; vulnerability DB downloaded at run time |
+| Trivy | `aquasec/trivy:0.76.2@sha256:8f6bb947…9768fb` | 2026-11-05 | Apache-2.0 | vuln (HIGH/CRITICAL fail unless the exact id + purl pair is declared by an approved, unexpired exception whose §5 expiry matches, and the package is a development dependency in the report — `scripts/check-exceptions.mjs --trivy-gate`, EX-04; no Trivy ignore file), licence policy `trivy.yaml`, CycloneDX SBOM; `--disable-telemetry`; vulnerability DB downloaded at run time |
 
 ### 7.4 GitHub Actions (`.github/workflows/ci.yml`, pinned by full commit SHA)
 
