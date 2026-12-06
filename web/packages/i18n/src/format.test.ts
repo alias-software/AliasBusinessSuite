@@ -144,13 +144,13 @@ describe("formatAmount (owner decisions D-26, D-28: 4.862.300 MAD; en 4,862,300 
     expect(formatAmount(4862300.5, "MAD", "en")).toBe("4,862,300.50 MAD");
     expect(formatAmount(4862300, "MAD", "en")).toBe("4,862,300 MAD");
     expect(formatAmount(-1500.5, "MAD", "en")).toBe("-1,500.50 MAD");
+    // French by default.
+    expect(formatAmount(1234)).toBe(formatAmount(1234, "MAD", "fr"));
   });
 
   it("rejects an unsupported locale at runtime (review R4-N3)", () => {
     expect(() => formatAmount(1, "MAD", "de" as Locale)).toThrow(RangeError);
     expect(() => formatAmount(1, "MAD", "toString" as Locale)).toThrow(RangeError);
-    // French by default.
-    expect(formatAmount(1234)).toBe(formatAmount(1234, "MAD", "fr"));
   });
 
   it("pins the half-centime behaviour: inputs must already be rounded to the centime", () => {
