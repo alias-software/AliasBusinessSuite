@@ -454,6 +454,31 @@ describe("account record", () => {
     expect(document.activeElement).toBe(link);
   });
 
+  it.each([
+    ["compta@sahara.example", true],
+    ["compta@sahara.example?subject=x", false],
+    ["pas une adresse", false],
+  ] as const)(
+    "links the e-mail %s only when it passes the §3 rule (T08-S3)",
+    async (email, link) => {
+      const data = demoData();
+      const accounts = data.accounts.map((account) =>
+        account.name === "Sahara Emballages SA" ? { ...account, email } : account,
+      );
+      const fake = createFakeApi({ ...data, accounts });
+      renderApp({
+        fake,
+        signedInAs: demoUsers.rep,
+        path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+      });
+      const dialog = await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+      expect(within(dialog).getByText(email)).toBeTruthy();
+      const anchor = within(dialog).queryByRole("link", { name: email });
+      if (link) expect(anchor?.getAttribute("href")).toBe(`mailto:${email}`);
+      else expect(anchor).toBeNull();
+    },
+  );
+
   it("shows 'not found' for another company's account (404, AT-M1-06)", async () => {
     renderApp({
       signedInAs: demoUsers.rep,

@@ -50,6 +50,11 @@ const icePattern = /^\d{15}$/;
 // Deliberately permissive (one @, no spaces, a dot in the domain); the server has the final word.
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** The §3 e-mail rule (length and shape), as checked by the create form. */
+export function isValidEmail(value: string): boolean {
+  return value.length <= accountRules.email.max && emailPattern.test(value);
+}
+
 function maxLength(field: AccountField, value: string, max: number): ProblemFieldError[] {
   return value.length > max
     ? [{ field, messageKey: serverMessageKeys.maxLength, params: { max } }]
