@@ -109,7 +109,11 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   - a malformed company header gives 400;
   - a permission endpoint called without the company header gives 403.
 - Every error is `application/problem+json`. The API **never redirects**; a 3xx is a client error.
-- **Assumption beyond T03:** the antiforgery 400 carries `type` ending in `/antiforgery-invalid`. The client then fetches a new token and retries once. Any other 400 is treated as a validation error with no retry.
+- **Antiforgery rejection (review F1, `1d9f2f2`):** T03 does not fix the problem type of a rejected antiforgery token; ASP.NET's default 400 has type `https://tools.ietf.org/html/rfc9110#section-15.5.1`. The client fetches a new token and retries the same request once (same body and `Idempotency-Key`) in two cases:
+  - the 400 has type `…/antiforgery-invalid`;
+  - the 400 answers a state-changing request (POST/PUT/PATCH/DELETE) and has no field errors and no known problem type.
+
+  If the retry also gets a 400, that error goes to the caller with no second retry. A 400 with field errors or a known type, or a 400 on a GET, is never retried. Still recommended for T03: send `type …/antiforgery-invalid`.
 - The session lasts 8 h sliding and 12 h absolute (server side). A 401 from any call after start-up returns to login with the session-expired message and keeps the current path.
 - The web app has no lockout message key. The brief's "lockout message key" was dropped on purpose because of the T03 rule.
 
@@ -141,7 +145,7 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   - `validation-failed`, `invalid-credentials`, `unauthenticated`, `forbidden`, `not-found`;
   - `duplicate-code`, `idempotency-key-reused`, `idempotency-request-in-flight`;
   - `antiforgery-invalid`, `rate-limited`.
-- `traceId` is shown to the user as the support reference. `title` and `detail` are never shown (they are not localised).
+- `traceId` (or else `correlationId`, review F2) is shown to the user as the support reference. `title` and `detail` are never shown (they are not localised).
 - `errors` can take either form:
   - the list form `[{"field":"ice","messageKey":"validation.ice","params":{"max":30}}]`;
   - the ASP.NET dictionary form `{"Ice":["validation.ice"]}`.
@@ -155,27 +159,27 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   Any other key shows the generic "Cette valeur n'est pas valide." text, never the raw key.
 - A 409 with `type …/duplicate-code` (or a 409 field error on `code`) is shown on the code field.
 
-## 3. Actual results (2026-12-07, worktree root, final run at `309f610`)
+## 3. Actual results (2026-12-07, worktree root, after review pass 1, run at `692f5eb`)
 
 | Command | Exit | Output |
 |---|---|---|
 | `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
 | `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 91 keys, ui 47, common 11, fixture 52 × fr/en/ar |
 | `pnpm typecheck` | 0 | `tsc` clean in all packages |
-| `pnpm test` | 0 | **493 passed, 0 failed** |
+| `pnpm -r --no-bail test` | 0 | **509 passed, 0 failed** |
 | `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)" |
 
-Per-package test counts from `pnpm test`:
+Per-package test counts from `pnpm -r --no-bail test`:
 
 | Package | Test files | Tests |
 |---|---|---|
-| api-client | 4 | 83 |
+| api-client | 4 | 88 |
 | eslint-plugin | 2 | 116 |
 | i18n | 4 | 36 |
 | ui | 15 | 206 |
-| crm | 3 | 52 (`App.test.tsx` 19, `accounts.test.tsx` 31, Médina fixture 2) |
+| crm | 4 | 63 (`App.test.tsx` 21, `accounts.test.tsx` 34, `routes.test.ts` 6, Médina fixture 2) |
 
-The five gates were run twice with the same results: at `dc052a1`, and again at `309f610` (this handover commit, after `40348ce` and `b1eb4f2`). All exited 0, with the same per-package counts.
+Earlier runs at `dc052a1` and `309f610` also exited 0 (493 tests). This run follows the review pass 1 fixes; format:check, lint (i18n completeness PASS), typecheck and build (check-dist PASS) all exited 0.
 
 What the tests cover:
 
@@ -235,4 +239,12 @@ The CLI cannot interact, so open menus, error states and hover were not captured
 - **Owner question:** EH (Western Sahara) is hidden from the country picker list, but the code is still accepted and displayed. The owner decides the list.
 - **S2** (CSP nonce for the Radix scroll-lock `<style>`) is still open. It affects the drawers and menus used here.
 - **Brief deviation:** there is no lockout message key (§2.1, the T03 rule). The `check-dist.mjs` markers were extended; this is a build-script hardening, not a CI change.
-- Reviews pending: code-reviewer, security-reviewer and QA (separate contexts). Then the PR, opened by the lead.
+- **Web storage on sign-out (T08-S1, `0586e8a`):** an explicit sign-out removes `alias.crm.company:<userId>`. The density preference (`alias.ui.density:<userId>`) stays, because it is a non-sensitive display choice that is also kept across sessions. A session that expires (no explicit sign-out) keeps both. A stored company is used only if it is one of `me().memberships`; otherwise the first membership by name applies, and a test covers this.
+- Review pass 1 fixes:
+  - F1 and F2: `1d9f2f2`;
+  - QA-T08-01, a 30 s timeout on the ESLint config-wiring tests: `90b4fb1`;
+  - T08-S1: `0586e8a`;
+  - T08-S2, `navigate` and the dev entry `?path=` reject backslashes: `e7f262c`;
+  - T08-S3, `mailto:` only for §3-valid addresses without URL delimiters, otherwise plain text: `692f5eb`.
+
+  F4 (the ICE `[0-9]` rule) is a T05 backend item; F4 and F5 are unchanged, as the lead decided. Re-review requested.
