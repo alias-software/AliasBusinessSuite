@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- Dev-only: the CRM against the in-browser fake API (synthetic data, no backend). `pnpm --filter @alias/crm dev`,
+     then /fixtures/dev.html. Options: ?as=sales.rep (signed in), ?latency=600 (ms), ?lang=en|ar. -->
+<html lang="fr" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ALIAS CRM</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/fixtures/dev-main.tsx"></script>
+  </body>
+</html>
