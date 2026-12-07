@@ -51,6 +51,13 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
         return builder;
     }
 
+    /// <summary>Same provider settings on an existing connection (owned by the caller; used by the audit writer).</summary>
+    public static void ConfigureNpgsql(DbContextOptionsBuilder builder, System.Data.Common.DbConnection connection)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema));
+    }
+
     /// <summary>Same as <see cref="Configure"/> for the non-generic builder of <c>AddDbContext</c>.</summary>
     public static void ConfigureNpgsql(DbContextOptionsBuilder builder, string connectionString)
     {

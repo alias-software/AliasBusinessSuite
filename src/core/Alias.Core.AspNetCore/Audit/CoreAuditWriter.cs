@@ -3,14 +3,21 @@ using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.Audit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Alias.Core.AspNetCore.Audit;
 
 /// <summary>
-/// <see cref="IAuditWriter"/> on the request's <see cref="CoreDbContext"/> (scoped). Adds the row and calls
-/// <c>SaveChanges</c>: inside the caller's transaction when one is open on the context, otherwise in its own. The entity
-/// has no store-generated value, so EF issues a plain INSERT (no RETURNING): the runtime role has INSERT but no SELECT on
-/// <c>core.audit_events</c>. The row is detached afterwards so it is never read back through the context.
+/// <see cref="IAuditWriter"/> for Core (writer contract for T04):
+/// <list type="bullet">
+/// <item>Persists <b>only its own row</b>, through a short-lived <see cref="CoreDbContext"/> on the request context's
+/// connection; it never flushes the caller's pending changes (review H-01: a failed Identity update must not be replayed by
+/// the audit save).</item>
+/// <item>When the request's <see cref="CoreDbContext"/> has an open transaction, the row joins it (commits or rolls back with
+/// the change it describes); otherwise it is written in its own implicit transaction.</item>
+/// <item>Plain INSERT (no store-generated value, no RETURNING, never read back): the runtime role has INSERT but no SELECT
+/// on <c>core.audit_events</c>.</item>
+/// </list>
 /// </summary>
 internal sealed class CoreAuditWriter : IAuditWriter
 {
@@ -39,7 +46,7 @@ internal sealed class CoreAuditWriter : IAuditWriter
         var row = new AuditEvent
         {
             Id = Guid.CreateVersion7(),
-            OccurredAt = _time.GetUtcNow().ToUniversalTime(),
+            OccurredAt = _time.GetUtcNow(),
             ActorId = entry.ActorId,
             ActorDisplay = Truncate(entry.ActorDisplay, ActorDisplayMax) ?? AuditActors.Anonymous,
             CompanyId = entry.CompanyId,
@@ -50,14 +57,18 @@ internal sealed class CoreAuditWriter : IAuditWriter
             CorrelationId = Truncate(entry.CorrelationId ?? CurrentCorrelationId(), CorrelationIdMax),
         };
 
-        _db.AuditEvents.Add(row);
-        try
+        var options = new DbContextOptionsBuilder<CoreDbContext>();
+        CoreDbContext.ConfigureNpgsql(options, _db.Database.GetDbConnection());
+        var audit = new CoreDbContext(options.Options);
+        await using (audit.ConfigureAwait(false))
         {
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _db.Entry(row).State = EntityState.Detached;
+            if (_db.Database.CurrentTransaction is { } transaction)
+            {
+                await audit.Database.UseTransactionAsync(transaction.GetDbTransaction(), cancellationToken).ConfigureAwait(false);
+            }
+
+            audit.AuditEvents.Add(row);
+            await audit.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 

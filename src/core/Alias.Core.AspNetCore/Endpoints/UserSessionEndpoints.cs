@@ -55,7 +55,8 @@ public static class UserSessionEndpoints
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-        AuthEndpoints.EnsureSucceeded(await users.UpdateSecurityStampAsync(user).ConfigureAwait(false));
+        AuthEndpoints.EnsureSucceeded(
+            await IdentityUpdates.WithRetryAsync(db, user, users.UpdateSecurityStampAsync, cancellationToken).ConfigureAwait(false));
         await audit.AppendAsync(
                 new AuditEntry(AuditActions.SessionsRevoked, AuditOutcomes.Success, actorId, actor, companyId, "user", target),
                 cancellationToken)
