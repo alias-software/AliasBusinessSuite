@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "../cn";
 import { overlayClassName } from "./Dialog";
 import { IconButton } from "./IconButton";
@@ -35,7 +35,8 @@ const sideClasses: Record<DrawerSide, string> = {
 /**
  * Side sheet (modal, Radix Dialog): forms and details next to a list. Anchored to a logical side, so it
  * opens from the right in French/English and from the left in Arabic. Full width on mobile. A zellige strip
- * marks its top edge (Médina).
+ * marks its top edge (Médina). When it closes, focus returns to the element that had it when the sheet
+ * opened (a list link that changed the route, not only a `DrawerTrigger`), so keyboard users keep their place.
  */
 export function DrawerContent({
   title,
@@ -47,6 +48,15 @@ export function DrawerContent({
   children,
 }: DrawerContentProps) {
   const { t } = useTranslation("ui");
+  const [opener] = useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
+  const returnFocus = (event: Event) => {
+    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+      event.preventDefault();
+      opener.focus();
+    }
+  };
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlayClassName} />
@@ -59,6 +69,7 @@ export function DrawerContent({
           className,
         )}
         {...(description ? {} : { "aria-describedby": undefined })}
+        onCloseAutoFocus={returnFocus}
       >
         <ZelligeStrip />
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4">
