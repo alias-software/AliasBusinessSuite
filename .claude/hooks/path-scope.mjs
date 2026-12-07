@@ -33,8 +33,12 @@ if (!target) deny("no target path");
 
 const root = path.resolve(process.env.CLAUDE_PROJECT_DIR || input.cwd || process.cwd());
 const abs = path.resolve(input.cwd || root, target);
-const rel = path.relative(root, abs).replace(/\\/g, "/");
+let rel = path.relative(root, abs).replace(/\\/g, "/");
 if (rel.startsWith("..") || path.isAbsolute(rel)) deny(`'${target}' is outside the project`);
+// Git worktrees for parallel tasks live in .claude/worktrees/<name>/ (CLAUDE.md): judge the path inside the
+// worktree, so a scoped agent gets the same scope there as in the main checkout.
+const wt = /^\.claude\/worktrees\/[^/]+\/(.+)$/.exec(rel);
+if (wt) rel = wt[1];
 
 const RULES = {
   // Markdown documentation anywhere except Claude configuration

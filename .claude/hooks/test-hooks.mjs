@@ -193,6 +193,11 @@ const cases = [
   ["scope qa: spec file allowed", "path-scope.mjs qa", W("web/apps/crm/src/accounts/list.spec.tsx", "x"), { out: "" }],
   ["scope qa: production src denied", "path-scope.mjs qa", W("web/apps/crm/src/accounts/List.tsx", "x"), { out: '"deny"' }],
   ["scope: outside project denied", "path-scope.mjs docs", W("C:/Users/x/notes.md", "x"), { out: '"deny"' }],
+  ["scope qa: worktree tests allowed", "path-scope.mjs qa", W(".claude/worktrees/m1-03/tests/Alias.Crm.IntegrationTests/X.cs", "x"), { out: "" }],
+  ["scope qa: worktree production src denied", "path-scope.mjs qa", W(".claude/worktrees/m1-03/src/crm/Alias.Crm.Host/Program.cs", "x"), { out: '"deny"' }],
+  ["scope docs: worktree STATUS.md allowed", "path-scope.mjs docs", W(".claude/worktrees/m1-03/STATUS.md", "x"), { out: "" }],
+  ["scope docs: worktree .claude md denied", "path-scope.mjs docs", W(".claude/worktrees/m1-03/.claude/agents/qa.md", "x"), { out: '"deny"' }],
+  ["scope docs: worktree folder itself denied", "path-scope.mjs docs", W(".claude/worktrees/notes.md", "x"), { out: '"deny"' }],
   // backstop mode keyed on agent_type (settings.json)
   ["auto RO: code-reviewer redirect denied", "readonly-shell.mjs auto", { ...B("echo x > a.txt"), agent_type: "code-reviewer" }, { out: '"deny"' }],
   ["auto RO: security-reviewer git status allowed", "readonly-shell.mjs auto", { ...B("git status"), agent_type: "security-reviewer" }, { out: "" }],
