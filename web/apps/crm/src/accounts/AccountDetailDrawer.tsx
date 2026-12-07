@@ -1,4 +1,4 @@
-import type { Account } from "@alias/api-client";
+import { isValidEmail, type Account } from "@alias/api-client";
 import { useFormatters, useTranslation } from "@alias/i18n";
 import {
   Drawer,
@@ -15,6 +15,11 @@ import { useResource } from "../data/useResource";
 import { useSession } from "../session/session-context";
 import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { useCountryName } from "./country";
+
+/** Only §3-valid addresses without URL delimiters become `mailto:` links (no injected query or headers). */
+function isMailtoSafe(email: string): boolean {
+  return isValidEmail(email) && !/[?#%&/\\:]/.test(email);
+}
 
 function Item({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
@@ -44,6 +49,9 @@ function AccountFacts({ account }: { readonly account: Account }) {
         <Item label={t("accounts.fields.email")}>
           {account.email === null ? (
             <EmptyValue />
+          ) : !isMailtoSafe(account.email) ? (
+            // Not a §3 address (e.g. older ERP data): shown as text, never turned into a link (T08-S3).
+            <bdi dir="ltr">{account.email}</bdi>
           ) : (
             // Fixed scheme: the address is data, never a URL from the API (review S5).
             <a
