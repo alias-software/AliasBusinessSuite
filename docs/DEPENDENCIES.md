@@ -236,3 +236,7 @@ OFL-1.1 allows bundling and redistribution with commercial software; the fonts m
 
 Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declares `lucide-react` (`catalog:`, same 1.73.0) for its own icons — a lockfile importer entry only (`pnpm install --frozen-lockfile` passes, no package added). The Médina mockups use the same two fonts (Inter, IBM Plex Sans Arabic), already self-hosted above; their Google Fonts links were removed from the reference copies in `docs/design/medina/`.
 
+
+### 7.8 T03 — authentication, sessions, company context, policies (2026-12-07, branch `m1/03-auth`)
+
+**No new package.** T03 uses only the ASP.NET Core 10 shared framework (`Microsoft.AspNetCore.App` 10.0.15 runtime: cookie authentication, authorization, antiforgery, rate limiting `Microsoft.AspNetCore.RateLimiting` / `System.Threading.RateLimiting`, problem details) and the packages already recorded in §7.6: `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.15 (Identity stores on `core.users`, `UserManager`/`SignInManager`), `Microsoft.AspNetCore.DataProtection.EntityFrameworkCore` 10.0.15 (key ring in `core.data_protection_keys`), Npgsql 10.0.3 (startup safety probe). Lock files unchanged. OpenAPI document generation (ADR-0008, `Microsoft.AspNetCore.OpenApi`) is not part of T03 and would be a new package row when added.
