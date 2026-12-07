@@ -34,7 +34,13 @@ internal sealed partial class AppConnectionSafetyCheck : IHostedLifecycleService
         {
             snapshot = await AppConnectionSafety.ReadSnapshotAsync(_connection.ConnectionString, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is NpgsqlException or ArgumentException)
+        catch (ArgumentException)
+        {
+            // Connection-string parsing: the framework message may quote a keyword or value of the string, so it is not
+            // repeated (L-02 / S-03).
+            throw AppConnectionSafety.Refusal(["the connection string is malformed"]);
+        }
+        catch (NpgsqlException ex)
         {
             // Npgsql messages name the user and host, never the password; the connection string itself is not repeated.
             throw new InvalidOperationException(

@@ -108,6 +108,54 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("owner", violation, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("CREATEROLE")]
+    [InlineData("CREATEDB")]
+    [InlineData("REPLICATION")]
+    [InlineData("BYPASSRLS")]
+    public void DangerousRoleAttributeIsAViolation(string attribute)
+    {
+        var snapshot = attribute switch
+        {
+            "CREATEROLE" => Safe with { CanCreateRole = true },
+            "CREATEDB" => Safe with { CanCreateDatabase = true },
+            "REPLICATION" => Safe with { IsReplication = true },
+            _ => Safe with { BypassesRowSecurity = true },
+        };
+
+        var violation = Assert.Single(AppConnectionSafety.Violations(snapshot));
+
+        Assert.Contains(attribute, violation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RoleMembershipIsAViolation()
+    {
+        var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { MemberOf = ["alias_migrator", "pg_read_all_data"] }));
+
+        Assert.Contains("member", violation, StringComparison.Ordinal);
+        Assert.Contains("alias_migrator", violation, StringComparison.Ordinal);
+        Assert.Contains("pg_read_all_data", violation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmptyMembershipListIsSafe()
+    {
+        Assert.Empty(AppConnectionSafety.Violations(Safe with { MemberOf = [] }));
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("", "")]
+    [InlineData("-c statement_timeout=0", "")]
+    [InlineData("-c app.company_id=019ad000-0000-7000-8000-00000000a71a", "app.company_id")]
+    [InlineData("-cApp.Custom=1 --alias.tenant=x -c work_mem=4MB", "app.custom,alias.tenant")]
+    [InlineData("  -c   alias.x=1   -c app.y=  ", "alias.x,app.y")]
+    public void StartupOptionSettingsAreFound(string? options, string expected)
+    {
+        Assert.Equal(expected, string.Join(",", AppConnectionSafety.OptionSettingNames(options)));
+    }
+
     [Fact]
     public void ExceptionNamesEveryViolationAndNoConnectionDetails()
     {

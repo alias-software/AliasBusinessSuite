@@ -18,7 +18,11 @@ internal sealed record AppConnectionSnapshot(
     IReadOnlyList<string> PresetCustomSettings,
     bool AuditTableExists,
     IReadOnlyList<string> AuditModifyPrivileges,
-    long OwnedObjectCount);
+    long OwnedObjectCount,
+    bool CanCreateRole = false,
+    bool CanCreateDatabase = false,
+    bool IsReplication = false,
+    IReadOnlyList<string>? MemberOf = null);
 
 /// <summary>
 /// Host-startup safety assertions on the runtime connection (AT-M1-18, ADR-0006, T02 follow-up): the host runs as
@@ -34,9 +38,13 @@ internal static class AppConnectionSafety
 
     /// <summary>
     /// One round trip, literal SQL (no values interpolated). Custom settings (<c>app.*</c>, <c>alias.*</c>) are found in
-    /// <c>pg_db_role_setting</c> (role-, database- and role-in-database-level <c>SET</c>) and, for the names ALIAS uses,
-    /// in the live session (e.g. <c>Options=-c ...</c> in a connection string). Owned objects come from
-    /// <c>pg_shdepend</c> (deptype <c>o</c>) in this database and on shared objects.
+    /// <c>pg_db_role_setting</c> (role-, database- and role-in-database-level <c>SET</c>, any name) and, for the names
+    /// ALIAS uses, in the live session; startup options of the connection string / <c>PGOPTIONS</c> are checked on the
+    /// client (<see cref="OptionSettingNames"/>). PostgreSQL hides custom placeholders from <c>pg_settings</c>, and
+    /// configuration-file values (<c>pg_file_settings</c>) are not readable by the runtime role: those stay a deployment
+    /// check. Audit modification: UPDATE at table or column level (<c>has_any_column_privilege</c>), DELETE, TRUNCATE.
+    /// Owned objects come from <c>pg_shdepend</c> (deptype <c>o</c>) in this database and on shared objects; role
+    /// memberships from <c>pg_auth_members</c>.
     /// </summary>
     internal const string SnapshotSql =
         """
@@ -63,13 +71,25 @@ internal static class AppConnectionSafety
                    SELECT p.privilege
                    FROM (VALUES ('UPDATE'), ('DELETE'), ('TRUNCATE')) AS p(privilege)
                    WHERE to_regclass('core.audit_events') IS NOT NULL
-                     AND has_table_privilege('core.audit_events', p.privilege)),
+                     AND CASE p.privilege
+                             WHEN 'UPDATE' THEN has_any_column_privilege('core.audit_events', 'UPDATE')
+                             ELSE has_table_privilege('core.audit_events', p.privilege)
+                         END),
                (SELECT count(*)
                 FROM pg_catalog.pg_shdepend dep
                 WHERE dep.refclassid = 'pg_catalog.pg_authid'::regclass
                   AND dep.refobjid = r.oid
                   AND dep.deptype = 'o'
-                  AND dep.dbid IN (0, (SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname = current_database())))
+                  AND dep.dbid IN (0, (SELECT d.oid FROM pg_catalog.pg_database d WHERE d.datname = current_database()))),
+               r.rolcreaterole,
+               r.rolcreatedb,
+               r.rolreplication,
+               ARRAY(
+                   SELECT g.rolname::text
+                   FROM pg_catalog.pg_auth_members m
+                   JOIN pg_catalog.pg_roles g ON g.oid = m.roleid
+                   WHERE m.member = r.oid
+                   ORDER BY 1)
         FROM pg_catalog.pg_roles r
         WHERE r.rolname = current_user
         """;
@@ -96,6 +116,26 @@ internal static class AppConnectionSafety
         if (snapshot.BypassesRowSecurity)
         {
             violations.Add($"role '{snapshot.CurrentUser}' has BYPASSRLS");
+        }
+
+        foreach (var (granted, attribute) in new[]
+        {
+            (snapshot.CanCreateRole, "CREATEROLE"),
+            (snapshot.CanCreateDatabase, "CREATEDB"),
+            (snapshot.IsReplication, "REPLICATION"),
+        })
+        {
+            if (granted)
+            {
+                violations.Add($"role '{snapshot.CurrentUser}' has {attribute}");
+            }
+        }
+
+        if (snapshot.MemberOf is { Count: > 0 } memberOf)
+        {
+            violations.Add(
+                $"role '{snapshot.CurrentUser}' is a member of {string.Join(", ", memberOf)} (the runtime role must hold its "
+                + "privileges directly, never through role membership)");
         }
 
         if (!string.Equals(snapshot.SessionReplicationRole, "origin", StringComparison.Ordinal))
@@ -148,6 +188,46 @@ internal static class AppConnectionSafety
             + string.Join("; ", violations) + ".");
     }
 
+    /// <summary>
+    /// <c>app.*</c> / <c>alias.*</c> names set by libpq-style startup options (<c>-c name=value</c>, <c>-cname=value</c>,
+    /// <c>--name=value</c>), lower-cased. PostgreSQL does not list such custom placeholders in <c>pg_settings</c>.
+    /// </summary>
+    internal static IReadOnlyList<string> OptionSettingNames(string? options)
+    {
+        if (string.IsNullOrWhiteSpace(options))
+        {
+            return [];
+        }
+
+        var names = new List<string>();
+        var tokens = options.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i];
+            string? assignment = null;
+            if (token == "-c" && i + 1 < tokens.Length)
+            {
+                assignment = tokens[++i];
+            }
+            else if (token.StartsWith("-c", StringComparison.Ordinal))
+            {
+                assignment = token[2..];
+            }
+            else if (token.StartsWith("--", StringComparison.Ordinal))
+            {
+                assignment = token[2..];
+            }
+
+            var name = assignment?.Split('=', 2)[0].Trim().ToLowerInvariant();
+            if (name is not null && (name.StartsWith("app.", StringComparison.Ordinal) || name.StartsWith("alias.", StringComparison.Ordinal)))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
+    }
+
     public static async Task<AppConnectionSnapshot> ReadSnapshotAsync(string connectionString, CancellationToken cancellationToken)
     {
         await using var connection = new NpgsqlConnection(connectionString);
@@ -159,6 +239,12 @@ internal static class AppConnectionSafety
             throw Refusal(["the connection role was not found in pg_roles"]);
         }
 
+        var preset = reader.GetFieldValue<string[]>(7)
+            .Concat(OptionSettingNames(new NpgsqlConnectionStringBuilder(connectionString).Options))
+            .Concat(OptionSettingNames(Environment.GetEnvironmentVariable("PGOPTIONS")))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
         return new AppConnectionSnapshot(
             CurrentUser: reader.GetString(0),
             SessionUser: reader.GetString(1),
@@ -167,9 +253,13 @@ internal static class AppConnectionSafety
             SessionReplicationRole: reader.GetString(4),
             RowSecurity: reader.GetString(5),
             SearchPath: reader.GetString(6),
-            PresetCustomSettings: reader.GetFieldValue<string[]>(7),
+            PresetCustomSettings: preset,
             AuditTableExists: reader.GetBoolean(8),
             AuditModifyPrivileges: reader.GetFieldValue<string[]>(9),
-            OwnedObjectCount: reader.GetInt64(10));
+            OwnedObjectCount: reader.GetInt64(10),
+            CanCreateRole: reader.GetBoolean(11),
+            CanCreateDatabase: reader.GetBoolean(12),
+            IsReplication: reader.GetBoolean(13),
+            MemberOf: reader.GetFieldValue<string[]>(14));
     }
 }
