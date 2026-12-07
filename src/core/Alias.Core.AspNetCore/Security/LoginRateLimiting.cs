@@ -29,17 +29,20 @@ internal static class LoginRateLimiting
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.OnRejected = static async (context, _) =>
         {
-            if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-            {
-                context.HttpContext.Response.Headers.RetryAfter =
-                    ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-            }
-
+            SetRetryAfter(context.HttpContext, context.Lease);
             await Problems.WriteAsync(context.HttpContext, Problems.TooManyRequests()).ConfigureAwait(false);
         };
         options.AddPolicy(AliasSession.LoginRateLimitPolicy, static http => RateLimitPartition.GetFixedWindowLimiter(
             http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             static _ => new FixedWindowRateLimiterOptions { PermitLimit = PerIpLimit, Window = PerIpWindow, QueueLimit = 0 }));
+    }
+
+    public static void SetRetryAfter(HttpContext http, RateLimitLease lease)
+    {
+        if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            http.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        }
     }
 }
 
