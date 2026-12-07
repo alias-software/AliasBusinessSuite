@@ -31,7 +31,11 @@ const login = params.get("as");
 if (login) fake.signIn(`${login}@demo.alias.example`);
 const lang = params.get("lang") ?? "fr";
 const start = params.get("path") ?? "/accounts";
-window.history.replaceState(null, "", /^\/(?!\/)/.test(start) ? start : "/accounts");
+window.history.replaceState(
+  null,
+  "",
+  /^\/(?!\/)/.test(start) && !start.includes("\\") ? start : "/accounts",
+);
 const i18n = createI18n({
   locale: isSupportedLocale(lang) ? lang : "fr",
   resources: [uiResources, crmResources],
