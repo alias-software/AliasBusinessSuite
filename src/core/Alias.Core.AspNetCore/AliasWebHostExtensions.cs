@@ -54,8 +54,7 @@ public static class AliasWebHostExtensions
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
             })
-            .AddEntityFrameworkStores<CoreDbContext>()
-            .AddSignInManager();
+            .AddEntityFrameworkStores<CoreDbContext>();
 
         // Key ring only in core.data_protection_keys (encryption at rest is pre-production gate PP-03).
         services.AddDataProtection()

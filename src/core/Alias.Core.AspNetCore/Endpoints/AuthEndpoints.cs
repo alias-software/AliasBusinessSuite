@@ -65,7 +65,6 @@ public static class AuthEndpoints
         LoginRequest? body,
         HttpContext http,
         UserManager<AliasUser> users,
-        SignInManager<AliasUser> signIn,
         LoginTimingEqualizer timing,
         LoginAccountRateLimiter accountLimiter,
         CoreDbContext db,
@@ -94,13 +93,26 @@ public static class AuthEndpoints
 
         if (await users.IsLockedOutAsync(user).ConfigureAwait(false))
         {
-            // Identity does not verify the password of a locked-out account: equalise the time here.
+            // A locked-out account is refused without checking the password: equalise the time here.
             timing.Verify(password);
+            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
         }
 
-        var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true).ConfigureAwait(false);
-        if (!check.Succeeded
-            || !await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
+        if (!await users.CheckPasswordAsync(user, password).ConfigureAwait(false))
+        {
+            // Counted even under concurrency (reload + retry): 5 failures lock the account for 15 minutes. If the count
+            // cannot be stored after the retries the answer is still the same generic 401.
+            await IdentityUpdates.WithRetryAsync(db, user, users.AccessFailedAsync, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await users.GetAccessFailedCountAsync(user).ConfigureAwait(false) > 0
+            && !(await IdentityUpdates.WithRetryAsync(db, user, users.ResetAccessFailedCountAsync, cancellationToken).ConfigureAwait(false)).Succeeded)
         {
             return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
         }
@@ -133,7 +145,8 @@ public static class AuthEndpoints
         if (user is not null)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-            EnsureSucceeded(await users.UpdateSecurityStampAsync(user).ConfigureAwait(false));
+            EnsureSucceeded(
+                await IdentityUpdates.WithRetryAsync(db, user, users.UpdateSecurityStampAsync, cancellationToken).ConfigureAwait(false));
             await audit.AppendAsync(
                     new AuditEntry(AuditActions.Logout, AuditOutcomes.Success, user.Id, Actor(user), null, "user", user.Id.ToString("D")),
                     cancellationToken)
