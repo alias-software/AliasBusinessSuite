@@ -1,102 +1,268 @@
-import { createI18n } from "@alias/i18n";
-import { uiResources } from "@alias/ui";
-import { act, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import axe from "axe-core";
-import { afterEach, describe, expect, it } from "vitest";
-import { App } from "./App";
-import { crmResources } from "./i18n";
+// T07b/T08: sign-in (T03 contract), session expiry, sign-out, start-up states, language and density.
+import { createFakeApi, demoPassphrase, demoUsers } from "@alias/api-client/fixtures";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { expectNoSeriousA11yViolations, findAccountsTable, renderApp } from "./test/render";
 
-function renderApp() {
-  const i18n = createI18n({
-    resources: [uiResources, crmResources],
-    onMissingKey: (locale, namespace, key) => {
-      throw new Error(`Missing translation ${locale}:${namespace}:${key}`);
-    },
-  });
-  return { i18n, ...render(<App i18n={i18n} />) };
+const generic = "Adresse e-mail ou mot de passe incorrect, ou compte momentanément indisponible.";
+
+/** Keyboard only: focus, paste (as a password manager or the clipboard does), Tab, paste, Enter. */
+async function signInWithKeyboard(
+  user: ReturnType<typeof renderApp>["user"],
+  email: string,
+  password: string,
+) {
+  const emailInput = await screen.findByLabelText(/Adresse e-mail/);
+  emailInput.focus();
+  await user.paste(email);
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByLabelText(/^Mot de passe/));
+  await user.paste(password);
+  await user.keyboard("{Enter}");
 }
 
-afterEach(() => {
-  window.localStorage.clear();
-});
-
-describe("CRM App", () => {
-  it("starts in French, left-to-right, inside the ALIAS shell", () => {
-    renderApp();
+describe("start-up", () => {
+  it("shows the French sign-in page, left-to-right, when there is no session (probe 401)", async () => {
+    const { fake } = renderApp();
+    expect(await screen.findByRole("heading", { level: 1, name: "Connexion" })).toBeTruthy();
     expect(document.documentElement.lang).toBe("fr");
     expect(document.documentElement.dir).toBe("ltr");
-    expect(
-      screen.getByRole("heading", { level: 1, name: "Bienvenue dans ALIAS CRM" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("banner")).toBeTruthy();
-    expect(screen.getByRole("main")).toBeTruthy();
-    expect(document.title).toBe("ALIAS CRM");
+    expect(document.title).toBe("Connexion | ALIAS CRM");
+    expect(fake.requests.map((request) => `${request.method} ${request.path}`)).toEqual([
+      "GET /auth/me",
+    ]);
+    // No "session expired" notice on a first visit.
+    expect(screen.queryByText(/Votre session a expiré/)).toBeNull();
+    await expectNoSeriousA11yViolations();
   });
 
-  it("switches to Arabic right-to-left with the keyboard only", async () => {
-    const user = userEvent.setup();
-    renderApp();
-    // Tab order: skip link, wordmark, language switcher.
-    await user.tab();
-    expect(document.activeElement?.textContent).toBe("Aller au contenu principal");
-    await user.tab();
+  it("goes straight to the accounts when the session cookie is valid", async () => {
+    renderApp({ signedInAs: demoUsers.rep, path: "/" });
+    await findAccountsTable();
+    expect(screen.getByRole("heading", { level: 1, name: "Comptes clients" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/accounts");
+  });
+
+  it("explains that the server cannot be reached and retries on request", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: "/auth/me" }, "network");
+    const { user } = renderApp({ fake });
+    expect(await screen.findByRole("heading", { name: "ALIAS CRM ne répond pas" })).toBeTruthy();
+    expect(screen.getByText(/Le serveur est injoignable/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Connexion" })).toBeTruthy();
+  });
+});
+
+describe("sign-in (T03 contract)", () => {
+  it("signs in with the keyboard only and sends { userName, password } without antiforgery", async () => {
+    const { user, fake } = renderApp();
+    await screen.findByRole("heading", { level: 1, name: "Connexion" });
+    // Tab order from the top: language switcher, e-mail, password, show password, submit.
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
-    // QA re-review: the display preferences are the next stop, then back to the switcher.
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByLabelText(/Adresse e-mail/));
+    await user.keyboard(demoUsers.rep.email);
+    await user.tab();
+    await user.keyboard(demoPassphrase);
     await user.tab();
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Préférences d'affichage" }),
+      screen.getByRole("button", { name: "Afficher le mot de passe" }),
     );
-    await user.tab({ shift: true });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Se connecter" }));
     await user.keyboard("{Enter}");
-    // Focus starts on the first item (French); Arabic is two items down.
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
-    await act(async () => {
-      await Promise.resolve();
+    await findAccountsTable();
+    const login = fake.requests.find((request) => request.path === "/auth/login");
+    expect(login?.body).toEqual({ userName: demoUsers.rep.email, password: demoPassphrase });
+    expect(login?.credentials).toBe("same-origin");
+    expect(login?.headers.has("X-XSRF-TOKEN")).toBe(false);
+    // After sign-in, /auth/me is loaded and the user is shown in the header.
+    expect(fake.requests.filter((request) => request.path === "/auth/me")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /^Yasmine Benali/ })).toBeTruthy();
+  });
+
+  it("asks for the missing fields first, without calling the server", async () => {
+    const { user, fake } = renderApp();
+    await user.click(await screen.findByRole("button", { name: "Se connecter" }));
+    const email = screen.getByLabelText(/Adresse e-mail/);
+    expect(email.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(email);
+    expect(screen.getAllByText("Ce champ est obligatoire.")).toHaveLength(2);
+    expect(fake.requests.some((request) => request.path === "/auth/login")).toBe(false);
+  });
+
+  it("gives one generic message for a wrong password, an unknown user and a locked account", async () => {
+    const { user } = renderApp();
+    await signInWithKeyboard(user, demoUsers.rep.email, "wrong pass phrase");
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => {
+      expect(alert.textContent).toBe(generic);
     });
-    expect(document.documentElement.lang).toBe("ar");
+    const password = screen.getByLabelText<HTMLInputElement>(/^Mot de passe/);
+    expect(password.value).toBe("");
+    expect(document.activeElement).toBe(password);
+
+    // Four more failures lock the account (ADR-0005: 5); then even the right pass phrase gets the same text.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await user.paste("wrong pass phrase");
+      await user.keyboard("{Enter}");
+      await waitFor(() => {
+        expect(screen.getByRole("alert").textContent).toBe(generic);
+      });
+    }
+    await user.paste(demoPassphrase);
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe(generic);
+    });
+    expect(screen.queryByText(/bloqué|verrouillé|tentatives/)).toBeNull();
+  });
+
+  it("shows the generic 'too many attempts' message on 429", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: "/auth/login" }, { status: 429, headers: { "Retry-After": "60" } });
+    const { user } = renderApp({ fake });
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Trop de tentatives de connexion. Patientez quelques minutes avant de réessayer.",
+      );
+    });
+  });
+
+  it("keeps the button focusable and busy while signing in", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ path: "/auth/login" });
+    const { user } = renderApp({ fake });
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    const button = screen.getByRole("button", { name: "Se connecter" });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    act(() => {
+      held.release();
+    });
+    await findAccountsTable();
+  });
+
+  it("reports a network failure during sign-in", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: "/auth/login" }, "network");
+    const { user } = renderApp({ fake });
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(/Le serveur est injoignable/);
+    });
+  });
+
+  it("works in Arabic, right-to-left, with no serious axe violation", async () => {
+    renderApp({ locale: "ar" });
+    expect(await screen.findByRole("heading", { level: 1, name: "تسجيل الدخول" })).toBeTruthy();
     expect(document.documentElement.dir).toBe("rtl");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("مرحبًا بك في ALIAS CRM");
-    // Focus returns to the switcher, now labelled in Arabic.
+    expect(screen.getByLabelText(/البريد الإلكتروني/).getAttribute("dir")).toBe("ltr");
+    await expectNoSeriousA11yViolations();
+  });
+
+  it("lets password managers fill the form and shows the password on request", async () => {
+    const { user } = renderApp();
+    const email = await screen.findByLabelText(/Adresse e-mail/);
+    const password = screen.getByLabelText<HTMLInputElement>(/^Mot de passe/);
+    expect(email.getAttribute("autocomplete")).toBe("username");
+    expect(password.getAttribute("autocomplete")).toBe("current-password");
+    const toggle = screen.getByRole("button", { name: "Afficher le mot de passe" });
+    await user.click(toggle);
+    expect(password.type).toBe("text");
+    expect(
+      screen.getByRole("button", { name: "Masquer le mot de passe" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+});
+
+describe("session", () => {
+  it("returns to sign-in with 'session expired' on a 401, then back to the same page", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts?page=2" });
+    await findAccountsTable();
+    fake.expireSession();
+    await user.click(screen.getByRole("button", { name: /Page précédente/ }));
+    expect(await screen.findByText(/Votre session a expiré/)).toBeTruthy();
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    await findAccountsTable();
+    expect(window.location.search).toBe("");
+    expect(window.location.pathname).toBe("/accounts");
+  });
+
+  it("signs out from the user menu with the antiforgery token", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Se déconnecter" }),
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Connexion" })).toBeTruthy();
+    const logout = fake.requests.find((request) => request.path === "/auth/logout");
+    expect(logout?.headers.get("X-XSRF-TOKEN")).toMatch(/^fake-af-/);
+    expect(fake.signedInUserId()).toBeUndefined();
+    expect(screen.queryByText(/Votre session a expiré/)).toBeNull();
+  });
+
+  it("keeps no token or session data in web storage (only display preferences)", async () => {
+    const { user } = renderApp();
+    await signInWithKeyboard(user, demoUsers.multi.email, demoPassphrase);
+    await findAccountsTable();
+    const keys = Object.keys(window.localStorage);
+    for (const key of keys) expect(key).toMatch(/^alias\.(ui\.density|crm\.company):/);
+    expect(window.sessionStorage.length).toBe(0);
+    const values = keys.map((key) => window.localStorage.getItem(key) ?? "").join(" ");
+    expect(values).not.toMatch(/fake-af|synthetic demo only|@/);
+  });
+});
+
+describe("shell", () => {
+  it("switches to Arabic right-to-left with the keyboard and keeps the page", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    screen.getByRole("button", { name: /Changer de langue/ }).focus();
+    await user.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}");
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("rtl");
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "حسابات العملاء" })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /تغيير اللغة/ }));
   });
 
-  it("switches to the compact display from the header with the keyboard and remembers it", async () => {
-    const user = userEvent.setup();
-    const first = renderApp();
-    const shell = screen.getByRole("banner").parentElement;
-    expect(shell?.dataset["density"]).toBe("comfortable");
-    // Review N-6: focus the control directly (its place in the tab order is checked in the language test).
-    screen.getByRole("button", { name: "Préférences d'affichage" }).focus();
-    await user.keyboard("{Enter}");
-    await user.keyboard("{ArrowDown}{Enter}");
-    expect(shell?.dataset["density"]).toBe("compact");
-    expect(document.documentElement.dataset["density"]).toBe("compact");
-    first.unmount();
-
-    // Reloaded: the choice is kept (per browser until sign-in provides a user id).
-    renderApp();
+  it("remembers the compact density per signed-in user", async () => {
+    const { user, unmount } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    await user.keyboard("{Enter}{ArrowDown}{Enter}");
+    expect(screen.getByRole("banner").parentElement?.dataset["density"]).toBe("compact");
+    expect(window.localStorage.getItem(`alias.ui.density:${demoUsers.rep.id}`)).toBe("compact");
+    unmount();
+    renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
     expect(screen.getByRole("banner").parentElement?.dataset["density"]).toBe("compact");
   });
 
-  it("names the product next to the wordmark (label in name)", () => {
-    renderApp();
-    const home = screen.getByRole("link", { name: "ALIAS CRM — accueil" });
-    expect(home.textContent).toBe("ALIASCRM");
+  it("names the product next to the wordmark and has no serious axe violation", async () => {
+    renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    expect(screen.getByRole("link", { name: "ALIAS CRM — accueil" })).toBeTruthy();
     expect(screen.getByRole("banner").dataset["surface"]).toBe("ink");
+    await expectNoSeriousA11yViolations();
   });
 
-  it("has no serious or critical axe violations", async () => {
-    renderApp();
-    const results = await axe.run(document.body, {
-      rules: { "color-contrast": { enabled: false } },
-      resultTypes: ["violations"],
-    });
-    const serious = results.violations.filter(
-      (violation) => violation.impact === "serious" || violation.impact === "critical",
-    );
-    expect(serious.map((violation) => violation.id)).toEqual([]);
+  it("shows a 'page not found' state for an unknown path", async () => {
+    renderApp({ signedInAs: demoUsers.rep, path: "/nowhere" });
+    expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Aller aux comptes clients" }).getAttribute("href"),
+    ).toBe("/accounts");
+  });
+
+  it("explains when the user belongs to no company", async () => {
+    renderApp({ signedInAs: demoUsers.none });
+    expect(await screen.findByRole("heading", { name: "Aucune société associée" })).toBeTruthy();
   });
 });
