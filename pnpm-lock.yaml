@@ -295,6 +295,9 @@ importers:
 
   web/apps/crm:
     dependencies:
+      '@alias/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@alias/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
