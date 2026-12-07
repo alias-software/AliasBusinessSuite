@@ -1,0 +1,177 @@
+using System.Text;
+using Alias.Crm.IntegrationTests.Database;
+using Npgsql;
+
+namespace Alias.Crm.IntegrationTests.Auth;
+
+/// <summary>
+/// AT-M1-18 (host-startup part, review round 1 M-01 / S-01 / S-10): further conditions on the <c>alias_app</c> connection
+/// that make the host refuse to start — membership in another role, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS on its
+/// own, a column-level UPDATE grant on <c>core.audit_events</c>, and <c>app.*</c> / <c>alias.*</c> values set at role level
+/// or by the connection's startup options. Each condition is produced for real on the dedicated startup database and
+/// reverted. Same non-parallel collection as <see cref="HostStartupSafetyTests"/> (cluster-global role changes).
+/// </summary>
+[Collection(SharedProvisioning.Name)]
+public sealed class HostStartupSafetyExtendedTests
+{
+    private const string Db = DedicatedDatabase.Startup;
+
+    private readonly PostgresFixture _db;
+
+    public HostStartupSafetyExtendedTests(PostgresFixture db)
+    {
+        _db = db;
+    }
+
+    [Theory(DisplayName = "AT-M1-18 host refuses to start when alias_app has a dangerous role attribute")]
+    [InlineData("CREATEROLE", "NOCREATEROLE")]
+    [InlineData("CREATEDB", "NOCREATEDB")]
+    [InlineData("REPLICATION", "NOREPLICATION")]
+    [InlineData("BYPASSRLS", "NOBYPASSRLS")]
+    public async Task HostRefusesDangerousRoleAttribute(string attribute, string reset)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), AlterAppRole(attribute));
+        try
+        {
+            await AssertRefusesToStartAsync(_db.App(Db), attribute);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), AlterAppRole(reset));
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-18 host refuses to start when alias_app is a member of another role")]
+    public async Task HostRefusesRoleMembership()
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), "CREATE ROLE t03_probe_membership NOLOGIN");
+        try
+        {
+            await Sql.ExecAsync(_db.Admin(Db), "GRANT t03_probe_membership TO alias_app");
+            await AssertRefusesToStartAsync(_db.App(Db), "t03_probe_membership");
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), "DROP ROLE t03_probe_membership");
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-18 host refuses to start when alias_app may update a column of core.audit_events")]
+    public async Task HostRefusesColumnLevelAuditUpdate()
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Migrator(Db), "GRANT UPDATE (outcome) ON core.audit_events TO alias_app");
+        try
+        {
+            await AssertRefusesToStartAsync(_db.App(Db), "core.audit_events");
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Migrator(Db), "REVOKE UPDATE (outcome) ON core.audit_events FROM alias_app");
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-18 host refuses to start when an app setting is preset at role level")]
+    public async Task HostRefusesRoleLevelCustomSetting()
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), "ALTER ROLE alias_app SET app.t03_role_probe = 'x'");
+        try
+        {
+            await AssertRefusesToStartAsync(_db.App(Db), "app.t03_role_probe");
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), "ALTER ROLE alias_app RESET ALL");
+        }
+    }
+
+    [Theory(DisplayName = "AT-M1-18 host refuses to start when the connection string startup options set an app or alias value")]
+    [InlineData("-c app.t03_options_probe=1", "app.t03_options_probe")]
+    [InlineData("-c alias.t03_options_probe=x", "alias.t03_options_probe")]
+    public async Task HostRefusesStartupOptionCustomSetting(string options, string token)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        var connectionString = new NpgsqlConnectionStringBuilder(_db.App(Db)) { Options = options }.ConnectionString;
+
+        await AssertRefusesToStartAsync(connectionString, token);
+    }
+
+    [Fact(DisplayName = "AT-M1-18 a malformed connection string is refused with a fixed message")]
+    public async Task HostRefusesMalformedConnectionStringWithFixedMessage()
+    {
+        var messages = await AssertRefusesToStartAsync("Host=localhost;Unknown Keyword With Secret=s3cr3t-value", "malformed");
+
+        Assert.DoesNotContain("s3cr3t-value", messages, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unknown Keyword", messages, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Literal statements only (role attributes cannot be parameters).
+    private static string AlterAppRole(string attribute) => attribute switch
+    {
+        "CREATEROLE" => "ALTER ROLE alias_app CREATEROLE",
+        "NOCREATEROLE" => "ALTER ROLE alias_app NOCREATEROLE",
+        "CREATEDB" => "ALTER ROLE alias_app CREATEDB",
+        "NOCREATEDB" => "ALTER ROLE alias_app NOCREATEDB",
+        "REPLICATION" => "ALTER ROLE alias_app REPLICATION",
+        "NOREPLICATION" => "ALTER ROLE alias_app NOREPLICATION",
+        "BYPASSRLS" => "ALTER ROLE alias_app BYPASSRLS",
+        "NOBYPASSRLS" => "ALTER ROLE alias_app NOBYPASSRLS",
+        _ => throw new ArgumentOutOfRangeException(nameof(attribute), attribute, "Unknown role attribute."),
+    };
+
+    private async Task<string> AssertRefusesToStartAsync(string appConnectionString, string token)
+    {
+        var host = new CrmHost(appConnectionString);
+        Exception? failure;
+        try
+        {
+            failure = Record.Exception(() => host.Server);
+        }
+        finally
+        {
+            try
+            {
+                await host.DisposeAsync();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or AggregateException or ObjectDisposedException)
+            {
+                // Disposing a host that never started may throw; the start result is what is asserted.
+            }
+        }
+
+        Assert.True(failure is not null, $"the host started although '{token}' is violated");
+        var messages = Messages(failure);
+        Assert.Contains(token, messages, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(_db.Passwords.App, messages, StringComparison.Ordinal);
+        Assert.DoesNotContain(_db.Passwords.Migrator, messages, StringComparison.Ordinal);
+        return messages;
+    }
+
+    private static string Messages(Exception exception)
+    {
+        var text = new StringBuilder();
+        var pending = new Stack<Exception>();
+        pending.Push(exception);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            text.AppendLine(current.Message);
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    pending.Push(inner);
+                }
+            }
+            else if (current.InnerException is { } inner)
+            {
+                pending.Push(inner);
+            }
+        }
+
+        return text.ToString();
+    }
+}
