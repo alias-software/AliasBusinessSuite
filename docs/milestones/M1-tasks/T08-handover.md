@@ -1,0 +1,238 @@
+# M1 · T07b + T08 handover — API client, login, company switcher, accounts screens
+
+- Branch `m1/08-accounts-ui` (worktree `.claude/worktrees/m1-08`), based on `212da51` (T07a merged). Brief: [T08-accounts-ui.md](T08-accounts-ui.md).
+- Agent: `frontend-ui`. Date: 2026-12-07. Not reviewed yet: code-reviewer, security-reviewer and QA must review before the PR.
+- The backend does not exist yet: T03 (auth) is in progress and T05 (accounts API) has not started. Every screen runs against the contract below through an in-memory fake API, in tests and in a dev-only entry. **Nothing here has run against the real API.**
+
+## 1. What was built
+
+| # | Brief item | State | Commits |
+|---|---|---|---|
+| 1 | Typed API client `@alias/api-client` | done | `68ea8d7`, `9a4ef12` (T03 alignment) |
+| 2 | Login screen fr/en/ar | done; no separate lockout message (T03 contract, see §2.1) | `9a4ef12`, `69b590f` (tests) |
+| 3 | Session and company context, company switcher, permission-driven UI | done | `9a4ef12`, `69b590f`, `6835fb2` (tests) |
+| 4 | Accounts: list, search, paging, create drawer (§3 rules), record, new account in the list | done | `9a4ef12`, `05970dd` (drawer focus return), `b1eb4f2`, `6835fb2` (tests) |
+| 5 | AT-M1-13 states: loading, empty, error + retry, permission denied, offline | done (Vitest part) | `9a4ef12`, `6835fb2` |
+| 6 | Mock layer for dev and tests only | done | `5ffdf9d`, `dc052a1`, `40348ce` |
+| 7 | Tests (Vitest + Testing Library + axe) | done | `68ea8d7`, `5ffdf9d`, `e4dcb4a`, `69b590f`, `05970dd`, `6835fb2` |
+| 8 | Docs | done: `docs/DEPENDENCIES.md` §7.8 (no new package), i18n complete, this file | this commit |
+
+Brief: `b42fa39`. Lockfile importer entry for `@alias/api-client`: `a18bc4d`.
+
+### 1.1 API client (`web/packages/api-client/src`)
+
+- `contract.ts` is the single home of everything the web app assumes about the wire: paths, header names, JSON types, problem-type slugs, message keys and page sizes. T05 replaces it with the types generated from `openapi/crm.v1.json` and diffs them in one place.
+- `client.ts`: `createApiClient({ fetch?, onUnauthenticated? })` with `login`, `logout`, `me`, `listAccounts`, `getAccount`, `createAccount`, `setCompany`, `resetAntiforgery`.
+  - Every request uses `credentials: "same-origin"`, `cache: "no-store"` and `redirect: "manual"`; a 3xx answer is an error, not a sign-in page.
+  - The antiforgery token is fetched lazily before the first state-changing request and cached in memory only. It is fetched again once if the server answers `antiforgery-invalid`, and dropped on login, logout and any 401.
+  - The client sends `X-Alias-Company` on company-scoped calls only.
+  - `pageSize` is clamped to 1–100.
+  - Every JSON answer is checked by a runtime guard (`guards.ts`); anything unexpected becomes `invalid-response`.
+- `errors.ts`: `ApiError` has a `kind`, plus `status`, `problemType`, `messageKey`, `fieldErrors` (normalised `{ field, messageKey, params }` from either the list form or the ASP.NET dictionary form), `traceId` and `retryAfter`.
+- `idempotency.ts`: `createIdempotentAttempt()` makes one UUID per attempt, keyed by the canonical JSON of the body. A retry with the same values reuses the key; changed values get a new key; `settle()` after success or 422.
+- `account-rules.ts`: the M1 §3 rules shared by the form and the fake server. Name 2–200 (required), code ≤ 30, ICE exactly 15 digits as text, e-mail ≤ 254 and valid, phone ≤ 30, city ≤ 100, country an ISO 3166-1 alpha-2 code (default `MA`). Values are trimmed and empty optional fields are omitted from the body.
+- No token, session id or user data is written to `localStorage` or `sessionStorage`. The only stored values are display preferences: density (T07a) and the active company id per user (`alias.crm.company:<userId>`, a non-sensitive preference). A test asserts that nothing else is stored.
+
+### 1.2 Screens (`web/apps/crm/src`)
+
+- **Routing:** `routes.ts` and `Router.tsx`, a ~100-line History API router with no new package. Routes:
+  - `/` redirects to `/accounts`;
+  - `/accounts` (`?search=&page=`), `/accounts/new` and `/accounts/:uuid`;
+  - anything else shows "Page introuvable".
+- **Session** (`session/SessionProvider.tsx`):
+  - Start-up probe: `GET /auth/me`. A 401 shows login and a network error shows "server unreachable" with Retry.
+  - Any later 401 returns to login with "Votre session a expiré" and keeps the current path.
+  - Sign-out sends `POST /auth/logout` with the antiforgery header.
+  - Active company: the one the user picked, else the stored preference, else the first by name.
+- **Login** (`auth/LoginScreen.tsx`):
+  - Ink brand panel (Médina) and a form with e-mail (`autocomplete=username`, `dir=ltr`) and password (`current-password`, show/hide toggle with `aria-pressed`).
+  - Busy button; on failure the password is cleared and focused.
+  - One generic message for every 401; separate messages for 429, network and unexpected errors.
+- **Shell** (`shell/CrmShell.tsx`): T07a `AppShell` with the "Comptes clients" nav, the `CompanySwitcher` wired to memberships (role names translated), the `LanguageSwitcher` and the `UserMenu` with sign-out. A company switch remounts the page, goes to `/accounts` and announces "Société active : …".
+- **Accounts:**
+  - `accounts/AccountsPage.tsx`:
+    - T07a `DataTable` (card list on mobile) with search (300 ms debounce or Enter, kept in the URL), `Pagination` and a page size of 25.
+    - States: loading skeleton, empty (with the create action only if allowed), no search results (with a clear-search action), error (with Retry and the support reference) and permission denied.
+    - A newly created account is pinned first on page 1 with a "Nouveau" badge, whatever the sort.
+  - `accounts/AccountCreateDrawer.tsx`:
+    - Client-side §3 checks with field errors, a summary alert and focus on the first invalid field.
+    - Server field errors are mapped onto fields; a 409 duplicate code goes on the code field.
+    - The idempotency key is reused on retry.
+    - Separate messages for in flight, key reused, forbidden, network and unexpected (with the reference).
+  - `accounts/AccountDetailDrawer.tsx`: shows the record, with "Compte introuvable" for a 404 (including another company's id) and permission denied for a 403.
+- **Permissions:**
+  - Without `crm.accounts.read`, the page shows permission denied and makes no API call.
+  - Without `crm.accounts.create`, there is no create action, and `/accounts/new` shows permission denied with no request and no dialog.
+- **Design system changes (`@alias/ui`):**
+  - `UserMenu` gains `onSignOut`.
+  - `DrawerContent` gains `media`.
+  - **`DrawerContent` now returns focus to the element that opened it** when there is no `DrawerTrigger` (route-driven sheets). Without this, focus went to `<body>`; `05970dd` includes a test that fails without the fix.
+  - Auth layout tokens were added in `tokens.css`.
+
+### 1.3 Fake API and dev entry (dev and tests only)
+
+- `@alias/api-client/fixtures`, `createFakeApi()`, implements the contract below in memory with synthetic data:
+  - companies "Atlas Démo SARL" (28 accounts) and "Oasis Démo SA" (1 account);
+  - six users `<login>@demo.alias.example` with the pass phrase `synthetic demo only`: `tenant.admin`, `sales.manager`, `sales.rep`, `read.only`, `multi.company` (SalesRep in Atlas, ReadOnly in Oasis) and a user with no company.
+  - Test hooks: `failNext`, `hold`, `expireSession`, `setRoles`, `signIn`. Every answer carries the header `x-alias-fake-api`.
+- Dev entry: `pnpm --filter @alias/crm dev`, then open `/fixtures/dev.html`. Options:
+  - `?as=sales.rep` starts signed in;
+  - `?latency=600` delays every answer (in ms);
+  - `?lang=ar`;
+  - `?path=/accounts/new` sets the starting route.
+
+  The app routes on real paths, so a reload leaves the fake API; reopen `/fixtures/dev.html` instead.
+- Production guards:
+  - ESLint `no-restricted-imports` on `**/fixtures/**` for application code.
+  - Tailwind `@source not "./fixtures"`.
+  - `scripts/check-dist.mjs` now also rejects `dev.html`, `x-alias-fake-api` and `demo.alias.example` (`dc052a1`). **Verified negatively:** importing the fake API into `src/main.tsx` made `pnpm build` fail on those markers. The import was then removed.
+
+## 2. API contract assumptions (the backend must match these, or `contract.ts` must change)
+
+All paths are under `/api/v1`, on the same origin as the SPA. The session is a cookie; the SPA never sees a token other than the antiforgery request token. JSON is camelCase.
+
+### 2.1 Auth — the T03 contract (lead, from `tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs` on `m1/03-auth`)
+
+| Call | Request | Success | Failures the UI handles |
+|---|---|---|---|
+| `POST /auth/login` | `{"userName","password"}`; the e-mail is the user name; no antiforgery header (anonymous) | 200 or 204, body ignored, then `GET /auth/me` | **401 problem+json, identical for unknown user, wrong password, locked out and disabled.** The UI shows one generic message and never distinguishes lockout. 429 shows a generic "too many attempts" message. |
+| `POST /auth/logout` | antiforgery header | 204 | 401 is treated as already signed out |
+| `GET /auth/me` | — | `{"user":{"id","userName","displayName"},"memberships":[{"companyId","companyName","roles":[],"permissions":[]}]}` | 401 means signed out (start-up probe) or session expired (afterwards) |
+| `GET /auth/antiforgery` | authenticated only (anonymous: 401) | `{"requestToken","headerName":"X-XSRF-TOKEN"}`; `headerName` is optional and defaults to `X-XSRF-TOKEN` | — |
+
+- The UI checks permission strings `crm.accounts.read` and `crm.accounts.create` per company, from `memberships[].permissions`. Role names `TenantAdmin`, `SalesManager`, `SalesRep` and `ReadOnly` get translated labels; other role names are shown as sent.
+- Header `X-Alias-Company: <company GUID>` goes on every company-scoped call (`/crm/**`). It is never sent on `/auth/**`.
+- Status order and codes the UI relies on:
+  - 401 is checked first;
+  - a bad or missing antiforgery token gives 400;
+  - a company that is not one of the user's memberships gives 403;
+  - a malformed company header gives 400;
+  - a permission endpoint called without the company header gives 403.
+- Every error is `application/problem+json`. The API **never redirects**; a 3xx is a client error.
+- **Assumption beyond T03:** the antiforgery 400 carries `type` ending in `/antiforgery-invalid`. The client then fetches a new token and retries once. Any other 400 is treated as a validation error with no retry.
+- The session lasts 8 h sliding and 12 h absolute (server side). A 401 from any call after start-up returns to login with the session-expired message and keeps the current path.
+- The web app has no lockout message key. The brief's "lockout message key" was dropped on purpose because of the T03 rule.
+
+### 2.2 Accounts (M1 §3/§4; T05 must match or change `contract.ts`)
+
+- `GET /crm/accounts?search=&page=&pageSize=`:
+  - `search` (trimmed, omitted when empty) matches name or code;
+  - `page` is 1-based;
+  - `pageSize` is 1–100; the UI sends 25, and over 100 gives 400.
+  - Answer: `{"items":[Account],"page","pageSize","totalCount"}`.
+  - Order is decided by the server; the fake sorts by name.
+- `GET /crm/accounts/{id}` returns 200 `Account`. An unknown id **or another company's id** gives 404 (AT-M1-06).
+- `POST /crm/accounts`:
+  - Headers: `Idempotency-Key: <uuid>`, the antiforgery header and `X-Alias-Company`.
+  - Body: `{"name","code?","ice?","email?","phone?","city?","countryCode"}`, trimmed, with empty optionals omitted. There is never a `companyId` in the body.
+  - Answers: 201 (or 200) `Account`.
+  - Same key and same body replays the original answer.
+  - Same key with a different body gives **422** with `type …/idempotency-key-reused`.
+  - The same key still in flight gives **409** with `type …/idempotency-request-in-flight` (or any 409 that has `Retry-After` and is not a duplicate code).
+- `Account`: `{"id","name","code","ice","email","phone","city","countryCode","source":"manual"|"erp","createdAt","updatedAt"}`.
+  - Optional fields may be `null` or absent.
+  - ICE is a string of 15 digits (leading zeros kept).
+  - Dates are ISO 8601 UTC.
+  - `countryCode` is ISO 3166-1 alpha-2.
+
+### 2.3 Problem details (RFC 9457, ADR-0008)
+
+- `type`: only the **last path segment** is used, so the host name does not matter. Slugs:
+  - `validation-failed`, `invalid-credentials`, `unauthenticated`, `forbidden`, `not-found`;
+  - `duplicate-code`, `idempotency-key-reused`, `idempotency-request-in-flight`;
+  - `antiforgery-invalid`, `rate-limited`.
+- `traceId` is shown to the user as the support reference. `title` and `detail` are never shown (they are not localised).
+- `errors` can take either form:
+  - the list form `[{"field":"ice","messageKey":"validation.ice","params":{"max":30}}]`;
+  - the ASP.NET dictionary form `{"Ice":["validation.ice"]}`.
+
+  Field paths are normalised to camelCase (`Ice` becomes `ice`, `$.name` becomes `name`).
+- Message keys the UI translates:
+  - `validation.required`, `validation.minLength` (`min`), `validation.maxLength` (`max`);
+  - `validation.email`, `validation.ice`, `validation.countryCode`, `validation.pageSize`;
+  - `crm.accounts.codeDuplicate`.
+
+  Any other key shows the generic "Cette valeur n'est pas valide." text, never the raw key.
+- A 409 with `type …/duplicate-code` (or a 409 field error on `code`) is shown on the code field.
+
+## 3. Actual results (2026-12-07, worktree root, at `b1eb4f2` plus this docs commit)
+
+| Command | Exit | Output |
+|---|---|---|
+| `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
+| `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 91 keys, ui 47, common 11, fixture 52 × fr/en/ar |
+| `pnpm typecheck` | 0 | `tsc` clean in all packages |
+| `pnpm test` | 0 | **493 passed, 0 failed** |
+| `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)" |
+
+Per-package test counts from `pnpm test`:
+
+| Package | Test files | Tests |
+|---|---|---|
+| api-client | 4 | 83 |
+| eslint-plugin | 2 | 116 |
+| i18n | 4 | 36 |
+| ui | 15 | 206 |
+| crm | 3 | 52 (`App.test.tsx` 19, `accounts.test.tsx` 31, Médina fixture 2) |
+
+The first gate run was at `dc052a1`. `40348ce` (dev entry) and `b1eb4f2` (badge wrapper) came after it; the gates were re-run on the final commit, see the lead's report for that run.
+
+What the tests cover:
+
+- **Client:** paths and headers; credentials; antiforgery fetch, caching and retry; company header; problem mapping (both `errors` forms, every status); 3xx; guards; idempotency key reuse.
+- **Fake server:** its rules match §3/§4.
+- **Login:**
+  - keyboard-only tab order; required fields;
+  - the generic 401 message (including a locked account), 429, network errors and the busy state;
+  - Arabic RTL, autocomplete and the password toggle.
+- **Session:** expiry returns to login on the same path; sign-out with the token; storage holds preferences only.
+- **Shell:** Arabic switch; density per user; not found; no company.
+- **Accounts list:**
+  - loading skeleton, then rows and the count; company header and page size 25;
+  - search by Enter and by debounce, in the URL; no results with clear;
+  - page 2 and `pageSize` ≤ 100;
+  - empty state with the create action; error with reference and Retry; network error; 403 means permission denied; offline banner;
+  - axe in fr and ar (RTL).
+- **Permissions:** ReadOnly has no create action; `/accounts/new` as ReadOnly is denied with no POST; a role without read is denied with no list call.
+- **Create:**
+  - autofocus on the name and `MA` preselected; Escape returns to the list;
+  - every §3 rule with the error summary and focus; field-only error clearing;
+  - success: body, `Idempotency-Key`, `X-XSRF-TOKEN` and company header; toast; the new account pinned first with "Nouveau";
+  - server errors: field mapping (dictionary form, unknown key shows the generic text); 409 duplicate code on the field;
+  - retry after a network error reuses the key (one account created); changed values get a new key;
+  - in-flight, key reused, 403 and 500 with reference;
+  - Arabic RTL; axe.
+- **Record:** shows the §3 fields; closing returns focus to the link; another company's id gives "not found"; a malformed id gives "page not found" with no call.
+- **Switcher** (multi-company user): header, accounts, ReadOnly in Oasis has no create action, and the choice is remembered.
+- **Design system (ui):** sign-out item; drawer media; drawer focus return.
+
+### Screenshots (git-ignored)
+
+Saved under `web/apps/crm/test-results/t08/`, captured from the dev entry with the Playwright-installed Chromium headless shell (`--screenshot --window-size`, CLI). These are not Playwright tests.
+
+- `accounts-{fr,en,ar}-{1440,768,390}.png`
+- `login-{fr,en,ar}-{1440,768,390}.png`
+- `create-{fr,ar}-{1440,768,390}.png`
+- `record-fr-{1440,768,390}.png`
+- `readonly-new-fr-1440.png`
+
+The CLI cannot interact, so open menus, error states and hover were not captured.
+
+## 4. Limits and follow-ups
+
+- **Not run against a backend.** T03 and T05 must pass §2, or `contract.ts` changes in the same PR as the backend. The fake API is not evidence that the server behaves this way.
+- **T05 / OpenAPI swap:**
+  - Generate types from `openapi/crm.v1.json` and replace the types in `contract.ts`, keeping the constants: paths, headers, slugs and message keys.
+  - Diff the generated types against §2.2 and §2.3.
+  - Add a test that fails when the committed document and `contract.ts` disagree.
+  - Decide the `errors` form (list or dictionary): the client accepts both, so pick one.
+- **T09 Playwright:**
+  - Run the login → list → create → record flows in fr/en/ar at 1440/768/390 against the compose backend, with browser axe, keyboard-only checks and focus-ring pixels.
+  - Cover the T07a Playwright follow-ups (table tab stop when overflow changes, end fade, 400 % zoom).
+  - Check that the session-expired redirect keeps the path.
+  - Check the switcher at 390 px: the company name is truncated to one letter in the header. Its accessible name and menu show the full name, but the active company is not visible on a phone. **UX follow-up: show it in the page header or the menu trigger on mobile.**
+- **D-28 bottom tab bar on mobile is not built:** M1 has one section, so a one-tab bar would be a placeholder. The mobile navigation stays the T07a menu button.
+- **Owner question:** EH (Western Sahara) is hidden from the country picker list, but the code is still accepted and displayed. The owner decides the list.
+- **S2** (CSP nonce for the Radix scroll-lock `<style>`) is still open. It affects the drawers and menus used here.
+- **Brief deviation:** there is no lockout message key (§2.1, the T03 rule). The `check-dist.mjs` markers were extended; this is a build-script hardening, not a CI change.
+- Reviews pending: code-reviewer, security-reviewer and QA (separate contexts). Then the PR, opened by the lead.

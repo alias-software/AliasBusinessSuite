@@ -236,3 +236,7 @@ OFL-1.1 allows bundling and redistribution with commercial software; the fonts m
 
 Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declares `lucide-react` (`catalog:`, same 1.73.0) for its own icons — a lockfile importer entry only (`pnpm install --frozen-lockfile` passes, no package added). The Médina mockups use the same two fonts (Inter, IBM Plex Sans Arabic), already self-hosted above; their Google Fonts links were removed from the reference copies in `docs/design/medina/`.
 
+
+### 7.8 T07b/T08 — API client, login, company switcher, accounts screens (2026-12-07, branch `m1/08-accounts-ui`)
+
+**No new package.** `@alias/crm` declares the workspace package `@alias/api-client` (`workspace:*`) — a lockfile importer entry only. `@alias/api-client` gains a second entry point, `@alias/api-client/fixtures` (the in-memory fake API, dev and tests only; never imported by application code, see ESLint `no-restricted-imports` and the CRM `check-dist` markers). The client uses the platform `fetch`, `Headers`, `URLSearchParams`, `crypto.randomUUID` and `Intl`; no router, form or HTTP library was added.
