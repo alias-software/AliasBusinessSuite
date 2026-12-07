@@ -140,7 +140,9 @@ tester.run("no-literal-ui-text: expressions and component props (L-2)", noLitera
   ],
 });
 
-describe("eslint.config.js wiring (L-4)", () => {
+// calculateConfigForFile loads the whole flat config (typescript-eslint, plugins): a cold start can exceed the
+// 5 s default under `pnpm -r test` load (QA-T08-01).
+describe("eslint.config.js wiring (L-4)", { timeout: 30_000 }, () => {
   const root = decodeURIComponent(new URL("../../../../", import.meta.url).pathname).replace(
     /^\/([A-Za-z]:)/,
     "$1",
