@@ -4,6 +4,9 @@
 //   ?as=<login>   start signed in, e.g. sales.rep, read.only, multi.company, tenant.admin
 //   ?latency=<ms> delay every answer (default 300) to see the loading states
 //   ?lang=fr|en|ar
+//   ?path=<app path> starting route (default /accounts)
+// The app routes on the real paths, so the address bar leaves /fixtures/dev.html once the app starts:
+// reloading then loads the production entry (no backend). Open /fixtures/dev.html again instead.
 import { createFakeApi } from "@alias/api-client/fixtures";
 import { createI18n, isSupportedLocale } from "@alias/i18n";
 import { uiResources } from "@alias/ui";
@@ -27,6 +30,8 @@ const fake = createFakeApi({ latencyMs: Number.isFinite(latency) && latency >= 0
 const login = params.get("as");
 if (login) fake.signIn(`${login}@demo.alias.example`);
 const lang = params.get("lang") ?? "fr";
+const start = params.get("path") ?? "/accounts";
+window.history.replaceState(null, "", /^\/(?!\/)/.test(start) ? start : "/accounts");
 const i18n = createI18n({
   locale: isSupportedLocale(lang) ? lang : "fr",
   resources: [uiResources, crmResources],
