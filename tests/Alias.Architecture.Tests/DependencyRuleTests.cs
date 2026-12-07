@@ -62,6 +62,8 @@ public sealed class DependencyRuleTests
     [InlineData(nameof(DependencyRules.ConnectAbstractionsReferenceNoProduct))]
     [InlineData(nameof(DependencyRules.ConnectReferencesNoProduct))]
     [InlineData(nameof(DependencyRules.CrmUsesOnlyCoreAndConnectAbstractions))]
+    [InlineData(nameof(DependencyRules.ConnectRuntimeReferencesNoAdapter))]
+    [InlineData(nameof(DependencyRules.ProductsReferenceNoAdapter))]
     [InlineData(nameof(DependencyRules.NothingDependsOnHostsOrTests))]
     public void SourceProjectsRespectDependencyRule(string ruleName)
     {
@@ -94,6 +96,19 @@ public sealed class DependencyRuleTests
         var violations = DependencyRules.CrmUsesOnlyCoreAndConnectAbstractions.Violations(graph);
 
         Assert.Equal(["Alias.Crm -> Alias.Connect.Mock"], violations);
+    }
+
+    [Fact]
+    public void AdapterRulesDetectAHostOrRuntimeReferencingTheMockAdapter()
+    {
+        var graph = new DependencyGraph(new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal)
+        {
+            ["Alias.Crm.Host"] = ["Alias.Crm", "Alias.Connect.Runtime", "Alias.Connect.Mock"],
+            ["Alias.Connect.Runtime"] = ["Alias.Connect.Abstractions", "Alias.Connect.Mock"],
+        });
+
+        Assert.Equal(["Alias.Connect.Runtime -> Alias.Connect.Mock"], DependencyRules.ConnectRuntimeReferencesNoAdapter.Violations(graph));
+        Assert.Equal(["Alias.Crm.Host -> Alias.Connect.Mock"], DependencyRules.ProductsReferenceNoAdapter.Violations(graph));
     }
 
     [Fact]

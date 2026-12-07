@@ -43,6 +43,18 @@ internal static class DependencyRules
         p => p == "Alias.Crm",
         p => IsCore(p) || p == "Alias.Connect.Abstractions");
 
+    private static bool IsAdapter(string p) => IsConnect(p) && p is not ("Alias.Connect.Abstractions" or "Alias.Connect.Runtime");
+
+    public static readonly DependencyRule ConnectRuntimeReferencesNoAdapter = new(
+        "Alias.Connect.Abstractions and Alias.Connect.Runtime never depend on an adapter (adapters plug in through IErpAdapter)",
+        p => p is "Alias.Connect.Abstractions" or "Alias.Connect.Runtime",
+        p => !IsAdapter(p));
+
+    public static readonly DependencyRule ProductsReferenceNoAdapter = new(
+        "products (Alias.Crm, Alias.Crm.Host) reference only the Connect abstractions and runtime, never an adapter such as Alias.Connect.Mock (ADR-0007)",
+        p => p.StartsWith("Alias.Crm", StringComparison.Ordinal),
+        p => !IsAdapter(p));
+
     public static readonly DependencyRule NothingDependsOnHostsOrTests = new(
         "no ALIAS project depends on a host or a test project",
         _ => true,
@@ -54,6 +66,8 @@ internal static class DependencyRules
         [nameof(ConnectAbstractionsReferenceNoProduct)] = ConnectAbstractionsReferenceNoProduct,
         [nameof(ConnectReferencesNoProduct)] = ConnectReferencesNoProduct,
         [nameof(CrmUsesOnlyCoreAndConnectAbstractions)] = CrmUsesOnlyCoreAndConnectAbstractions,
+        [nameof(ConnectRuntimeReferencesNoAdapter)] = ConnectRuntimeReferencesNoAdapter,
+        [nameof(ProductsReferenceNoAdapter)] = ProductsReferenceNoAdapter,
         [nameof(NothingDependsOnHostsOrTests)] = NothingDependsOnHostsOrTests,
     };
 }
