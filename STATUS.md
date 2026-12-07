@@ -69,6 +69,31 @@
 
 ## Handovers (newest first)
 
+### 2026-12-07 late — usage guard paused at 91% (resets 03:13 Casablanca)
+- **T06a:**
+  - QA PASS at library level; QA's 2 tests (6bcfbff) pushed.
+  - Security: not blocking (F1 Medium, F2–F7 Low).
+  - Code review: CHANGES REQUIRED (M-1 NUL characters stall the sync, M-2 company filter on the `sync_runs` queries, L-1…L-5).
+  - Fix round 1 was sent to the integration agent: items 1–10 (M-1/F1, F3, F2, F4, M-2, L-3/F10, L-1, L-2, N-1, F5). The agent stopped after about 5 tool calls, probably because of the guard. **Its progress is unknown.** Check `git -C .claude/worktrees/m1-06 status` and log, then resume it.
+- **T03:** fix round 1 (H-01, M-01/S-01/S-10, M-02 problem types, L-01, L-02/S-03, S-04, S-06/S-08, S-09, nits) was sent to the backend agent. It is waiting on its own background job (probably CI). **Its progress is unknown.** Check the m1-03 worktree, then resume it. After that, QA adds its 4 gap tests and pins the problem types in T03Contract.cs. Re-review follows.
+- **T08:** the QA browser matrix was running at ae9f7a2 (dev server on :5191), and its result has not been collected. Fix round 2 is still to be sent to the frontend agent:
+  - M1: URIError on a malformed `%` URL (= S7);
+  - M2: also map 409 `problemType === duplicateCode` to the code field;
+  - L1: the Drawer records its opener at open time, not at mount;
+  - L2 (a–d): stronger tests, including that a 400 on login is not retried and a 403 on the drawer;
+  - L3: a page number past the end;
+  - nits: `pageOf` regex, `<bdi>` in list cells, NotFound title, `onCreated` after close;
+  - S4: reject a `headerName` equal to the company or idempotency header;
+  - send `Accept: application/json`;
+  - add every QA browser finding.
+- **Next step after the reset:**
+  1. Check the three worktrees.
+  2. Collect the reports.
+  3. Send T08 fix round 2.
+  4. Run QA, then re-reviews.
+  5. Fresh-clone CI on both scripts.
+  6. Open PRs for T03, T06a and T08.
+
 ### 2026-12-07 evening — review round 1 on T03 and T06a, round 2 on T08
 - **T03 (`m1/03-auth`, HEAD 1a70726):**
   - Backend reports 199/0/0 tests and `scripts/ci.sh` 19/19 on a fresh clone of 0488276. The `ci.ps1` run was cut off at the licences gate when the earlier session ended, so it is not confirmed yet.
