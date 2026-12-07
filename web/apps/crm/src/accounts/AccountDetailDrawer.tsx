@@ -31,7 +31,9 @@ function AccountFacts({ account }: { readonly account: Account }) {
   const country = useCountryName();
   return (
     <div className="flex flex-col gap-5">
-      <SourceBadge source={account.source} />
+      <div className="flex">
+        <SourceBadge source={account.source} />
+      </div>
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Item label={t("accounts.fields.code")}>
           <Identifier value={account.code} />
