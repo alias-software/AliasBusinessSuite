@@ -99,7 +99,6 @@ public static class AuthEndpoints
         }
 
         var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true).ConfigureAwait(false);
-
         if (!check.Succeeded
             || !await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
         {
