@@ -186,4 +186,14 @@ Not testable without HTTP (T06b): the 409 status code itself. At runtime level i
 
 ## 7. CI from a fresh clone
 
-(filled in below after the run)
+Fresh clone of `origin/m1/06-connect` at **`05419bd`** (scratchpad `t06-ci`, not a worktree), Docker Desktop 29.9.3, 2026-12-07:
+
+- `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**, exit 0. Its `dotnet test -c Release`: total 193, failed 0, skipped 0.
+- `pwsh -NoProfile -File scripts/ci.ps1` (same clone, run after the bash script) → **CI RESULT: PASS (19 gates)**, exit 0. Its `dotnet test -c Release`: total 193, failed 0, skipped 0. Trivy: 0 HIGH/CRITICAL outside EX-04; SBOM 733 components.
+- Only warning: EX-04 (cross-spawn, ESLint tooling) expires 2026-12-14.
+
+Earlier run on `4771c19`: FAIL, 3 of 19 gates.
+- `semgrep scan (registry packs)` failed under `--strict` because two C# files were only partly parsed (`MockErp.cs`: `{ [field] = value }`, where `field` is a C# 14 contextual keyword; `SyncSafetyTests.cs`: an indexer initializer). Fixed in `05419bd` by rewriting them as plain statements, with no behaviour change. The registry C# pack then reported 0 results and 0 errors over `src`, `tests` and `tools`.
+- `trivy vulnerabilities` failed on a network reset while downloading the vulnerability DB (environmental); `sbom` failed only as a consequence.
+
+No gate was weakened and no suppression was added.
