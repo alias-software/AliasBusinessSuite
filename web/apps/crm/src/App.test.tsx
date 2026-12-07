@@ -1,5 +1,10 @@
 // T07b/T08: sign-in (T03 contract), session expiry, sign-out, start-up states, language and density.
-import { createFakeApi, demoPassphrase, demoUsers } from "@alias/api-client/fixtures";
+import {
+  createFakeApi,
+  demoCompanies,
+  demoPassphrase,
+  demoUsers,
+} from "@alias/api-client/fixtures";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { expectNoSeriousA11yViolations, findAccountsTable, renderApp } from "./test/render";
@@ -205,6 +210,34 @@ describe("session", () => {
     expect(logout?.headers.get("X-XSRF-TOKEN")).toMatch(/^fake-af-/);
     expect(fake.signedInUserId()).toBeUndefined();
     expect(screen.queryByText(/Votre session a expiré/)).toBeNull();
+  });
+
+  it("forgets the remembered company on sign-out, keeps the density preference (T08-S1)", async () => {
+    const companyKey = `alias.crm.company:${demoUsers.multi.id}`;
+    const densityKey = `alias.ui.density:${demoUsers.multi.id}`;
+    window.localStorage.setItem(companyKey, demoCompanies.oasis.id);
+    window.localStorage.setItem(densityKey, "compact");
+    const { user } = renderApp({ signedInAs: demoUsers.multi });
+    await findAccountsTable();
+    screen.getByRole("button", { name: /^Nadia Berrada/ }).focus();
+    await user.keyboard("{Enter}");
+    await user.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Se déconnecter" }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Connexion" });
+    expect(window.localStorage.getItem(companyKey)).toBeNull();
+    expect(window.localStorage.getItem(densityKey)).toBe("compact");
+  });
+
+  it("ignores a remembered company that is not one of the user's memberships", async () => {
+    window.localStorage.setItem(`alias.crm.company:${demoUsers.rep.id}`, demoCompanies.oasis.id);
+    const { fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const list = fake.requests.filter((request) => request.path === "/crm/accounts");
+    expect(list.length).toBeGreaterThan(0);
+    for (const request of list) {
+      expect(request.headers.get("X-Alias-Company")).toBe(demoCompanies.atlas.id);
+    }
   });
 
   it("keeps no token or session data in web storage (only display preferences)", async () => {
