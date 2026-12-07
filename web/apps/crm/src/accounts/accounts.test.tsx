@@ -1,0 +1,511 @@
+// T08: accounts list, search, paging, create drawer (M1 §3 rules, server error mapping, idempotency), record
+// drawer, company switch and every AT-M1-13 state, against the fake API with synthetic data.
+import {
+  createFakeApi,
+  demoCompanies,
+  demoData,
+  demoUsers,
+  type FakeAccount,
+} from "@alias/api-client/fixtures";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectNoSeriousA11yViolations, findAccountsTable, renderApp } from "../test/render";
+
+const atlas = demoCompanies.atlas.id;
+
+function only<T>(item: T | undefined): T {
+  if (item === undefined) throw new Error("expected an element");
+  return item;
+}
+
+function rowNames(table: HTMLElement) {
+  return within(table)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => within(row).queryAllByRole("link")[0]?.textContent);
+}
+
+async function openCreate(user: ReturnType<typeof renderApp>["user"]) {
+  await user.click(only(screen.getAllByRole("link", { name: "Nouveau compte" })[0]));
+  return screen.findByRole("dialog", { name: "Nouveau compte client" });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("accounts list", () => {
+  it("shows a loading skeleton, then the active company's accounts with the count", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ path: "/crm/accounts" });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    await screen.findByRole("heading", { level: 1, name: "Comptes clients" });
+    await waitFor(() => {
+      expect(document.querySelector("[aria-busy='true']")).not.toBeNull();
+    });
+    expect(screen.getByText("Chargement des données…")).toBeTruthy();
+    act(() => {
+      held.release();
+    });
+    const table = await findAccountsTable();
+    expect(rowNames(table)).toHaveLength(25);
+    expect(rowNames(table)[0]).toBe("Anfa Conseil SARL");
+    expect(screen.getByText("28 comptes clients")).toBeTruthy();
+    expect(rowNames(table)).not.toContain("Draa Services SARL");
+    const request = fake.requests.find((item) => item.path === "/crm/accounts");
+    expect(request?.headers.get("X-Alias-Company")).toBe(atlas);
+    expect(request?.query.get("pageSize")).toBe("25");
+    expect(document.title).toBe("Comptes clients | ALIAS CRM");
+  });
+
+  it("searches by name or code (Enter) and keeps the search in the URL", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const search = screen.getByRole("searchbox", { name: "Rechercher un compte" });
+    await user.click(search);
+    await user.paste("nor-0007");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Noria Logistique Nord SARL"]);
+    });
+    expect(window.location.search).toBe("?search=nor-0007");
+    expect(fake.requests.at(-1)?.query.get("search")).toBe("nor-0007");
+  });
+
+  it("searches after a short pause while typing", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    await user.click(screen.getByRole("searchbox", { name: "Rechercher un compte" }));
+    await user.paste("sahara");
+    await waitFor(() => {
+      expect(window.location.search).toBe("?search=sahara");
+    });
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+  });
+
+  it("shows the empty-search state with a way to clear the search", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts?search=zzz" });
+    expect(
+      await screen.findByRole("heading", { name: "Aucun compte ne correspond à « zzz »" }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
+    await findAccountsTable();
+    expect(window.location.search).toBe("");
+    expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
+  });
+
+  it("pages through the list (page size 25, at most 100)", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    expect(screen.getByText(/Page 1 sur 2/)).toBeTruthy();
+    expect(screen.getByText(/1–25 sur 28/)).toBeTruthy();
+    const next = screen.getByRole("button", { name: /Page suivante/ });
+    await user.click(next);
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    expect(window.location.search).toBe("?page=2");
+    expect(fake.requests.at(-1)?.query.get("page")).toBe("2");
+    expect(
+      fake.requests
+        .filter((item) => item.path === "/crm/accounts")
+        .every((item) => Number(item.query.get("pageSize")) <= 100),
+    ).toBe(true);
+  });
+
+  it("shows the empty state with the create action for a role that may create", async () => {
+    const fake = createFakeApi({ ...demoData(), accounts: [] });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    expect(
+      await screen.findByRole("heading", { name: "Aucun compte client pour le moment" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Nouveau compte" }).length).toBeGreaterThan(0);
+  });
+
+  it("shows an error with a support reference and retries", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { path: "/crm/accounts" },
+      { status: 500, problem: { status: 500, traceId: "00-trace-42" } },
+    );
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep });
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Impossible d'afficher les comptes clients")).toBeTruthy();
+    expect(within(alert).getByText(/00-trace-42/)).toBeTruthy();
+    await user.click(within(alert).getByRole("button", { name: "Réessayer" }));
+    await findAccountsTable();
+  });
+
+  it("says when the server cannot be reached", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: "/crm/accounts" }, "network");
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    expect(await screen.findByText(/Le serveur est injoignable/)).toBeTruthy();
+  });
+
+  it("shows permission denied when the API answers 403", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: "/crm/accounts" }, { status: 403, problem: { status: 403 } });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    expect(await screen.findByRole("heading", { name: "Accès non autorisé" })).toBeTruthy();
+  });
+
+  it("shows the offline banner when the connection drops", async () => {
+    renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.getByText("Vous êtes hors ligne.")).toBeTruthy();
+  });
+
+  it("has no serious axe violation on the list, in French and in Arabic", async () => {
+    const { unmount } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    await expectNoSeriousA11yViolations();
+    unmount();
+    renderApp({ signedInAs: demoUsers.rep, locale: "ar" });
+    await findAccountsTable();
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(screen.getByRole("heading", { level: 1, name: "حسابات العملاء" })).toBeTruthy();
+    await expectNoSeriousA11yViolations();
+  });
+});
+
+describe("permissions (AT-M1-07, AT-M1-13)", () => {
+  it("offers no create action to ReadOnly", async () => {
+    renderApp({ signedInAs: demoUsers.readOnly });
+    await findAccountsTable();
+    expect(screen.queryByRole("link", { name: "Nouveau compte" })).toBeNull();
+  });
+
+  it("shows permission denied on the direct create route for ReadOnly, without calling the API", async () => {
+    const { fake } = renderApp({ signedInAs: demoUsers.readOnly, path: "/accounts/new" });
+    expect(await screen.findByRole("heading", { name: "Accès non autorisé" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Votre rôle chez Atlas Démo SARL ne permet pas de créer des comptes clients.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fake.requests.some((item) => item.method === "POST")).toBe(false);
+    expect(screen.getByRole("link", { name: "Retour aux comptes clients" })).toBeTruthy();
+  });
+
+  it("denies the list to a role without crm.accounts.read", async () => {
+    const fake = createFakeApi();
+    fake.setRoles(demoUsers.rep.id, atlas, ["Auditor"]);
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    expect(
+      await screen.findByText(
+        "Votre rôle chez Atlas Démo SARL ne permet pas de consulter les comptes clients.",
+      ),
+    ).toBeTruthy();
+    expect(fake.requests.some((item) => item.path === "/crm/accounts")).toBe(false);
+  });
+});
+
+describe("create drawer (M1 §3)", () => {
+  it("opens on the name field with MA preselected, and closes back to the list (Escape)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const dialog = await openCreate(user);
+    expect(window.location.pathname).toBe("/accounts/new");
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(/Raison sociale/));
+    expect(within(dialog).getByLabelText<HTMLSelectElement>(/Pays/).value).toBe("MA");
+    expect(within(dialog).getByRole("option", { name: "Maroc" })).toBeTruthy();
+    await expectNoSeriousA11yViolations(dialog);
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(window.location.pathname).toBe("/accounts");
+  });
+
+  it("checks every §3 rule before sending and focuses the first invalid field", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    const field = (label: RegExp) => within(dialog).getByLabelText<HTMLInputElement>(label);
+    fireEvent.change(field(/Raison sociale/), { target: { value: "A" } });
+    fireEvent.change(field(/Code client/), { target: { value: "C".repeat(31) } });
+    fireEvent.change(field(/^ICE/), { target: { value: "12345678901234" } });
+    fireEvent.change(field(/E-mail/), { target: { value: "contact@exemple" } });
+    fireEvent.change(field(/Téléphone/), { target: { value: "1".repeat(31) } });
+    fireEvent.change(field(/Ville/), { target: { value: "v".repeat(101) } });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+
+    expect(within(dialog).getByRole("alert").textContent).toBe("Corrigez les 6 champs signalés.");
+    expect(document.activeElement).toBe(field(/Raison sociale/));
+    const errorOf = (label: RegExp) => {
+      const input = field(label);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      const ids = input.getAttribute("aria-describedby")?.split(" ") ?? [];
+      return ids.map((id) => document.getElementById(id)?.textContent).join(" ");
+    };
+    expect(errorOf(/Raison sociale/)).toContain("Saisissez au moins 2 caractères.");
+    expect(errorOf(/Code client/)).toContain("Saisissez au plus 30 caractères.");
+    expect(errorOf(/^ICE/)).toContain("L'ICE comporte exactement 15 chiffres");
+    expect(errorOf(/E-mail/)).toContain("Saisissez une adresse e-mail valide.");
+    expect(errorOf(/Téléphone/)).toContain("Saisissez au plus 30 caractères.");
+    expect(errorOf(/Ville/)).toContain("Saisissez au plus 100 caractères.");
+    expect(fake.requests.some((item) => item.method === "POST")).toBe(false);
+
+    // Editing a field clears its own error only.
+    fireEvent.change(field(/Raison sociale/), { target: { value: "Nouveau Client SARL" } });
+    expect(field(/Raison sociale/).getAttribute("aria-invalid")).toBeNull();
+    expect(field(/^ICE/).getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("requires the name and checks name length 200 and e-mail length 254", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    const name = within(dialog).getByLabelText<HTMLInputElement>(/Raison sociale/);
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe("Corrigez le champ signalé.");
+    expect(within(dialog).getByText("Ce champ est obligatoire.")).toBeTruthy();
+    expect(name.required).toBe(true);
+    fireEvent.change(name, { target: { value: "x".repeat(201) } });
+    fireEvent.change(within(dialog).getByLabelText(/E-mail/), {
+      target: { value: `${"a".repeat(250)}@x.ma` },
+    });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(within(dialog).getByText("Saisissez au plus 200 caractères.")).toBeTruthy();
+    expect(within(dialog).getByText("Saisissez au plus 254 caractères.")).toBeTruthy();
+  });
+
+  it("creates the account (headers, body), closes, announces it and shows it at the top of the list", async () => {
+    const { user, fake } = renderApp({
+      signedInAs: demoUsers.rep,
+      path: "/accounts?search=sahara",
+    });
+    await findAccountsTable();
+    const dialog = await openCreate(user);
+    await user.paste("Zagora Négoce SARL");
+    fireEvent.change(within(dialog).getByLabelText(/^ICE/), {
+      target: { value: "000000000000099" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Ville/), { target: { value: "  Zagora " } });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const post = fake.requests.find(
+      (item) => item.method === "POST" && item.path === "/crm/accounts",
+    );
+    expect(post?.body).toEqual({
+      name: "Zagora Négoce SARL",
+      ice: "000000000000099",
+      city: "Zagora",
+      countryCode: "MA",
+    });
+    expect(post?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(post?.headers.get("X-XSRF-TOKEN")).toMatch(/^fake-af-/);
+    expect(post?.headers.get("X-Alias-Company")).toBe(atlas);
+    expect(await screen.findByText("Compte « Zagora Négoce SARL » créé")).toBeTruthy();
+    // Back to the full list (search cleared); the new account is first, marked "Nouveau".
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))[0]).toBe("Zagora Négoce SARL");
+    });
+    expect(window.location.search).toBe("");
+    const firstRow = only(within(screen.getByRole("table")).getAllByRole("row")[1]);
+    expect(within(firstRow).getByText("Nouveau")).toBeTruthy();
+    expect(fake.accountsOf(atlas).filter((a) => a.name === "Zagora Négoce SARL")).toHaveLength(1);
+  });
+
+  it("maps server field errors (path + message key) onto the fields, unknown keys to a generic text", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { method: "POST", path: "/crm/accounts" },
+      {
+        status: 400,
+        problem: {
+          type: "https://alias.example/problems/validation-failed",
+          status: 400,
+          errors: { Ice: ["validation.ice"], City: ["validation.somethingNew"] },
+        },
+      },
+    );
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(await within(dialog).findByText(/L'ICE comporte exactement 15 chiffres/)).toBeTruthy();
+    expect(within(dialog).getByText("Cette valeur n'est pas valide.")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(/^ICE/));
+    expect(screen.queryByText(/somethingNew/)).toBeNull();
+  });
+
+  it("shows a duplicate code (409) on the code field", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    fireEvent.change(within(dialog).getByLabelText(/Code client/), {
+      target: { value: "SAH-0142" },
+    });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(
+      await within(dialog).findByText(
+        "Ce code est déjà utilisé par un autre compte de la société.",
+      ),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(/Code client/));
+  });
+
+  it("keeps the entries and the Idempotency-Key when retrying after a network failure (one account)", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ method: "POST", path: "/crm/accounts" }, "network");
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    const submit = screen.getByRole("button", { name: "Créer le compte" });
+    await user.click(submit);
+    expect(await within(dialog).findByText(/le serveur est injoignable/)).toBeTruthy();
+    expect(within(dialog).getByLabelText<HTMLInputElement>(/Raison sociale/).value).toBe(
+      "Nouveau Client SARL",
+    );
+    await user.click(submit);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const posts = fake.requests.filter(
+      (item) => item.method === "POST" && item.path === "/crm/accounts",
+    );
+    expect(posts).toHaveLength(2);
+    expect(posts[1]?.headers.get("Idempotency-Key")).toBe(posts[0]?.headers.get("Idempotency-Key"));
+    expect(fake.accountsOf(atlas).filter((a) => a.name === "Nouveau Client SARL")).toHaveLength(1);
+  });
+
+  it("uses a new key when the values change after a failure", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ method: "POST", path: "/crm/accounts" }, "network");
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await within(dialog).findByText(/le serveur est injoignable/);
+    fireEvent.change(within(dialog).getByLabelText(/Ville/), { target: { value: "Fès" } });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const keys = fake.requests
+      .filter((item) => item.method === "POST" && item.path === "/crm/accounts")
+      .map((item) => item.headers.get("Idempotency-Key"));
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  it.each([
+    [
+      { status: 409, problem: { type: "/problems/idempotency-request-in-flight" } },
+      /encore en cours/,
+    ],
+    [
+      { status: 422, problem: { type: "/problems/idempotency-key-reused" } },
+      /n'a pas pu être confirmée/,
+    ],
+    [{ status: 403, problem: { status: 403 } }, /ne permet plus de créer/],
+    [{ status: 500, problem: { traceId: "00-trace-7" } }, /Référence pour le support : 00-trace-7/],
+  ] as const)("explains a request problem %#", async (failure, message) => {
+    const fake = createFakeApi();
+    fake.failNext({ method: "POST", path: "/crm/accounts" }, failure);
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(await within(dialog).findByText(message)).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("works in Arabic, right-to-left, with no serious axe violation", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new", locale: "ar" });
+    const dialog = await screen.findByRole("dialog", { name: "حساب عميل جديد" });
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(within(dialog).getByLabelText(/^ICE/).getAttribute("dir")).toBe("ltr");
+    expect(within(dialog).getByRole("option", { name: "المغرب" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "إنشاء الحساب" }));
+    expect(within(dialog).getByText("هذا الحقل مطلوب.")).toBeTruthy();
+    await expectNoSeriousA11yViolations(dialog);
+  });
+});
+
+describe("account record", () => {
+  it("opens from the list, shows the §3 fields and returns focus to the link on close", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    const table = await findAccountsTable();
+    const link = within(table).getByRole("link", { name: "Sahara Emballages SA" });
+    await user.click(link);
+    const dialog = await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    expect(window.location.pathname).toMatch(/^\/accounts\/0190f3a1-/);
+    expect(within(dialog).getByText("SAH-0142")).toBeTruthy();
+    expect(within(dialog).getByText("000000000000001")).toBeTruthy();
+    expect(within(dialog).getByText("Casablanca, Maroc")).toBeTruthy();
+    expect(within(dialog).getByText("Saisi dans ALIAS")).toBeTruthy();
+    expect(fake.requests.at(-1)?.path).toMatch(/^\/crm\/accounts\/0190f3a1-/);
+    await expectNoSeriousA11yViolations(dialog);
+    await user.click(within(dialog).getByRole("button", { name: "Fermer le panneau" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(window.location.pathname).toBe("/accounts");
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("shows 'not found' for another company's account (404, AT-M1-06)", async () => {
+    renderApp({
+      signedInAs: demoUsers.rep,
+      path: "/accounts/0190f3a1-0000-7000-8000-0000000005a1",
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Compte introuvable" });
+    expect(
+      within(dialog).getByText("Ce compte n'existe pas ou n'appartient pas à la société active."),
+    ).toBeTruthy();
+  });
+
+  it("treats a malformed id as an unknown page, without calling the API", async () => {
+    const { fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/not-an-id" });
+    expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeTruthy();
+    expect(fake.requests.some((item) => item.path.startsWith("/crm/accounts/"))).toBe(false);
+  });
+});
+
+describe("company switcher (ADR-0004)", () => {
+  it("switches the active company: new header, other accounts, open record closed, remembered", async () => {
+    const extra: FakeAccount = {
+      ...only(demoData().accounts.at(-1)),
+      id: "0190f3a1-0000-7000-8000-0000000005a2",
+      name: "Oasis Tapis SA",
+    };
+    const fake = createFakeApi({ ...demoData(), accounts: [...demoData().accounts, extra] });
+    const { user } = renderApp({
+      fake,
+      signedInAs: demoUsers.multi,
+      path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+    });
+    await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    await user.keyboard("{Escape}");
+    await findAccountsTable();
+
+    screen
+      .getByRole("button", { name: /Changer de société — société actuelle : Atlas Démo SARL/ })
+      .focus();
+    await user.keyboard("{Enter}");
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByText("Lecture seule")).toBeTruthy();
+    await user.click(within(menu).getByRole("menuitemradio", { name: /Oasis Démo SA/ }));
+
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Draa Services SARL", "Oasis Tapis SA"]);
+    });
+    expect(fake.requests.at(-1)?.headers.get("X-Alias-Company")).toBe(demoCompanies.oasis.id);
+    expect(screen.getByText("Société active : Oasis Démo SA")).toBeTruthy();
+    // ReadOnly in Oasis: no create action there.
+    expect(screen.queryByRole("link", { name: "Nouveau compte" })).toBeNull();
+    expect(window.localStorage.getItem(`alias.crm.company:${demoUsers.multi.id}`)).toBe(
+      demoCompanies.oasis.id,
+    );
+  });
+});
