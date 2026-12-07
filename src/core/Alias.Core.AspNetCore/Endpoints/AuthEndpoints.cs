@@ -1,0 +1,245 @@
+using System.Globalization;
+using System.Security.Claims;
+using Alias.Core.AspNetCore.Persistence;
+using Alias.Core.AspNetCore.Security;
+using Alias.Core.Audit;
+using Alias.Core.Identity;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+
+namespace Alias.Core.AspNetCore.Endpoints;
+
+/// <summary>Login request body. Values are never logged, audited or echoed.</summary>
+public sealed record LoginRequest(string? UserName, string? Password);
+
+/// <summary>Response of <c>GET /auth/me</c>.</summary>
+public sealed record MeResponse(MeUser User, IReadOnlyList<MeMembership> Memberships);
+
+public sealed record MeUser(Guid Id, string? UserName, string DisplayName);
+
+/// <summary>One company the user is a member of, with the roles and the resulting permissions there.</summary>
+public sealed record MeMembership(Guid CompanyId, string CompanyName, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions);
+
+/// <summary>Response of <c>GET /auth/antiforgery</c>: the request token for <see cref="HeaderName"/>.</summary>
+public sealed record AntiforgeryTokenResponse(string RequestToken, string HeaderName);
+
+/// <summary>
+/// Session endpoints (ADR-0005, M1 §4), mapped under the product's <c>/api/v1</c> group:
+/// <c>POST auth/login</c> (the only anonymous API endpoint), <c>POST auth/logout</c>, <c>GET auth/me</c>,
+/// <c>GET auth/antiforgery</c>.
+/// </summary>
+public static class AuthEndpoints
+{
+    private const int MaxUserNameLength = 256;
+
+    private const int MaxPasswordLength = 1024;
+
+    public static IEndpointRouteBuilder MapAliasAuthEndpoints(this IEndpointRouteBuilder api)
+    {
+        ArgumentNullException.ThrowIfNull(api);
+        var auth = api.MapGroup("/auth");
+
+        // Anonymous and exempt from antiforgery: no session exists yet to bind a token to. Protected instead by the per-IP
+        // and per-account rate limits, lockout, SameSite=Strict cookies and a JSON-only body.
+        auth.MapPost("/login", LoginAsync)
+            .AllowAnonymous()
+            .DisableAntiforgery()
+            .RequireRateLimiting(AliasSession.LoginRateLimitPolicy);
+
+        auth.MapPost("/logout", LogoutAsync).RequireAuthorization(AliasSession.AuthenticatedPolicy);
+        auth.MapGet("/me", MeAsync).RequireAuthorization(AliasSession.AuthenticatedPolicy);
+        auth.MapGet("/antiforgery", Antiforgery).RequireAuthorization(AliasSession.AuthenticatedPolicy);
+        return api;
+    }
+
+    /// <summary>
+    /// Every failure (unknown user, wrong password, locked out, disabled, no membership) is the same 401 problem; a password
+    /// hash is verified on every path so the response time does not reveal which one.
+    /// </summary>
+    internal static async Task<IResult> LoginAsync(
+        LoginRequest? body,
+        HttpContext http,
+        UserManager<AliasUser> users,
+        SignInManager<AliasUser> signIn,
+        LoginTimingEqualizer timing,
+        LoginAccountRateLimiter accountLimiter,
+        CoreDbContext db,
+        IAuditWriter audit,
+        TimeProvider time)
+    {
+        if (body is not { UserName: { Length: > 0 and <= MaxUserNameLength } userName, Password: { Length: > 0 and <= MaxPasswordLength } password })
+        {
+            return Problems.LoginInvalid();
+        }
+
+        var cancellationToken = http.RequestAborted;
+        using var lease = accountLimiter.Acquire(users.NormalizeName(userName) ?? userName);
+        if (!lease.IsAcquired)
+        {
+            return Problems.TooManyRequests();
+        }
+
+        var user = await users.FindByNameAsync(userName).ConfigureAwait(false);
+        if (user is null || user.IsDisabled)
+        {
+            timing.Verify(password);
+            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (await users.IsLockedOutAsync(user).ConfigureAwait(false))
+        {
+            // Identity does not verify the password of a locked-out account: equalise the time here.
+            timing.Verify(password);
+        }
+
+        var check = await signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true).ConfigureAwait(false);
+
+        if (!check.Succeeded
+            || !await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
+        {
+            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+        }
+
+        var identity = new ClaimsIdentity(AliasSession.Scheme, AliasClaimTypes.UserName, roleType: null);
+        identity.AddClaim(new Claim(AliasClaimTypes.UserId, user.Id.ToString("D")));
+        identity.AddClaim(new Claim(AliasClaimTypes.UserName, user.UserName ?? user.Id.ToString("D")));
+        identity.AddClaim(new Claim(AliasClaimTypes.SecurityStamp, await users.GetSecurityStampAsync(user).ConfigureAwait(false)));
+        identity.AddClaim(new Claim(
+            AliasClaimTypes.LoginAt,
+            time.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+            ClaimValueTypes.Integer64));
+
+        // Browser-session cookie (no Expires attribute); the ticket itself expires after 8 h idle / 12 h absolute.
+        await http.SignInAsync(AliasSession.Scheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = false })
+            .ConfigureAwait(false);
+        await audit.AppendAsync(
+                new AuditEntry(AuditActions.Login, AuditOutcomes.Success, user.Id, Actor(user), null, "user", user.Id.ToString("D")),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Server-side invalidation: the security stamp changes, so every copy of the cookie is rejected.</summary>
+    internal static async Task<IResult> LogoutAsync(HttpContext http, UserManager<AliasUser> users, CoreDbContext db, IAuditWriter audit)
+    {
+        var cancellationToken = http.RequestAborted;
+        var userId = http.User.FindUserId();
+        var user = userId is null ? null : await users.FindByIdAsync(userId.Value.ToString("D")).ConfigureAwait(false);
+        if (user is not null)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            EnsureSucceeded(await users.UpdateSecurityStampAsync(user).ConfigureAwait(false));
+            await audit.AppendAsync(
+                    new AuditEntry(AuditActions.Logout, AuditOutcomes.Success, user.Id, Actor(user), null, "user", user.Id.ToString("D")),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await http.SignOutAsync(AliasSession.Scheme).ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>User, memberships, roles and permissions per company, read from the database on every request.</summary>
+    internal static async Task<IResult> MeAsync(HttpContext http, CoreDbContext db)
+    {
+        var cancellationToken = http.RequestAborted;
+        if (http.User.FindUserId() is not { } userId)
+        {
+            return Problems.Unauthenticated();
+        }
+
+        var user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new MeUser(u.Id, u.UserName, u.DisplayName))
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (user is null)
+        {
+            return Problems.Unauthenticated();
+        }
+
+        var memberships = await (
+                from membership in db.Memberships.AsNoTracking()
+                join company in db.Companies.AsNoTracking() on membership.CompanyId equals company.Id
+                where membership.UserId == userId
+                select new { membership.Id, membership.CompanyId, company.Name })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var roles = await (
+                from membership in db.Memberships.AsNoTracking()
+                join grant in db.MembershipRoles.AsNoTracking()
+                    on new { membership.CompanyId, MembershipId = membership.Id } equals new { grant.CompanyId, grant.MembershipId }
+                join role in db.Roles.AsNoTracking() on grant.RoleId equals role.Id
+                where membership.UserId == userId
+                select new { membership.CompanyId, role.Id, role.Name })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var roleIds = roles.Select(r => r.Id).Distinct().ToList();
+        var permissions = await db.RolePermissions.AsNoTracking()
+            .Where(p => roleIds.Contains(p.RoleId))
+            .Select(p => new { p.RoleId, p.Permission })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var result = memberships
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .Select(m =>
+            {
+                var companyRoles = roles.Where(r => r.CompanyId == m.CompanyId).ToList();
+                var companyRoleIds = companyRoles.Select(r => r.Id).ToHashSet();
+                return new MeMembership(
+                    m.CompanyId,
+                    m.Name,
+                    companyRoles.Select(r => r.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
+                    permissions.Where(p => companyRoleIds.Contains(p.RoleId))
+                        .Select(p => p.Permission)
+                        .Distinct(StringComparer.Ordinal)
+                        .Order(StringComparer.Ordinal)
+                        .ToList());
+            })
+            .ToList();
+        return TypedResults.Ok(new MeResponse(user, result));
+    }
+
+    /// <summary>Issues the antiforgery cookie token and returns the paired request token (bound to the signed-in user).</summary>
+    internal static IResult Antiforgery(HttpContext http, IAntiforgery antiforgery)
+    {
+        var tokens = antiforgery.GetAndStoreTokens(http);
+        http.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, AliasSession.AntiforgeryHeaderName));
+    }
+
+    internal static string Actor(AliasUser user) => user.UserName ?? user.Id.ToString("D");
+
+    internal static void EnsureSucceeded(IdentityResult result)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException(
+                "Identity update failed: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+        }
+    }
+
+    private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user, CancellationToken cancellationToken)
+    {
+        // The attempted name is not recorded (it may be a mistyped password); a known account is the object.
+        await audit.AppendAsync(
+                new AuditEntry(
+                    AuditActions.Login,
+                    AuditOutcomes.Denied,
+                    ActorId: null,
+                    AuditActors.Anonymous,
+                    CompanyId: null,
+                    ObjectType: user is null ? null : "user",
+                    ObjectId: user?.Id.ToString("D")),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return Problems.LoginFailed();
+    }
+}
