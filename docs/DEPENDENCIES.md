@@ -236,3 +236,7 @@ OFL-1.1 allows bundling and redistribution with commercial software; the fonts m
 
 Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declares `lucide-react` (`catalog:`, same 1.73.0) for its own icons — a lockfile importer entry only (`pnpm install --frozen-lockfile` passes, no package added). The Médina mockups use the same two fonts (Inter, IBM Plex Sans Arabic), already self-hosted above; their Google Fonts links were removed from the reference copies in `docs/design/medina/`.
 
+
+### 7.8 T06 — Connect runtime core and mock adapter (2026-12-06, branch `m1/06-connect`)
+
+**No new package.** `Directory.Packages.props` is unchanged. The runtime uses BCL only for resilience (`Task.WaitAsync`, `Task.Delay` with `TimeProvider`, `Random.Shared`; no Polly / `Microsoft.Extensions.Resilience`) and `ILogger` / `LoggerMessage.Define` from `Microsoft.Extensions.Logging.Abstractions` 10.0.15 (MIT, published 2026-11-10), which `Alias.Connect.Runtime` already resolves transitively through EF Core 10.0.15 (§7.6). A direct central `PackageVersion` for it was tried and reverted: it rewrote the lock files of `src/core/**` (transitive → central-transitive) outside the task's scope. New test project `tests/Alias.Connect.Tests` uses only `xunit.v3` 4.0.3 (§7.1) — its lock file adds no package beyond those already listed.

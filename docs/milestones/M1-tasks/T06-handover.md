@@ -1,0 +1,189 @@
+# M1 · T06a handover — Connect runtime core and mock adapter
+
+- Dates: 2026-12-06 to 2026-12-07 (paused once by the usage guard, then resumed). Branch `m1/06-connect` (worktree `.claude/worktrees/m1-06`, base `212da51`). Agent: `integration`.
+- Brief: [T06-connect.md](T06-connect.md). Acceptance: **AT-M1-11** and **AT-M1-19** at runtime/library level, on real PostgreSQL 18.
+- The HTTP layer is T06b (see §6). The lead merges this file into STATUS.md.
+- Reviews pending: `security-reviewer`, `code-reviewer`, `qa`.
+
+## 1. Scope items
+
+| # | Brief item | Status | Commit |
+|---|---|---|---|
+| 1 | Abstractions | done | `ca174ea` |
+| 2 | Mock adapter | done | `abd0804` |
+| 3 | Runtime | done | `abd0804` (primitives), `b3dad59` (runner) |
+| 4 | CRM upsert port | done | `b3dad59` |
+| 5 | Tests on real PostgreSQL | done | `abd0804`, `b3dad59` |
+| 5 | Architecture test | done | `7d8339e` |
+| 6 | Docs: DEPENDENCIES §7.8 and this handover | done | docs commit on top of `7d8339e` |
+
+**1. Abstractions (`Alias.Connect.Abstractions`)**
+- `IErpCustomerSource`: read-only, no write interface. It pages records changed at or after a watermark, strictly after an (change timestamp, external id) cursor, in that order.
+- `ErpConnectionProfile`: adapter type, version profile, non-secret settings, credential **reference**, and a `FieldMapping` list with `FieldOwner` Erp/Alias.
+- `IErpAdapter` and `ErpCredential`. `ErpCredential.ToString()` always returns `[REDACTED]`.
+- `ICredentialResolver`.
+- `IAccountUpsertPort`: joins the runtime's page `DbTransaction`.
+- `IConnectAuditPort`: actor `system:connect`.
+
+**2. Mock adapter (`Alias.Connect.Mock`)**
+- Only `MockErpAdapter` is public (type `mock`, profile `mock-v1`). Its mapping is synthetic, not Sage.
+- The internal `MockErp` holds 12 clearly fictitious customers. C0005–C0007 share one change timestamp.
+- It checks an expected credential.
+- Fault injection: timeout, hang that ignores cancellation, persistent transient unavailability, held calls, credential leaked into a record field, wrong credential.
+- Its error messages echo the credential on purpose, so the redaction tests are not vacuous.
+
+**3. Runtime (`Alias.Connect.Runtime`)**
+- `SyncRunner` start:
+  - Lease-protected. An expired `running` run is marked `interrupted`.
+  - A valid lease returns `SyncRunAlreadyRunning(activeRunId)`.
+  - Concurrent starts are settled by `ux_sync_runs_one_running_per_connection_object`.
+- `SyncRunner` pages:
+  - Reads at or after the watermark timestamp (overlap).
+  - One transaction per page, in this order: lease fencing, CRM upserts (with audit), external links, dead letters, run counters, watermark.
+  - The next run relies on idempotent upsert.
+- Calls (`ErpCallPolicy`):
+  - Timeout on every call, also enforced with `WaitAsync` for adapters that ignore cancellation.
+  - 3 attempts with exponential backoff and jitter, for timeouts and `ErpTransientException` only.
+  - Other errors fail at once. Caller cancellation is never retried.
+- Redaction (`CredentialRedactor`): removes the raw, URL-encoded and Base64 forms, and redacts before truncating.
+- Credential references (`CredentialResolver`): `env:` accepts only variables named `ALIAS_…ERP…`, so `ALIAS_SEED_PASSWORD`, `PATH` and connection strings are refused. Hosts and tests can add more schemes.
+- `ConnectionSettings`: a `fieldOwnership` override in the connection's settings JSON.
+- Poison records and records carrying the credential go to `connect.dead_letters`. `connection_id` and `sync_run_id` are both taken from the same run (T02 review F-6).
+- Run record: `running|succeeded|failed|partial|interrupted`, counters persisted with each page, UTC times, error summary redacted and truncated to 2000 characters.
+
+**4. CRM upsert port (`Alias.Crm.Connect.CrmAccountUpsertPort`)**
+- Every query filters on the request's company.
+- Accounts get `source = erp`, server-managed times and no user.
+- Validation follows D-10 (M1 §3), plus a per-company code-conflict check. It returns value-free reason codes such as `invalid:ice:format` or `conflict:code`.
+- ALIAS-owned fields are never overwritten.
+- ERP-owned changes (including a local edit) are overwritten and audited with before/after, as `crm.account.created` / `crm.account.updated` by `system:connect`, in the same transaction.
+- An account is updated only if a link exists. Manual accounts are therefore never touched unless explicitly linked.
+
+**5. Tests**
+- Real PostgreSQL 18.6 via the existing `PostgresFixture` (Testcontainers), runtime role `alias_app`. Never mocked or skipped.
+- Mapping to AT ids is in §3.
+
+**Architecture test**
+- `ConnectRuntimeReferencesNoAdapter`: Connect abstractions and runtime never reference an adapter.
+- `ProductsReferenceNoAdapter`: `Alias.Crm*` never references an adapter.
+- Both come with a synthetic negative test.
+- `MockAdapterPublicSurfaceIsItsEntryPointOnly` checks that the mock's exported types are `AssemblyMarker` and `MockErpAdapter` only.
+
+**Schema and scope**
+- No schema change; existing T02 tables only.
+- Not edited: `src/core/**`, `src/crm/Alias.Crm.Host/**`, `web/**`, `.claude/**`, `scripts/**`.
+
+## 2. Actual results
+
+Local runs in the worktree, Windows 11, Docker Desktop 29.9.3, .NET SDK 10.0.404:
+
+| Command | Result |
+|---|---|
+| `dotnet build AliasBusinessSuite.slnx -c Release` | 0 warnings, 0 errors |
+| `dotnet format --verify-no-changes` | clean |
+| `dotnet test --solution AliasBusinessSuite.slnx -c Release --no-build` | **total 193, failed 0, succeeded 193, skipped 0** |
+
+- Before this task the solution had 128 tests. T06a adds 65: 39 in `Alias.Connect.Tests`, 23 Connect integration tests, and 3 architecture cases (2 rule cases and 1 negative test).
+- `Alias.Crm.IntegrationTests` ran in 2 m 43 s against a real PostgreSQL 18.6 container.
+- The first integration run was 22/23. The one failure was a wrong expected city in a test (C0008's fixture city is Rabat); the test was fixed, not the code.
+
+CI from a fresh clone of the pushed branch: see §7.
+
+## 3. Tests and their AT ids
+
+Method names have no underscores (CA1707). Display names carry the AT id.
+
+**AT-M1-11, integration** (`tests/Alias.Crm.IntegrationTests/Connect/`)
+- `SyncRunTests`:
+  - first run creates every fixture account and a second run creates none
+  - created accounts are audited as system connect in the same company
+  - changed fixture record is updated and audited with before and after
+  - one transient timeout is retried and the run succeeds
+  - non cooperative timeout is enforced and retried
+  - persistent failure fails the run after three attempts with no duplicates (then recovers)
+  - persistent failure on the first run creates nothing
+  - wrong credential fails the run at once without retry
+  - unresolvable credential reference fails the run without calling the ERP
+- `SyncRedactionTests`: mock credential never appears in logs, run records, errors or dead letters. It checks every company row in sync_runs, dead_letters, external_links, sync_watermarks, connections, crm.accounts and core.audit_events, plus the error summary, dead-letter reason and payload, and all captured log text. Both the raw and URL-encoded forms are checked. It also confirms the credential was really used and the failures were really logged.
+
+**AT-M1-11, unit** (`tests/Alias.Connect.Tests`)
+- Redactor removes the credential in raw, URL-encoded and Base64 forms; redactor truncates after redacting.
+- Credential object never formats its value.
+- Environment credential references are limited to ALIAS ERP variables (8 cases); credential is read from an allowed environment variable; additional schemes resolve through their lookup.
+- Retry and timeout:
+  - transient error retried
+  - persistent transient failure stops after three attempts
+  - non-transient error not retried
+  - timeout enforced even when the adapter ignores cancellation
+  - cooperative timeout retried
+  - caller cancellation not retried
+- Backoff exponential with bounded jitter; options reject unbounded retries and a lease shorter than a call.
+- Mock adapter: rejects a wrong credential; faults simulate timeout and unavailability; synthetic fixture is fictitious and maps every account field; public surface is the entry point only.
+
+**AT-M1-19, integration** (`SyncSafetyTests`)
+- start while a run holds the lease returns already running with the active run id
+- concurrent starts (8) yield one run and already-running for the others
+- watermark is not advanced when a page read fails
+- a page that fails while being applied is rolled back as a whole (upserts, audit and links of that page) and the watermark stays
+- records sharing a timestamp across a page boundary are not lost
+- a run failing inside a shared timestamp loses nothing on resume
+- alias owned field is not overwritten by sync
+- erp owned field edited locally is overwritten by the erp value and audited
+- manual account is never overwritten unless explicitly linked
+- killed run becomes interrupted and the next run completes without duplicates (the stale worker, once released, is fenced and writes nothing)
+- two connections with the same external id create two separate links
+- poison record goes to dead letters of the same run and connection, and the watermark advances (F-6)
+- a connection of another company, or a disabled connection, cannot be synced
+
+**AT-M1-19, unit**
+- Mock source pages by change timestamp then external id; reads from the watermark inclusively.
+- Change marker round-trips in UTC; fits the column even for a long external id; an unreadable marker is rejected.
+- Settings override field ownership; invalid settings are rejected (5 cases); empty settings are allowed.
+
+**Architecture**
+- `SourceProjectsRespectDependencyRule(ConnectRuntimeReferencesNoAdapter)`
+- `SourceProjectsRespectDependencyRule(ProductsReferenceNoAdapter)`
+- `AdapterRulesDetectAHostOrRuntimeReferencingTheMockAdapter`
+
+Not testable without HTTP (T06b): the 409 status code itself. At runtime level it is the typed `SyncRunAlreadyRunning` result.
+
+## 4. Deviations
+
+- **No new package** (DEPENDENCIES §7.8). Logging uses `Microsoft.Extensions.Logging.Abstractions`, which already resolves transitively through EF Core, with `LoggerMessage.Define`. A central `PackageVersion` was tried and reverted because it rewrote lock files under `src/core/**`.
+- **Naming.** A permission rule blocks file paths containing "Secrets", so the folder and types are named `Credentials` / `ICredentialResolver` / `CredentialResolver`. The T02 column `connect.connections.secret_reference` is unchanged.
+- **Test access to internals.** `Alias.Connect.Mock` and `Alias.Connect.Runtime` grant `InternalsVisibleTo` to `Alias.Connect.Tests` and `Alias.Crm.IntegrationTests`. The integration test project now references `Alias.Connect.Mock`. Test projects are outside the product dependency rules.
+- **Audit stand-in.** The audit port is implemented in the tests only (`RecordingAuditPort`). It writes `core.audit_events` on the page transaction. The real implementation is T04.
+- **Field mapping source.** The mapping comes from the adapter's version profile (`mock-v1`); a connection may override only ownership. No mapping is stored in a table, since the schema has none.
+
+## 5. Decisions for the owner (interpretations made; not Sage mappings)
+
+1. **ALIAS-owned fields on creation.** When sync *creates* an account, ALIAS-owned fields take the ERP value. There is nothing to overwrite yet; afterwards they are never overwritten. The alternative is to leave them empty on create.
+2. **Normalisation of ERP values.** Values are trimmed, blanks become null, the country code is upper-cased, and a missing or null country becomes `MA` (D-10 default).
+3. **Credential inside a record.** An ERP record that contains the connection credential is dead-lettered (`credential-in-record`) with a redacted payload, and is never stored in CRM.
+4. **Caller cancellation.** It marks the run `interrupted`; the next run resumes from the watermark.
+5. **Logging.** Logs receive redacted text only, never exception objects, so stack traces are not logged for sync failures.
+6. **Code conflict with a manual account.** It is a dead letter (`conflict:code`); the manual account is untouched. Linking is an explicit administrator action (tested by inserting the link directly). No API exists for it yet.
+7. **Lease clock.** Leases use the host clock (`TimeProvider`). Clock skew between several hosts is not handled (single-host M1).
+8. **Interim validation.** The D-10 validation inside the CRM port duplicates what T05 will build for the API. Merge them in T05.
+
+## 6. Follow-ups
+
+**T06b**
+- HTTP endpoints `POST /connect/sync-runs`, `GET /connect/sync-runs/{id}` and `GET /connect/connections` (permission `connect.sync.run`, company from `ICompanyContext`).
+- `Idempotency-Key` on sync start (ADR-0008, scoped idempotency records).
+- **409 mapping** of `SyncRunAlreadyRunning` with the active run id. 404 for `SyncConnectionNotFound`; a status for disabled connections and unsupported object types.
+- Audit of the user's sync-start request.
+- **Wire `IConnectAuditPort` to the T04 audit service**, in the same transaction, replacing the test stand-in.
+- **Host composition of the mock adapter.** `ProductsReferenceNoAdapter` forbids `Alias.Crm.Host` → `Alias.Connect.Mock`. T06b needs an architect/owner decision: an approved composition-root exception limited to `MockErpAdapter`, or adapter registration through the runtime or configuration.
+- A `config:` credential scheme over user-secrets in the host. The seeded reference `env:ALIAS_MOCK_ERP_CREDENTIAL` already passes the `env:` allow-list.
+
+**First real adapter (January)**
+- SSRF and outbound defences: an endpoint allow-list per connection, TLS except an explicitly configured local sandbox, no redirects to non-allow-listed hosts, and blocking of link-local, metadata and private ranges.
+- Redaction of adapter-specific credential encodings beyond raw, URL and Base64.
+
+**PP-05**
+- Durable scheduled execution, a sweep for expired leases, and dead-letter reprocessing.
+
+## 7. CI from a fresh clone
+
+(filled in below after the run)
