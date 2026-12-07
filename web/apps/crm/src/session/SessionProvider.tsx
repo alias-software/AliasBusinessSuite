@@ -36,6 +36,15 @@ function writeCompany(userId: string, companyId: string): void {
   }
 }
 
+/** Explicit sign-out forgets the company choice (review T08-S1); the density preference stays. */
+function forgetCompany(userId: string): void {
+  try {
+    window.localStorage.removeItem(companyKey(userId));
+  } catch {
+    // Storage unavailable: nothing was stored.
+  }
+}
+
 function toApiError(error: unknown): ApiError {
   return isApiError(error) ? error : new ApiError("server", { cause: error });
 }
@@ -132,9 +141,10 @@ export function SessionProvider({ fetch, children }: SessionProviderProps) {
       // Already signed out on the server (expired, revoked): nothing left to end.
       if (!isApiError(error) || error.kind !== "unauthenticated") throw error;
     }
+    if (userId) forgetCompany(userId);
     setSelected(undefined);
     setState({ status: "signed-out", reason: "signed-out" });
-  }, [api]);
+  }, [api, userId]);
 
   const retry = useCallback(() => {
     setState({ status: "checking" });
