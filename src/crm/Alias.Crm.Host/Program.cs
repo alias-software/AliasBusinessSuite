@@ -20,14 +20,14 @@ builder.Services.AddHealthChecks();
 // Data Protection keys in core.data_protection_keys, company context, permission policies, antiforgery (ADR-0004/5/6/8).
 builder.Services.AddAliasWebSecurity(
     applicationName: "alias-crm",
-    permissions:
-    [
+    permissions: new[]
+    {
         CrmPermissions.AccountsRead,
         CrmPermissions.AccountsCreate,
         ConnectPermissions.SyncRun,
         CorePermissions.AuditRead,
         CorePermissions.UsersManage,
-    ]);
+    });
 
 await using var app = builder.Build();
 
