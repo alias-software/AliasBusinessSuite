@@ -1,3 +1,9 @@
+using System.Reflection;
+using Alias.Connect.Abstractions;
+using Alias.Core.AspNetCore;
+using Alias.Core.AspNetCore.Endpoints;
+using Alias.Core.Identity;
+using Alias.Crm;
 using Alias.Crm.Host.Database;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,13 +16,45 @@ if (DatabaseCommands.IsDatabaseCommand(args))
 
 builder.Services.AddHealthChecks();
 
-var app = builder.Build();
+// Runtime connection ConnectionStrings:AliasApp (role alias_app, checked at startup), Identity, cookie session,
+// Data Protection keys in core.data_protection_keys, company context, permission policies, antiforgery (ADR-0004/5/6/8).
+builder.Services.AddAliasWebSecurity(
+    applicationName: "alias-crm",
+    permissions:
+    [
+        CrmPermissions.AccountsRead,
+        CrmPermissions.AccountsCreate,
+        ConnectPermissions.SyncRun,
+        CorePermissions.AuditRead,
+        CorePermissions.UsersManage,
+    ]);
+
+await using var app = builder.Build();
+
+app.UseAliasWebSecurity();
 
 // Liveness only: reports that the process is up. It runs no registered checks (database and
 // dependency checks belong to a separate readiness endpoint). Explicitly anonymous so that the
-// deny-by-default fallback authorization policy added later (ADR-0005) does not hide it.
+// deny-by-default fallback authorization policy (ADR-0005) does not hide it.
 app.MapHealthChecks("/health/live", new() { Predicate = static _ => false })
     .AllowAnonymous();
 
-await app.RunAsync().ConfigureAwait(false);
-return 0;
+var api = app.MapGroup("/api/v1");
+api.MapAliasAuthEndpoints();
+api.MapAliasUserSessionEndpoints();
+
+try
+{
+    await app.RunAsync().ConfigureAwait(false);
+    return 0;
+}
+catch (Exception ex) when (ex is InvalidOperationException or AggregateException
+    && Assembly.GetEntryAssembly() == typeof(Program).Assembly)
+{
+    // Startup refused (e.g. AT-M1-18 safety assertions) while this host is the process: exit code 1 with the reason on
+    // stderr (the host has also logged it). The message names the violated conditions and never contains the connection
+    // string or a password. When another process hosts this entry point (WebApplicationFactory, tooling), the exception
+    // propagates to that caller instead.
+    await Console.Error.WriteLineAsync("ALIAS CRM host did not start: " + ex.Message).ConfigureAwait(false);
+    return 1;
+}
