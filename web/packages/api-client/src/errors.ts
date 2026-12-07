@@ -136,7 +136,8 @@ export function parseProblem(value: unknown): ProblemDetails | undefined {
   const title = text("title");
   const detail = text("detail");
   const instance = text("instance");
-  const traceId = text("traceId");
+  // ASP.NET sends `traceId`; some middleware names it `correlationId`.
+  const traceId = text("traceId") ?? text("correlationId");
   const messageKey = text("messageKey");
   const status = typeof value["status"] === "number" ? value["status"] : undefined;
   const errors = value["errors"];

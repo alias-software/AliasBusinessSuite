@@ -239,6 +239,83 @@ describe("antiforgery (ADR-0005)", () => {
   });
 });
 
+describe("antiforgery rejection without the explicit slug (review F1)", () => {
+  // ASP.NET's default antiforgery answer: 400 with the generic RFC 9110 type, no field errors.
+  const aspNet400 = () =>
+    problem(400, {
+      type: "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+      title: "Bad Request",
+      status: 400,
+    });
+
+  it("refetches the token and retries the same request once (same Idempotency-Key)", async () => {
+    const { fetch, calls } = scripted(
+      json(200, token),
+      aspNet400,
+      json(200, { ...token, requestToken: "af-2" }),
+      json(201, account),
+    );
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    await client.createAccount(body, { idempotencyKey: "k1" });
+    expect(calls.map((call) => call.url)).toEqual([
+      "/api/v1/auth/antiforgery",
+      "/api/v1/crm/accounts",
+      "/api/v1/auth/antiforgery",
+      "/api/v1/crm/accounts",
+    ]);
+    expect(calls[3]?.headers.get("X-XSRF-TOKEN")).toBe("af-2");
+    expect(calls[3]?.headers.get("Idempotency-Key")).toBe("k1");
+    expect(calls[3]?.init.body).toBe(calls[1]?.init.body);
+  });
+
+  it("returns the error when the retry is still a 400, without a second retry", async () => {
+    const { fetch, calls } = scripted(json(200, token), aspNet400, json(200, token), aspNet400);
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    const error = await caught(client.createAccount(body, { idempotencyKey: "k1" }));
+    expect(error.kind).toBe("validation");
+    expect(error.status).toBe(400);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("does not retry a 400 that has field errors or a known problem type", async () => {
+    const withFields = () =>
+      problem(400, { status: 400, errors: { Name: ["validation.required"] } });
+    const known = () => problem(400, { type: "/problems/validation-failed", status: 400 });
+    for (const answer of [withFields, known]) {
+      const { fetch, calls } = scripted(json(200, token), answer);
+      const client = createApiClient({ fetch });
+      client.setCompany(companyA);
+      expect((await caught(client.createAccount(body, { idempotencyKey: "k1" }))).kind).toBe(
+        "validation",
+      );
+      expect(calls).toHaveLength(2);
+    }
+  });
+
+  it("does not retry a 400 on a GET", async () => {
+    const { fetch, calls } = scripted(aspNet400);
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    expect((await caught(client.listAccounts({}))).kind).toBe("validation");
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("support reference (review F2)", () => {
+  it("uses traceId, else correlationId", async () => {
+    const { fetch } = scripted(
+      problem(500, { status: 500, correlationId: "corr-9" }),
+      problem(500, { status: 500, traceId: "00-t", correlationId: "corr-9" }),
+    );
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    expect((await caught(client.listAccounts({}))).traceId).toBe("corr-9");
+    expect((await caught(client.listAccounts({}))).traceId).toBe("00-t");
+  });
+});
+
 describe("problem details → typed errors (ADR-0008)", () => {
   const client = (fetch: FetchLike) => {
     const instance = createApiClient({ fetch });
