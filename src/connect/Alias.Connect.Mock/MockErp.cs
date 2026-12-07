@@ -80,12 +80,13 @@ internal sealed class MockErp
     }
 
     /// <summary>Simulates an ERP edit: sets one source field and moves the record's change timestamp.</summary>
-    public void Change(string externalId, string field, string? value, DateTimeOffset changedAt)
+    public void Change(string externalId, string sourceField, string? value, DateTimeOffset changedAt)
     {
         lock (_lock)
         {
             var current = _customers[externalId];
-            var fields = new Dictionary<string, string?>(current.Fields, StringComparer.Ordinal) { [field] = value };
+            var fields = new Dictionary<string, string?>(current.Fields, StringComparer.Ordinal);
+            fields[sourceField] = value;
             _customers[externalId] = current with { ChangedAt = changedAt, Fields = fields };
         }
     }
