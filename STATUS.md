@@ -86,6 +86,19 @@
   - S4: reject a `headerName` equal to the company or idempotency header;
   - send `Accept: application/json`;
   - add every QA browser finding.
+  - **QA browser result (collected at the pause, ae9f7a2):**
+    - Unit tests 509/0.
+    - Login, switcher, search, pagination, every §3 rule, 409 on the field, ReadOnly, all states and the keyboard flow PASS in fr, en and ar.
+    - **AT-M1-13 axe gate FAILS.**
+    - New findings:
+      - F1 Medium: home link `label-content-name-mismatch` ("ALIASCRM" vs "ALIAS CRM — accueil", AppShell.tsx:182-193).
+      - F2 Medium: a long valid name causes horizontal page overflow. The DataTable scroll area is not `relative`, and the name column has no max width.
+      - F3 Low/Medium: `aria-hidden-focus` while the company menu is open.
+      - F4 Low: the active company is hidden at 390 px.
+      - F5 Low: Arabic plural forms in length messages.
+      - F6 Low: AT-M1-13 not named in the state tests.
+    - Not run: drawer and record at 768/390 px, a record without an email.
+    - Scripts and screenshots: scratchpad `qa-t08\`.
 - **Next step after the reset:**
   1. Check the three worktrees.
   2. Collect the reports.
