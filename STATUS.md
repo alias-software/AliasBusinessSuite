@@ -69,6 +69,19 @@
 
 ## Handovers (newest first)
 
+### 2026-12-07 — usage 85%, paused until 17:05 Casablanca
+- **T08 (`m1/08-accounts-ui`, HEAD 052b15a, pushed).** Frontend reports 5/5 checks green, 493 tests. Review pass 1 was cut short by the usage guard:
+  - Security review (light): **no blocker**. Low: T08-S1, opaque user and company ids stay in localStorage after sign-out (clear them on sign-out or record in the threat model). Info: S2, reject `\` in `navigate`; S3, encode the mailto/tel hrefs; S4, pin the antiforgery header name.
+  - Code review (partial, client core only): **F1 Medium, must fix before merge.** The antiforgery retry only fires on type slug `antiforgery-invalid`, which T03Contract.cs does not fix. Fix it in the T03 contract or add a client fallback with a test. F2 Low: read `traceId ?? correlationId`. F3 Low: error slugs and message keys are not enforced; gate them in the T05 contract or OpenAPI. F4 Low: T05 must use `^[0-9]{15}$` for ICE. F5 Nit. Not yet reviewed: screens, i18n/RTL/a11y, fake server and dev entry, tests.
+  - QA: **not verified.** `pnpm test` exited 1: the eslint-plugin test `review.test.js:164` (`calculateConfigForFile`) timed out at 5 s (QA-T08-01, Medium, flaky gate), so the ui and crm packages never ran. No browser checks were run.
+  - **Next:**
+    - Frontend fixes F1, F2, QA-T08-01 and T08-S1/S2.
+    - Rerun `pnpm -r --no-bail test`.
+    - Finish the code review on the uncovered parts; QA runs the browser matrix.
+    - Then fresh-clone CI and a PR.
+  - Dev server for T08 is at http://127.0.0.1:5191/fixtures/dev.html.
+- **T03 backend** and **T06a** agents: their final reports have not been collected yet. Resume them via SendMessage after the reset.
+
 ### 2026-12-06 ~late evening — usage 81%, pausing new work (window resets 02:40 Casablanca)
 - **T03 (`m1/03-auth`, HEAD 8f4a6fe, pushed).**
   - QA wrote 57 acceptance tests first (dbc606d, 98abad6, 06855e3, 8f4a6fe). They run on real PostgreSQL 18.6: 55 fail as expected (no endpoints yet) and 2 pass (a control test and a self-test). The full solution reports 185 total, 55 failed, 130 passed, so all earlier tests pass.
