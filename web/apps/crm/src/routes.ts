@@ -47,7 +47,10 @@ export const locationSnapshot = () => `${window.location.pathname}${window.locat
 
 /** Moves to an app path (same origin only). `replace` keeps the history length (search, redirects). */
 export function navigate(to: string, { replace = false }: { readonly replace?: boolean } = {}) {
-  if (!to.startsWith("/") || to.startsWith("//")) throw new Error(`Not an app path: ${to}`);
+  // `\` is rejected too: browsers read `/\host` as `//host` (another origin), as `apiPath` does (T08-S2).
+  if (!to.startsWith("/") || to.startsWith("//") || to.includes("\\")) {
+    throw new Error(`Not an app path: ${to}`);
+  }
   if (replace) window.history.replaceState(null, "", to);
   else window.history.pushState(null, "", to);
   window.dispatchEvent(new Event(navigationEvent));
