@@ -12,6 +12,7 @@ import {
   type LoginRequest,
   type MeResponse,
   type Page,
+  problemTypes,
 } from "./contract";
 import { ApiError, errorKindFor, parseProblem, parseRetryAfter } from "./errors";
 import {
@@ -84,6 +85,7 @@ interface SendOptions<T> {
 }
 
 const stateChanging = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const knownProblemSlugs = new Set<string>(Object.values(problemTypes));
 
 function clampPageSize(size: number | undefined): number {
   if (size === undefined || !Number.isFinite(size)) return defaultPageSize;
@@ -162,7 +164,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       retryAfter,
     });
     const error = new ApiError(kind, { status: response.status, problem, retryAfter });
-    if (kind === "antiforgery") {
+    if (kind === "antiforgery" || isUnexplainedStateChange400(request, error)) {
       antiforgery = undefined;
       // The token may have expired (new key ring, other tab signed in again): fetch a new one, once.
       if (antiforgeryRetry) return send(request, false);
@@ -172,6 +174,22 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (!request.probe) options.onUnauthenticated?.(error);
     }
     throw error;
+  }
+
+  /**
+   * T03 does not fix the problem type of a rejected antiforgery token (ASP.NET's default 400 has an
+   * `rfc9110#section-15.5.1` type). A 400 on a state-changing request with no field errors and no known
+   * problem type is therefore treated like `antiforgery-invalid`: one new token, one retry of the same request
+   * (same body and Idempotency-Key). A second 400 is returned to the caller.
+   */
+  function isUnexplainedStateChange400(request: SendOptions<unknown>, error: ApiError) {
+    return (
+      error.status === 400 &&
+      stateChanging.has(request.method) &&
+      request.login !== true &&
+      error.fieldErrors.length === 0 &&
+      !knownProblemSlugs.has(error.problemType ?? "")
+    );
   }
 
   function antiforgeryToken(signal: AbortSignal | undefined) {
