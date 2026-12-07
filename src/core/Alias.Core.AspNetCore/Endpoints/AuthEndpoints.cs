@@ -81,6 +81,7 @@ public static class AuthEndpoints
         using var lease = accountLimiter.Acquire(users.NormalizeName(userName) ?? userName);
         if (!lease.IsAcquired)
         {
+            LoginRateLimiting.SetRetryAfter(http, lease);
             return Problems.TooManyRequests();
         }
 
