@@ -294,10 +294,10 @@ public sealed class SyncSafetyTests
         await h.RunToEndAsync(test);
         foreach (var customer in h.Erp.Customers)
         {
-            h.Erp.SetCustomer(customer with
-            {
-                Fields = new Dictionary<string, string?>(customer.Fields, StringComparer.Ordinal) { [MockErp.Fields.Code] = null },
-            });
+            var fields = new Dictionary<string, string?>(customer.Fields, StringComparer.Ordinal);
+            fields.Remove(MockErp.Fields.Code);
+            fields.Add(MockErp.Fields.Code, null);
+            h.Erp.SetCustomer(customer with { Fields = fields });
         }
 
         var second = await h.RunToEndAsync(prod);
