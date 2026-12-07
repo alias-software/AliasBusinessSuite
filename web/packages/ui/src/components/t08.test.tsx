@@ -1,5 +1,7 @@
-// T07b/T08 additions to the design system: sign-out in the user menu, leading media in the drawer header.
-import { screen, within } from "@testing-library/react";
+// T07b/T08 additions to the design system: sign-out in the user menu, leading media in the drawer header,
+// focus return to the element that opened a route-driven drawer.
+import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
@@ -77,5 +79,49 @@ describe("DrawerContent — media", () => {
         Boolean(media.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
     await expectNoSeriousA11yViolations(dialog);
+  });
+});
+
+function RouteDrawer() {
+  // Mimics the CRM: a link-like button opens the sheet by state (no DrawerTrigger), closing unmounts it.
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Sahara Emballages SA
+      </button>
+      {open ? (
+        <Drawer
+          open
+          onOpenChange={(next) => {
+            if (!next) setOpen(false);
+          }}
+        >
+          <DrawerContent title="Sahara Emballages SA">
+            <p>Fiche</p>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
+    </>
+  );
+}
+
+describe("DrawerContent — focus return", () => {
+  it("returns focus to the element that opened it, without a DrawerTrigger", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<RouteDrawer />);
+    const opener = screen.getByRole("button", { name: "Sahara Emballages SA" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog", { name: "Sahara Emballages SA" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
   });
 });
