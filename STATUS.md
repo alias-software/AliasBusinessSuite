@@ -69,6 +69,35 @@
 
 ## Handovers (newest first)
 
+### 2026-12-07 evening — review round 1 on T03 and T06a, round 2 on T08
+- **T03 (`m1/03-auth`, HEAD 1a70726):**
+  - Backend reports 199/0/0 tests and `scripts/ci.sh` 19/19 on a fresh clone of 0488276. The `ci.ps1` run was cut off at the licences gate when the earlier session ended, so it is not confirmed yet.
+  - **QA (independent): all six acceptance items PASS** (AT-M1-01, 02, 09, 17, 21, 18-startup). Its own run passed 199/199. No QA test was weakened. 4 Low gaps: the 12 h limit is not pinned at 11 h 59; logout antiforgery is tested with only one token case; the per-IP window uses the wall clock; one test name overclaims.
+  - **Code review: CHANGES REQUIRED.**
+    - H-01 High: the audit writer's `SaveChanges` replays a stale user UPDATE after an Identity concurrency failure. Parallel wrong-password logins then return 500 (revealing the account exists) and lose the audit row.
+    - M-01 Medium: the startup check misses role membership, CREATEROLE and column-level audit grants.
+    - M-02 Medium: no problem `type` is emitted; the client needs stable slugs.
+    - Also L-01…L-04 and nits.
+  - **Security review: not blocking.**
+    - S-01 Medium: the same as M-01.
+    - Low: S-02 timing (accepted), S-03 connection-string fragment in the error message, S-04 `no-store` on `/auth/me`, S-05 denial-audit flooding (moved to T04).
+    - Info: S-06 to S-10.
+  - **Fix round 1 assigned to the backend:** H-01, M-01/S-01/S-10, M-02, L-01, L-02/S-03, S-04, S-06/S-08, S-09 test, nits. Then both CI scripts run to completion. QA adds its gap tests and pins the problem types in T03Contract.cs after the fixes land.
+  - **Decision (lead, routine):** `Microsoft.AspNetCore.OpenApi` (Microsoft, MIT, free) approved for T05's OpenAPI drift check.
+- **T06a (`m1/06-connect`, HEAD f955353, code 05419bd):**
+  - The integration agent reports both CI scripts at 19/19, exit 0, on a fresh clone of 05419bd. Full suite 193/0/0 (Connect unit 39, integration 23, architecture 3).
+  - Code, security and QA reviews are running.
+  - **Decision (lead, routine):** the agent's eight implementation choices (handover §5) are accepted as proposed. Open for T06b: how the CRM host registers the mock adapter without breaking `ProductsReferenceNoAdapter`. The architect will propose a design.
+- **T08 (`m1/08-accounts-ui`, HEAD ae9f7a2):**
+  - Round 1 fixes: F1 antiforgery fallback, F2, QA-T08-01, S1–S3. `pnpm -r --no-bail test` 509/0; format, lint, typecheck and build+check-dist all exit 0 (implementer).
+  - Security re-check: **not blocking.** S5 Low: idempotency must not store the antiforgery 400 (T05). Info: S4 residual, S6 narrowing the fallback, S7 URIError, S8 login JSON-only (moved to T03), S9 search text in access logs.
+  - **Code review pass 2: CHANGES REQUIRED.**
+    - M1: a malformed `%` URL crashes the app (= S7).
+    - M2: duplicate-code mapping ignores a 409 that carries only the type.
+    - Also L1 (Drawer opener captured at mount), L2 (four test-strength gaps), L3 (page past the end), nits.
+  - QA browser matrix is running. Fix round 2 will go out after it finishes.
+- **GitHub Dependabot (5 open):** cross-spawn ×3 (EX-04), minimatch 118764 (EX-03), minimatch 140006 (Medium, visible, DEPENDENCIES §7.5). Nothing new.
+
 ### 2026-12-07 — usage 85%, paused until 17:05 Casablanca
 - **T08 (`m1/08-accounts-ui`, HEAD 052b15a, pushed).** Frontend reports 5/5 checks green, 493 tests. Review pass 1 was cut short by the usage guard:
   - Security review (light): **no blocker**. Low: T08-S1, opaque user and company ids stay in localStorage after sign-out (clear them on sign-out or record in the threat model). Info: S2, reject `\` in `navigate`; S3, encode the mailto/tel hrefs; S4, pin the antiforgery header name.
