@@ -155,7 +155,7 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   Any other key shows the generic "Cette valeur n'est pas valide." text, never the raw key.
 - A 409 with `type …/duplicate-code` (or a 409 field error on `code`) is shown on the code field.
 
-## 3. Actual results (2026-12-07, worktree root, at `b1eb4f2` plus this docs commit)
+## 3. Actual results (2026-12-07, worktree root, final run at `309f610`)
 
 | Command | Exit | Output |
 |---|---|---|
@@ -175,7 +175,7 @@ Per-package test counts from `pnpm test`:
 | ui | 15 | 206 |
 | crm | 3 | 52 (`App.test.tsx` 19, `accounts.test.tsx` 31, Médina fixture 2) |
 
-The first gate run was at `dc052a1`. `40348ce` (dev entry) and `b1eb4f2` (badge wrapper) came after it; the gates were re-run on the final commit, see the lead's report for that run.
+The five gates were run twice with the same results: at `dc052a1`, and again at `309f610` (this handover commit, after `40348ce` and `b1eb4f2`). All exited 0, with the same per-package counts.
 
 What the tests cover:
 
