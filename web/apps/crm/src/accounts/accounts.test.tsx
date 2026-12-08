@@ -355,6 +355,27 @@ describe("create drawer (M1 §3)", () => {
     expect(document.activeElement).toBe(within(dialog).getByLabelText(/Code client/));
   });
 
+  it("shows a type-only duplicate code 409 (no field error, no message key) on the code field (review M2)", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { method: "POST", path: "/crm/accounts" },
+      {
+        status: 409,
+        problem: { type: "https://alias.example/problems/duplicate-code", status: 409 },
+      },
+    );
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(
+      await within(dialog).findByText(
+        "Ce code est déjà utilisé par un autre compte de la société.",
+      ),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(/Code client/));
+  });
+
   it("keeps the entries and the Idempotency-Key when retrying after a network failure (one account)", async () => {
     const fake = createFakeApi();
     fake.failNext({ method: "POST", path: "/crm/accounts" }, "network");

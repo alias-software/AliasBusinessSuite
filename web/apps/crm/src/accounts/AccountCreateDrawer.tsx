@@ -3,6 +3,7 @@ import {
   createIdempotentAttempt,
   emptyAccountDraft,
   isApiError,
+  problemTypes,
   serverMessageKeys,
   toCreateAccountRequest,
   validateAccountDraft,
@@ -100,12 +101,18 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
         case "validation":
         case "conflict": {
           const fromServer = fieldErrorsFrom(error.fieldErrors);
+          // A duplicate code may come as a field error, a problem message key or only the problem type
+          // (review M2): all three land on the code field.
           if (
             error.kind === "conflict" &&
             !fromServer.code &&
-            error.messageKey === serverMessageKeys.duplicateCode
+            (error.messageKey === serverMessageKeys.duplicateCode ||
+              error.problemType === problemTypes.duplicateCode)
           ) {
-            fromServer.code = toFieldError({ field: "code", messageKey: error.messageKey });
+            fromServer.code = toFieldError({
+              field: "code",
+              messageKey: serverMessageKeys.duplicateCode,
+            });
           }
           if (Object.keys(fromServer).length > 0) showFieldErrors(fromServer);
           else
