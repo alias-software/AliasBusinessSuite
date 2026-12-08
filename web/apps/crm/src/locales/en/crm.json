@@ -29,7 +29,8 @@
   "notFound": {
     "title": "Page not found",
     "text": "This address does not match any page of ALIAS CRM.",
-    "back": "Go to customer accounts"
+    "back": "Go to customer accounts",
+    "documentTitle": "Page not found | ALIAS CRM"
   },
   "login": {
     "documentTitle": "Sign in | ALIAS CRM",
@@ -135,5 +136,10 @@
       "updated": "Updated",
       "place": "{{city}}, {{country}}"
     }
+  },
+  "crash": {
+    "title": "Something unexpected went wrong",
+    "text": "ALIAS CRM could not display this page. Reload the page to continue; your saved data is not lost.",
+    "reload": "Reload the page"
   }
 }
