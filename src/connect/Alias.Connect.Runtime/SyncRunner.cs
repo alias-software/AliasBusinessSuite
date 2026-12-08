@@ -293,10 +293,20 @@ public sealed class SyncRunner
                 .ConfigureAwait(false);
 
             await transaction.SaveAsync(RecordSavepoint, cancellationToken).ConfigureAwait(false);
-            var result = await _accounts.UpsertAsync(
-                new AccountUpsertRequest(connection.CompanyId, connection.Id, run.Id, record.ExternalId, link?.AliasObjectId, Map(record, mapping)),
-                transaction,
-                cancellationToken).ConfigureAwait(false);
+            AccountUpsertResult result;
+            try
+            {
+                result = await _accounts.UpsertAsync(
+                    new AccountUpsertRequest(connection.CompanyId, connection.Id, run.Id, record.ExternalId, link?.AliasObjectId, Map(record, mapping)),
+                    transaction,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsRecordDataError(exception))
+            {
+                // A value the database rejects is a poison record, not a page failure (review M-1); the savepoint is rolled back below.
+                var state = (exception as PostgresException ?? (PostgresException)exception.InnerException!).SqlState;
+                result = AccountUpsertResult.Rejected("database:" + state);
+            }
 
             switch (result.Outcome)
             {
@@ -534,13 +544,41 @@ public sealed class SyncRunner
     /// <summary>A value-free reason when a record must not reach CRM at all.</summary>
     private static string? RecordProblem(ErpCustomerRecord record, CredentialRedactor redactor)
     {
-        if (redactor.Contains(record.ExternalId) || record.Fields.Values.Any(redactor.Contains))
+        if (redactor.Contains(record.ExternalId) || record.Fields.Any(f => redactor.Contains(f.Key) || redactor.Contains(f.Value)))
         {
             return "credential-in-record";
         }
 
+        // PostgreSQL rejects NUL in text/jsonb (22021/22P05): such a record would fail its page on every run (review M-1).
+        if (HasControlCharacter(record.ExternalId) || record.Fields.Any(f => HasControlCharacter(f.Key) || HasControlCharacter(f.Value)))
+        {
+            return "invalid:control-character";
+        }
+
         return record.ExternalId.Length is 0 or > ExternalIdMaxLength ? "invalid:external-id" : null;
     }
+
+    /// <summary>C0 control characters other than tab, CR and LF (and DEL).</summary>
+    private static bool HasControlCharacter(string? value) =>
+        value is not null && value.Any(c => (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f');
+
+    /// <summary>Replaces control characters (see <see cref="HasControlCharacter"/>) with U+FFFD for dead-letter storage.</summary>
+    private static string Clean(string value) =>
+        HasControlCharacter(value)
+            ? string.Create(value.Length, value, (span, source) =>
+            {
+                for (var i = 0; i < source.Length; i++)
+                {
+                    var c = source[i];
+                    span[i] = (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f' ? '�' : c;
+                }
+            })
+            : value;
+
+    /// <summary>A database data or integrity error caused by one record's values (SQLSTATE classes 22 and 23).</summary>
+    private static bool IsRecordDataError(Exception exception) =>
+        (exception as PostgresException ?? exception.InnerException as PostgresException) is { SqlState: var state }
+        && (state.StartsWith("22", StringComparison.Ordinal) || state.StartsWith("23", StringComparison.Ordinal));
 
     private static List<AccountFieldValue> Map(ErpCustomerRecord record, IReadOnlyList<FieldMapping> mapping) =>
         mapping
@@ -552,16 +590,26 @@ public sealed class SyncRunner
     {
         // Values are redacted before serialisation (JSON escaping would otherwise hide a credential from the redactor,
         // and jsonb would store it unescaped).
+        // Keys may collide after redaction, cleaning or truncation (review F3): the first one wins, later ones get a suffix.
+        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var field in record.Fields)
+        {
+            var key = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength));
+            for (var n = 2; fields.ContainsKey(key); n++)
+            {
+                key = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength)) + "#" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            fields.Add(key, field.Value is null ? null : Clean(run.Redactor.Redact(field.Value, PayloadValueMaxLength)));
+        }
+
+        var externalId = Clean(run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength));
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            ["externalId"] = run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength),
+            ["externalId"] = externalId,
             ["changedAt"] = record.ChangedAt.ToUniversalTime(),
-            ["fields"] = record.Fields.ToDictionary(
-                f => run.Redactor.Redact(f.Key, PayloadValueMaxLength),
-                f => f.Value is null ? null : run.Redactor.Redact(f.Value, PayloadValueMaxLength),
-                StringComparer.Ordinal),
+            ["fields"] = fields,
         };
-        var externalId = run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength);
         var safeReason = run.Redactor.Redact(reason, ErrorSummaryMaxLength);
 
         // Connection and run come from this run (T02 review F-6: the database does not tie them together).
