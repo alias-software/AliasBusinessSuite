@@ -21,6 +21,27 @@ public sealed class ConnectRuntimeOptions
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// How far after "now" a record's change timestamp may be (ERP clock skew). Later records are dead lettered and the
+    /// watermark never moves past now + this tolerance (review F2).
+    /// </summary>
+    public TimeSpan FutureChangeTolerance { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Records after which a run stops at the next page boundary; the next run continues from the watermark (review F4).
+    /// A run never stops inside a group of records sharing the watermark timestamp, so that it always makes progress.
+    /// </summary>
+    public int MaxRecordsPerRun { get; set; } = 10_000;
+
+    /// <summary>Run duration after which a run stops at the next page boundary (same progress rule as above).</summary>
+    public TimeSpan MaxRunDuration { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>A record with more fields is dead lettered without its fields (review F4).</summary>
+    public int MaxFieldsPerRecord { get; set; } = 200;
+
+    /// <summary>Serialised dead-letter payload size (characters); above it a minimal payload is stored (review F4).</summary>
+    public int MaxDeadLetterPayloadLength { get; set; } = 65_536;
+
+    /// <summary>
     /// Fails fast on unbounded or inconsistent settings. The lease must outlive one fully retried adapter call, otherwise
     /// a healthy but slow run would lose its lease to the next start.
     /// </summary>
@@ -35,5 +56,15 @@ public sealed class ConnectRuntimeOptions
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxBackoff, BaseBackoff, nameof(MaxBackoff));
         var worstCall = (CallTimeout * MaxAttempts) + (MaxBackoff * (MaxAttempts - 1));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(LeaseDuration, worstCall, nameof(LeaseDuration));
+        ArgumentOutOfRangeException.ThrowIfLessThan(FutureChangeTolerance, TimeSpan.Zero, nameof(FutureChangeTolerance));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(FutureChangeTolerance, TimeSpan.FromHours(1), nameof(FutureChangeTolerance));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxRecordsPerRun, PageSize, nameof(MaxRecordsPerRun));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxRecordsPerRun, 1_000_000, nameof(MaxRecordsPerRun));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(MaxRunDuration, TimeSpan.Zero, nameof(MaxRunDuration));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxRunDuration, TimeSpan.FromHours(24), nameof(MaxRunDuration));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxFieldsPerRecord, 1, nameof(MaxFieldsPerRecord));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxFieldsPerRecord, 10_000, nameof(MaxFieldsPerRecord));
+        ArgumentOutOfRangeException.ThrowIfLessThan(MaxDeadLetterPayloadLength, 4096, nameof(MaxDeadLetterPayloadLength));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(MaxDeadLetterPayloadLength, 1_048_576, nameof(MaxDeadLetterPayloadLength));
     }
 }

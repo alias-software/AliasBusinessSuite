@@ -24,7 +24,11 @@ namespace Alias.Connect.Runtime;
 /// transaction</b>: lease check (fencing), account upserts through the CRM port (which audits), external links, dead
 /// letters, run counters and the watermark advance commit together, or not at all.</item>
 /// <item><b>Records</b> — a record the CRM rejects, or one carrying the credential, goes to <c>connect.dead_letters</c>
-/// (connection and run from this run, T02 review F-6) inside the page transaction, so the watermark may pass it.</item>
+/// (connection and run from this run, T02 review F-6) inside the page transaction, so the watermark may pass it. So do
+/// records with control characters, too many fields or a change timestamp beyond now + the tolerance; the watermark
+/// never moves past now + the tolerance. Dead-letter payloads are size-bounded.</item>
+/// <item><b>Limits</b> — a run stops at a page boundary after its record or duration limit, once its watermark has
+/// moved past the starting timestamp; the next run continues.</item>
 /// <item><b>End</b> — <c>succeeded</c>, <c>partial</c> (dead letters), <c>failed</c> (redacted error summary) or, when
 /// the lease was lost to a newer start, <c>interrupted</c> without further writes.</item>
 /// </list>
@@ -115,6 +119,11 @@ public sealed class SyncRunner
             BaseBackoff = options.BaseBackoff,
             MaxBackoff = options.MaxBackoff,
             LeaseDuration = options.LeaseDuration,
+            FutureChangeTolerance = options.FutureChangeTolerance,
+            MaxRecordsPerRun = options.MaxRecordsPerRun,
+            MaxRunDuration = options.MaxRunDuration,
+            MaxFieldsPerRecord = options.MaxFieldsPerRecord,
+            MaxDeadLetterPayloadLength = options.MaxDeadLetterPayloadLength,
         };
         _time = time;
         _logger = logger;
@@ -152,12 +161,12 @@ public sealed class SyncRunner
             return new SyncRunAlreadyRunning(active);
         }
 
-        var run = new RunState(start.RunId, connection, request.ObjectType);
+        var run = new RunState(start.RunId, connection, request.ObjectType, _time.GetUtcNow());
         LogRunStarted(_logger, run.Id, connection.Id, run.ObjectType, null);
         try
         {
             var status = await ExecuteAsync(run, cancellationToken).ConfigureAwait(false);
-            var summary = run.Totals.Failed > 0 ? $"{run.Totals.Failed} record(s) sent to dead letters." : null;
+            var summary = Summary(run);
             if (await FinishAsync(run.Connection.CompanyId, run.Id, status, summary, CancellationToken.None).ConfigureAwait(false))
             {
                 LogRunFinished(_logger, run.Id, status, null);
@@ -233,6 +242,7 @@ public sealed class SyncRunner
         };
 
         var since = await ReadWatermarkAsync(run, cancellationToken).ConfigureAwait(false);
+        run.Watermark = since;
         ErpChangeCursor? after = null;
         while (true)
         {
@@ -257,9 +267,37 @@ public sealed class SyncRunner
             {
                 break;
             }
+
+            // Run limits (review F4) apply at page boundaries, and only once the watermark has moved past the run's start
+            // timestamp: the next run re-reads that timestamp (overlap), so stopping earlier could repeat the same page forever.
+            var progressed = run.Watermark is { } w && (since is null || w > since);
+            if (progressed && LimitReached(run))
+            {
+                run.StoppedAtLimit = true;
+                break;
+            }
         }
 
         return run.Totals.Failed > 0 ? SyncRunStatuses.Partial : SyncRunStatuses.Succeeded;
+    }
+
+    private bool LimitReached(RunState run) =>
+        run.Totals.Read >= _options.MaxRecordsPerRun || _time.GetUtcNow() - run.StartedAt >= _options.MaxRunDuration;
+
+    private static string? Summary(RunState run)
+    {
+        var parts = new List<string>(2);
+        if (run.Totals.Failed > 0)
+        {
+            parts.Add($"{run.Totals.Failed} record(s) sent to dead letters.");
+        }
+
+        if (run.StoppedAtLimit)
+        {
+            parts.Add("Stopped at the per-run limit (records or duration); the next run continues from the watermark.");
+        }
+
+        return parts.Count == 0 ? null : string.Join(' ', parts);
     }
 
     /// <summary>One page, one transaction (ADR-0007 safe watermark advancement).</summary>
@@ -282,11 +320,13 @@ public sealed class SyncRunner
             throw new LeaseLostException();
         }
 
+        // Records stamped later than this are dead lettered and never move the watermark (review F2).
+        var latestAccepted = now + _options.FutureChangeTolerance;
         var counts = new Counts();
         foreach (var record in records)
         {
             counts.Read++;
-            if (RecordProblem(record, run.Redactor) is { } problem)
+            if (RecordProblem(record, run.Redactor, latestAccepted) is { } problem)
             {
                 AddDeadLetter(db, run, record, problem, now);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -357,7 +397,24 @@ public sealed class SyncRunner
         runRow.RecordsSkipped += counts.Skipped;
         runRow.RecordsFailed += counts.Failed;
 
-        var marker = ChangeMarker.Format(records[^1].Cursor);
+        // Records are in ascending order, so future-dated ones are at the end: the watermark stops before them.
+        ErpChangeCursor? last = null;
+        for (var i = records.Count - 1; i >= 0 && last is null; i--)
+        {
+            if (records[i].ChangedAt <= latestAccepted)
+            {
+                last = records[i].Cursor;
+            }
+        }
+
+        if (last is null)
+        {
+            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return counts;
+        }
+
+        var marker = ChangeMarker.Format(last.Value);
         var watermark = await db.SyncWatermarks
             .SingleOrDefaultAsync(
                 w => w.CompanyId == connection.CompanyId && w.ConnectionId == connection.Id && w.ObjectType == run.ObjectType,
@@ -382,6 +439,7 @@ public sealed class SyncRunner
 
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        run.Watermark = last.Value.ChangedAt;
         return counts;
     }
 
@@ -551,8 +609,14 @@ public sealed class SyncRunner
     }
 
     /// <summary>A value-free reason when a record must not reach CRM at all.</summary>
-    private static string? RecordProblem(ErpCustomerRecord record, CredentialRedactor redactor)
+    private string? RecordProblem(ErpCustomerRecord record, CredentialRedactor redactor, DateTimeOffset latestAccepted)
     {
+        // First, so that the checks below stay bounded (review F4).
+        if (record.Fields.Count > _options.MaxFieldsPerRecord)
+        {
+            return "invalid:too-many-fields";
+        }
+
         if (redactor.Contains(record.ExternalId) || record.Fields.Any(f => redactor.Contains(f.Key) || redactor.Contains(f.Value)))
         {
             return "credential-in-record";
@@ -564,7 +628,12 @@ public sealed class SyncRunner
             return "invalid:control-character";
         }
 
-        return record.ExternalId.Length is 0 or > ExternalIdMaxLength ? "invalid:external-id" : null;
+        if (record.ExternalId.Length is 0 or > ExternalIdMaxLength)
+        {
+            return "invalid:external-id";
+        }
+
+        return record.ChangedAt > latestAccepted ? "invalid:changed-at:future" : null;
     }
 
     /// <summary>C0 control characters other than tab, CR and LF (and DEL).</summary>
@@ -599,26 +668,22 @@ public sealed class SyncRunner
     {
         // Values are redacted before serialisation (JSON escaping would otherwise hide a credential from the redactor,
         // and jsonb would store it unescaped).
-        // Keys may collide after redaction, cleaning or truncation (review F3): the first one wins, later ones get a suffix.
-        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var field in record.Fields)
-        {
-            var key = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength));
-            for (var n = 2; fields.ContainsKey(key); n++)
-            {
-                key = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength)) + "#" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            fields.Add(key, field.Value is null ? null : Clean(run.Redactor.Redact(field.Value, PayloadValueMaxLength)));
-        }
-
         var externalId = Clean(run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength));
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["externalId"] = externalId,
             ["changedAt"] = record.ChangedAt.ToUniversalTime(),
-            ["fields"] = fields,
+            ["fieldCount"] = record.Fields.Count,
         };
+        var json = record.Fields.Count > _options.MaxFieldsPerRecord ? null : FieldsPayload(run, record, payload);
+        if (json is null || json.Length > _options.MaxDeadLetterPayloadLength)
+        {
+            // Minimal payload (review F4): identifies the record without its fields.
+            payload.Remove("fields");
+            payload["truncated"] = true;
+            json = JsonSerializer.Serialize(payload);
+        }
+
         var safeReason = run.Redactor.Redact(reason, ErrorSummaryMaxLength);
 
         // Connection and run come from this run (T02 review F-6: the database does not tie them together).
@@ -630,10 +695,31 @@ public sealed class SyncRunner
             ObjectType = run.ObjectType,
             ExternalId = externalId.Length == 0 ? null : externalId,
             Reason = safeReason,
-            Payload = JsonSerializer.Serialize(payload),
+            Payload = json,
             CreatedAt = now,
         });
         LogDeadLettered(_logger, run.Id, externalId, safeReason, null);
+    }
+
+    /// <summary>The payload with redacted, cleaned fields, serialised.</summary>
+    private static string FieldsPayload(RunState run, ErpCustomerRecord record, Dictionary<string, object?> payload)
+    {
+        // Keys may collide after redaction, cleaning or truncation (review F3): the first one wins, later ones get a suffix.
+        var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var field in record.Fields)
+        {
+            var cleanKey = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength));
+            var key = cleanKey;
+            for (var n = 2; fields.ContainsKey(key); n++)
+            {
+                key = cleanKey + "#" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            fields.Add(key, field.Value is null ? null : Clean(run.Redactor.Redact(field.Value, PayloadValueMaxLength)));
+        }
+
+        payload["fields"] = fields;
+        return JsonSerializer.Serialize(payload);
     }
 
     /// <summary>"Type: message" for the exception and its inner exceptions (at most 4 levels). Redact before use.</summary>
@@ -656,14 +742,22 @@ public sealed class SyncRunner
 
     private sealed class RunState
     {
-        public RunState(Guid id, Connection connection, string objectType)
+        public RunState(Guid id, Connection connection, string objectType, DateTimeOffset startedAt)
         {
             Id = id;
             Connection = connection;
             ObjectType = objectType;
+            StartedAt = startedAt;
         }
 
         public Guid Id { get; }
+
+        public DateTimeOffset StartedAt { get; }
+
+        /// <summary>Timestamp of the committed watermark (null before the first one).</summary>
+        public DateTimeOffset? Watermark { get; set; }
+
+        public bool StoppedAtLimit { get; set; }
 
         public Connection Connection { get; }
 

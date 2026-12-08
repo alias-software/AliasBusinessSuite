@@ -255,10 +255,14 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
 
     public int? FailOnCall { get; set; }
 
+    /// <summary>Runs on every call (e.g. to move a <see cref="ManualClock"/> while a page is applied).</summary>
+    public Action? OnCall { get; set; }
+
     public async Task RecordAsync(ConnectAuditRecord record, DbTransaction transaction, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(transaction);
+        OnCall?.Invoke();
         if (Interlocked.Increment(ref _calls) == FailOnCall)
         {
             throw new InvalidOperationException("Simulated audit store failure.");
