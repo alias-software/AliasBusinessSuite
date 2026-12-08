@@ -598,6 +598,22 @@ describe("account record", () => {
     ).toBeTruthy();
   });
 
+  it("shows permission denied in the record when the API answers 403 (review L2d)", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { path: "/crm/accounts/0190f3a1-0000-7000-8000-000000000001" },
+      { status: 403, problem: { status: 403 } },
+    );
+    renderApp({
+      fake,
+      signedInAs: demoUsers.rep,
+      path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+    });
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("heading", { name: "Accès non autorisé" })).toBeTruthy();
+    expect(within(dialog).queryByText("SAH-0142")).toBeNull();
+  });
+
   it("treats a malformed id as an unknown page, without calling the API", async () => {
     const { fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/not-an-id" });
     expect(await screen.findByRole("heading", { name: "Page introuvable" })).toBeTruthy();
@@ -640,5 +656,25 @@ describe("company switcher (ADR-0004)", () => {
     expect(window.localStorage.getItem(`alias.crm.company:${demoUsers.multi.id}`)).toBe(
       demoCompanies.oasis.id,
     );
+  });
+
+  it("closes an open record when the company changes from the shell (review L2b)", async () => {
+    renderApp({
+      signedInAs: demoUsers.multi,
+      path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+    });
+    await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    // The sheet is modal; the shell's switcher is driven directly (as another input path would).
+    const trigger = screen.getByRole("button", { name: /Changer de société/, hidden: true });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    const oasis = await screen.findByRole("menuitemradio", { name: /Oasis Démo SA/, hidden: true });
+    fireEvent.click(oasis);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Sahara Emballages SA" })).toBeNull();
+    });
+    expect(window.location.pathname).toBe("/accounts");
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Draa Services SARL"]);
+    });
   });
 });

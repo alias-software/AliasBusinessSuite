@@ -197,6 +197,33 @@ describe("session", () => {
     expect(window.location.pathname).toBe("/accounts");
   });
 
+  it("after expiry on ?page=2, signing in returns to ?page=2 (review L2a)", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    fake.expireSession();
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    expect(await screen.findByText(/Votre session a expiré/)).toBeTruthy();
+    expect(window.location.search).toBe("?page=2");
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    await waitFor(() => {
+      expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(4);
+    });
+    expect(window.location.pathname + window.location.search).toBe("/accounts?page=2");
+  });
+
+  it("after expiry while opening a record, signing in returns to that record (review L2a)", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    const table = await findAccountsTable();
+    fake.expireSession();
+    await user.click(within(table).getByRole("link", { name: "Sahara Emballages SA" }));
+    expect(await screen.findByText(/Votre session a expiré/)).toBeTruthy();
+    const record = window.location.pathname;
+    expect(record).toMatch(/^\/accounts\/0190f3a1-/);
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    expect(await screen.findByRole("dialog", { name: "Sahara Emballages SA" })).toBeTruthy();
+    expect(window.location.pathname).toBe(record);
+  });
+
   it("signs out from the user menu with the antiforgery token", async () => {
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();

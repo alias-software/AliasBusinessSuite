@@ -355,6 +355,15 @@ describe("antiforgery rejection without the explicit slug (review F1)", () => {
     }
   });
 
+  it("does not retry a 400 on login (review L2c)", async () => {
+    const { fetch, calls } = scripted(aspNet400);
+    const error = await caught(
+      createApiClient({ fetch }).login({ userName: "a@b.ma", password: "p" }),
+    );
+    expect(error.kind).toBe("validation");
+    expect(calls.map((call) => call.url)).toEqual(["/api/v1/auth/login"]);
+  });
+
   it("does not retry a 400 on a GET", async () => {
     const { fetch, calls } = scripted(aspNet400);
     const client = createApiClient({ fetch });
