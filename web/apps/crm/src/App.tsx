@@ -14,6 +14,7 @@ import {
 import { Compass } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { AccountsPage } from "./accounts/AccountsPage";
+import { AppErrorBoundary } from "./AppErrorBoundary";
 import { LoginScreen } from "./auth/LoginScreen";
 import { Link, RouterProvider } from "./Router";
 import { paths, useRouter } from "./routes";
@@ -38,6 +39,9 @@ function StartupFrame({ children }: { readonly children: ReactNode }) {
 
 function NotFound() {
   const { t } = useTranslation("crm");
+  useEffect(() => {
+    document.title = t("notFound.documentTitle");
+  }, [t]);
   return (
     <EmptyState
       icon={Compass}
@@ -125,15 +129,17 @@ export interface AppProps {
 export function App({ i18n, fetch }: AppProps) {
   return (
     <I18nProvider i18n={i18n}>
-      <SessionProvider fetch={fetch}>
-        <SessionDensity>
-          <ToastProvider>
-            <RouterProvider>
-              <Root />
-            </RouterProvider>
-          </ToastProvider>
-        </SessionDensity>
-      </SessionProvider>
+      <AppErrorBoundary>
+        <SessionProvider fetch={fetch}>
+          <SessionDensity>
+            <ToastProvider>
+              <RouterProvider>
+                <Root />
+              </RouterProvider>
+            </ToastProvider>
+          </SessionDensity>
+        </SessionProvider>
+      </AppErrorBoundary>
     </I18nProvider>
   );
 }

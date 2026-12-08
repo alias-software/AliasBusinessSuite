@@ -25,7 +25,13 @@ export function parseRoute(pathname: string): Route {
   if (path === paths.newAccount) return { name: "account-new" };
   const match = /^\/accounts\/([^/]+)$/.exec(path);
   if (match?.[1]) {
-    const id = decodeURIComponent(match[1]);
+    let id: string;
+    try {
+      id = decodeURIComponent(match[1]);
+    } catch {
+      // Bad percent-encoding (e.g. `/accounts/%`): an unknown page, not a crash (review M1/S7).
+      return { name: "not-found" };
+    }
     // Only well-formed ids reach the API; anything else is an unknown page.
     if (uuidPattern.test(id)) return { name: "account", id };
   }

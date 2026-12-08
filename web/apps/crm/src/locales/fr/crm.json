@@ -29,7 +29,8 @@
   "notFound": {
     "title": "Page introuvable",
     "text": "Cette adresse ne correspond à aucune page d'ALIAS CRM.",
-    "back": "Aller aux comptes clients"
+    "back": "Aller aux comptes clients",
+    "documentTitle": "Page introuvable | ALIAS CRM"
   },
   "login": {
     "documentTitle": "Connexion | ALIAS CRM",
@@ -137,5 +138,10 @@
       "updated": "Modifié le",
       "place": "{{city}}, {{country}}"
     }
+  },
+  "crash": {
+    "title": "Une erreur inattendue s'est produite",
+    "text": "ALIAS CRM n'a pas pu afficher cette page. Rechargez la page pour continuer ; vos données enregistrées ne sont pas perdues.",
+    "reload": "Recharger la page"
   }
 }
