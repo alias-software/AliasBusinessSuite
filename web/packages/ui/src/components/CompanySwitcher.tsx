@@ -101,7 +101,11 @@ function CompanySwitcherView({
           aria-label={t("company.change", { company: currentName })}
           icon={<Building2 aria-hidden="true" />}
         >
-          <span title={currentName} className="hidden max-w-48 truncate sm:inline">
+          {/* Visible at every width (QA F4): on a phone the active company is truncated, never hidden. */}
+          <span
+            title={currentName}
+            className="max-w-(--alias-switcher-name-max-width) truncate sm:max-w-48"
+          >
             {currentName}
           </span>
           <ChevronsUpDown aria-hidden="true" className="text-fg-muted" />

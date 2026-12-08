@@ -207,3 +207,23 @@ describe("header menus are not modal (QA F3: aria-hidden-focus)", () => {
     },
   );
 });
+
+describe("CompanySwitcher — active company visible on a phone (QA F4)", () => {
+  it("never hides the current company name, only truncates it", () => {
+    renderWithI18n(
+      <CompanySwitcher
+        companies={[
+          { id: "a", name: "Atlas Démo SARL" },
+          { id: "b", name: "Oasis Démo SA" },
+        ]}
+        currentId="a"
+        onSelect={() => undefined}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: /Changer de société/ });
+    const name = within(trigger).getByText("Atlas Démo SARL");
+    expect(name.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(name.className).toMatch(/\btruncate\b/);
+    expect(name.getAttribute("title")).toBe("Atlas Démo SARL");
+  });
+});
