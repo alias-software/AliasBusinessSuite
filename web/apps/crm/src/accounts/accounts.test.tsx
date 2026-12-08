@@ -453,6 +453,33 @@ describe("create drawer (M1 §3)", () => {
   });
 });
 
+describe("long names (QA F2: no horizontal page overflow)", () => {
+  // jsdom has no layout: the classes that prevent the overflow are asserted here; the browser run (T09)
+  // measures scrollWidth.
+  const longName = `Anfa ${"Anti".repeat(39)}constitutionnellement Marocaine SARL`;
+
+  it("caps and truncates the name column, with the full name available, and wraps it in the record", async () => {
+    const data = demoData();
+    const accounts = data.accounts.map((account) =>
+      account.name === "Anfa Conseil SARL" ? { ...account, name: longName } : account,
+    );
+    const fake = createFakeApi({ ...data, accounts });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep });
+    const table = await findAccountsTable();
+    const link = within(table).getByRole("link", { name: longName });
+    expect(link.getAttribute("title")).toBe(longName);
+    expect(link.querySelector("bdi")?.textContent).toBe(longName);
+    expect(link.className).toMatch(/\btruncate\b/);
+    expect(link.closest("span.max-w-\\(--alias-table-name-max-width\\)")).not.toBeNull();
+    expect(table.closest("[class*='overflow-x-auto']")?.className).toMatch(/\brelative\b/);
+    await user.click(link);
+    const dialog = await screen.findByRole("dialog", { name: longName });
+    expect(within(dialog).getByRole("heading", { name: longName }).className).toMatch(
+      /\bwrap-anywhere\b/,
+    );
+  });
+});
+
 describe("account record", () => {
   it("opens from the list, shows the §3 fields and returns focus to the link on close", async () => {
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep });

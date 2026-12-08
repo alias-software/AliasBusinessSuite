@@ -25,7 +25,7 @@ function Item({ label, children }: { readonly label: string; readonly children: 
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-control bg-surface-hover px-3 py-2.5">
       <dt className="text-xs text-fg-muted">{label}</dt>
-      <dd className="min-w-0 truncate text-sm font-semibold text-fg">{children}</dd>
+      <dd className="min-w-0 text-sm font-semibold wrap-anywhere text-fg">{children}</dd>
     </div>
   );
 }
