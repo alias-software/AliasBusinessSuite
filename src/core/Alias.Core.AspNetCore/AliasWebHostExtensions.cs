@@ -36,7 +36,18 @@ public static class AliasWebHostExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
-        services.AddProblemDetails();
+        // Every problem gets a stable type "/problems/<slug>" (review M-02): ours set it explicitly; framework problems
+        // (status-code pages, exception handler) get the slug of their status and a generic message key.
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = static context =>
+        {
+            var problem = context.ProblemDetails;
+            if (problem.Type is null || !problem.Type.StartsWith(Problems.TypePrefix, StringComparison.Ordinal))
+            {
+                var slug = Problems.SlugForStatus(problem.Status ?? context.HttpContext.Response.StatusCode);
+                problem.Type = Problems.TypePrefix + slug;
+                problem.Extensions.TryAdd("messageKey", "error." + slug.Replace('-', '_'));
+            }
+        });
 
         // Runtime connection (alias_app) and the startup safety assertions (AT-M1-18), before any other hosted service.
         services.AddSingleton(sp => new AliasDatabaseConnection(
@@ -105,7 +116,7 @@ public static class AliasWebHostExtensions
 
         services.AddRateLimiter(LoginRateLimiting.Configure);
         services.AddSingleton<LoginAccountRateLimiter>();
-        services.AddSingleton<LoginTimingEqualizer>();
+        services.AddScoped<LoginTimingEqualizer>();
         return services;
     }
 
@@ -117,12 +128,32 @@ public static class AliasWebHostExtensions
     public static WebApplication UseAliasWebSecurity(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // No caching of API responses (review S-04): set when the response starts, so error paths keep it too.
+        app.Use(static (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.OnStarting(
+                    static state =>
+                    {
+                        ((HttpResponse)state).Headers.CacheControl = "no-store";
+                        return Task.CompletedTask;
+                    },
+                    context.Response);
+            }
+
+            return next(context);
+        });
         app.UseExceptionHandler();
         app.UseStatusCodePages();
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseMiddleware<CompanyContextMiddleware>();
         app.UseAuthorization();
+
+        // Built-in antiforgery middleware placed explicitly (review S-08): it validates only form-bound endpoints (none in
+        // T03); without this call WebApplication would insert it at a framework-chosen position.
+        app.UseAntiforgery();
         app.UseMiddleware<AntiforgeryValidationMiddleware>();
         return app;
     }

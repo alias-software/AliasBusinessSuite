@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 namespace Alias.Core.AspNetCore.Security;
 
 /// <summary>
-/// Antiforgery on every state-changing request (POST/PUT/PATCH/DELETE, ADR-0005, AT-M1-09). The built-in antiforgery
+/// Antiforgery on every request except GET, HEAD, OPTIONS and TRACE (ADR-0005, AT-M1-09). The built-in antiforgery
 /// middleware validates only form-bound endpoints, so JSON APIs need this check. Runs after authorization (an
 /// unauthenticated request gets 401 first) and before the endpoint: a missing, invalid or foreign-session token (cookie
 /// token + <see cref="AliasSession.AntiforgeryHeaderName"/>, bound to the signed-in user) → 400, no state change, audited
@@ -26,7 +26,7 @@ internal sealed class AntiforgeryValidationMiddleware
     {
         var endpoint = context.GetEndpoint();
         if (endpoint is null
-            || !IsStateChanging(context.Request.Method)
+            || IsSafe(context.Request.Method)
             || endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>() is { RequiresValidation: false })
         {
             await _next(context).ConfigureAwait(false);
@@ -35,6 +35,7 @@ internal sealed class AntiforgeryValidationMiddleware
 
         if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false))
         {
+            using var auditTimeout = AuditTimeouts.ForDenial();
             await audit.AppendAsync(
                     new AuditEntry(
                         AuditActions.AntiforgeryRejected,
@@ -44,7 +45,7 @@ internal sealed class AntiforgeryValidationMiddleware
                         company.CompanyId,
                         ObjectType: "endpoint",
                         ObjectId: endpoint.DisplayName),
-                    context.RequestAborted)
+                    auditTimeout.Token)
                 .ConfigureAwait(false);
             await Problems.WriteAsync(context, Problems.AntiforgeryRejected()).ConfigureAwait(false);
             return;
@@ -53,6 +54,7 @@ internal sealed class AntiforgeryValidationMiddleware
         await _next(context).ConfigureAwait(false);
     }
 
-    internal static bool IsStateChanging(string method) =>
-        HttpMethods.IsPost(method) || HttpMethods.IsPut(method) || HttpMethods.IsPatch(method) || HttpMethods.IsDelete(method);
+    /// <summary>Allow-list (review S-06): only GET, HEAD, OPTIONS and TRACE skip validation; every other method is checked.</summary>
+    internal static bool IsSafe(string method) =>
+        HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method);
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -62,7 +63,6 @@ public static class AuthEndpoints
     /// hash is verified on every path so the response time does not reveal which one.
     /// </summary>
     internal static async Task<IResult> LoginAsync(
-        LoginRequest? body,
         HttpContext http,
         UserManager<AliasUser> users,
         LoginTimingEqualizer timing,
@@ -71,6 +71,24 @@ public static class AuthEndpoints
         IAuditWriter audit,
         TimeProvider time)
     {
+        // The body is read here rather than bound by the framework: a non-JSON request (cross-site form or text/plain post)
+        // must reach this anonymous handler and get 415, not the framework's 415 endpoint, which carries no anonymous
+        // marker and would be answered 401 by the fallback policy (review S-09).
+        if (!http.Request.HasJsonContentType())
+        {
+            return Problems.UnsupportedMediaType();
+        }
+
+        LoginRequest? body;
+        try
+        {
+            body = await http.Request.ReadFromJsonAsync<LoginRequest>(http.RequestAborted).ConfigureAwait(false);
+        }
+        catch (JsonException)
+        {
+            body = null;
+        }
+
         if (body is not { UserName: { Length: > 0 and <= MaxUserNameLength } userName, Password: { Length: > 0 and <= MaxPasswordLength } password })
         {
             return Problems.LoginInvalid();
@@ -88,14 +106,14 @@ public static class AuthEndpoints
         if (user is null || user.IsDisabled)
         {
             timing.Verify(password);
-            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user).ConfigureAwait(false);
         }
 
         if (await users.IsLockedOutAsync(user).ConfigureAwait(false))
         {
             // A locked-out account is refused without checking the password: equalise the time here.
             timing.Verify(password);
-            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user).ConfigureAwait(false);
         }
 
         if (!await users.CheckPasswordAsync(user, password).ConfigureAwait(false))
@@ -103,18 +121,18 @@ public static class AuthEndpoints
             // Counted even under concurrency (reload + retry): 5 failures lock the account for 15 minutes. If the count
             // cannot be stored after the retries the answer is still the same generic 401.
             await IdentityUpdates.WithRetryAsync(db, user, users.AccessFailedAsync, cancellationToken).ConfigureAwait(false);
-            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user).ConfigureAwait(false);
         }
 
         if (!await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
         {
-            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user).ConfigureAwait(false);
         }
 
         if (await users.GetAccessFailedCountAsync(user).ConfigureAwait(false) > 0
             && !(await IdentityUpdates.WithRetryAsync(db, user, users.ResetAccessFailedCountAsync, cancellationToken).ConfigureAwait(false)).Succeeded)
         {
-            return await FailedAsync(audit, user, cancellationToken).ConfigureAwait(false);
+            return await FailedAsync(audit, user).ConfigureAwait(false);
         }
 
         var identity = new ClaimsIdentity(AliasSession.Scheme, AliasClaimTypes.UserName, roleType: null);
@@ -224,7 +242,6 @@ public static class AuthEndpoints
     internal static IResult Antiforgery(HttpContext http, IAntiforgery antiforgery)
     {
         var tokens = antiforgery.GetAndStoreTokens(http);
-        http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Ok(new AntiforgeryTokenResponse(tokens.RequestToken!, AliasSession.AntiforgeryHeaderName));
     }
 
@@ -239,8 +256,9 @@ public static class AuthEndpoints
         }
     }
 
-    private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user, CancellationToken cancellationToken)
+    private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user)
     {
+        using var auditTimeout = AuditTimeouts.ForDenial();
         // The attempted name is not recorded (it may be a mistyped password); a known account is the object.
         await audit.AppendAsync(
                 new AuditEntry(
@@ -251,7 +269,7 @@ public static class AuthEndpoints
                     CompanyId: null,
                     ObjectType: user is null ? null : "user",
                     ObjectId: user?.Id.ToString("D")),
-                cancellationToken)
+                auditTimeout.Token)
             .ConfigureAwait(false);
         return Problems.LoginFailed();
     }

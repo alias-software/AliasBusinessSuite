@@ -47,9 +47,10 @@ public static class UserSessionEndpoints
         var user = isMember ? await users.FindByIdAsync(target).ConfigureAwait(false) : null;
         if (user is null)
         {
+            using var auditTimeout = AuditTimeouts.ForDenial();
             await audit.AppendAsync(
                     new AuditEntry(AuditActions.SessionsRevoked, AuditOutcomes.Denied, actorId, actor, companyId, "user", target),
-                    cancellationToken)
+                    auditTimeout.Token)
                 .ConfigureAwait(false);
             return Problems.NotFound();
         }
