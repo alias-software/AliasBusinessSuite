@@ -1,6 +1,6 @@
 # ADR-0014: Connect adapter naming, host composition and mock-adapter gating
 
-- Status: **Proposed** (needs product-owner approval; the human product owner alone moves it to Accepted)
+- Status: **Accepted** 2026-12-08 by the product owner (D-30; includes the pre-production gate "no mock adapter assembly in production artefacts")
 - Date: 2026-12-08
 - Deciders: product owner (approval), architect agent (draft)
 - Amends: ADR-0007 §"Contracts and adapters" ("Products reference only the abstractions and the runtime") and the ADR-0002 dependency rules. No other ADR changes.

@@ -62,6 +62,11 @@
 | Gap analysis (original) | [docs/analysis/GAP-ANALYSIS.md](docs/analysis/GAP-ANALYSIS.md) |
 
 ## Open decisions
+- **D-30 (owner, 2026-12-08):** ADR-0014 accepted, together with the pre-production gate "no mock adapter assembly in production artefacts". ERP adapters are named `Alias.Connect.Adapters.*`, and the host is the composition root. The mock is allowed only in Development, Test and Demo; anywhere else the host refuses to start.
+- **D-31 (owner, 2026-12-08, interim until legal review D-12):** email and phone are masked in audit before/after values; other fields stay in clear. Stored client IPs are truncated to /24 for IPv4 and /48 for IPv6.
+- **D-32 (owner, 2026-12-08, M1 only):**
+  - (a) Memberships skip the per-company read query filter (ADR-0004 §3). Full coverage comes with PP-01 row-level security.
+  - (b) TypeScript client generation (ADR-0008) is deferred to M2. In M1, a contract test checks the web client against the OpenAPI document.
 - D-05 partially open: Sage X3 V12 patch level + API licensing, Sage 100 versions + Objets Métiers licensing, sandbox access (needed before January connector work).
 - D-07 open: cloud region (after legal review D-12).
 - D-11 partially open: Alias AI / PB repository locations (before the May review).
