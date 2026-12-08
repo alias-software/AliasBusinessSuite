@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 describe("accounts list", () => {
-  it("shows a loading skeleton, then the active company's accounts with the count", async () => {
+  it("AT-M1-13 loading: shows a loading skeleton, then the active company's accounts with the count", async () => {
     const fake = createFakeApi();
     const held = fake.hold({ path: "/crm/accounts" });
     renderApp({ fake, signedInAs: demoUsers.rep });
@@ -85,7 +85,7 @@ describe("accounts list", () => {
     });
   });
 
-  it("shows the empty-search state with a way to clear the search", async () => {
+  it("AT-M1-13 empty (search): shows the empty-search state with a way to clear the search", async () => {
     const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts?search=zzz" });
     expect(
       await screen.findByRole("heading", { name: "Aucun compte ne correspond à « zzz »" }),
@@ -136,7 +136,7 @@ describe("accounts list", () => {
     },
   );
 
-  it("shows the empty state with the create action for a role that may create", async () => {
+  it("AT-M1-13 empty: shows the empty state with the create action for a role that may create", async () => {
     const fake = createFakeApi({ ...demoData(), accounts: [] });
     renderApp({ fake, signedInAs: demoUsers.rep });
     expect(
@@ -145,7 +145,7 @@ describe("accounts list", () => {
     expect(screen.getAllByRole("link", { name: "Nouveau compte" }).length).toBeGreaterThan(0);
   });
 
-  it("shows an error with a support reference and retries", async () => {
+  it("AT-M1-13 error: shows an error with a support reference and retries", async () => {
     const fake = createFakeApi();
     fake.failNext(
       { path: "/crm/accounts" },
@@ -159,21 +159,21 @@ describe("accounts list", () => {
     await findAccountsTable();
   });
 
-  it("says when the server cannot be reached", async () => {
+  it("AT-M1-13 error (network): says when the server cannot be reached", async () => {
     const fake = createFakeApi();
     fake.failNext({ path: "/crm/accounts" }, "network");
     renderApp({ fake, signedInAs: demoUsers.rep });
     expect(await screen.findByText(/Le serveur est injoignable/)).toBeTruthy();
   });
 
-  it("shows permission denied when the API answers 403", async () => {
+  it("AT-M1-13 permission denied: shows permission denied when the API answers 403", async () => {
     const fake = createFakeApi();
     fake.failNext({ path: "/crm/accounts" }, { status: 403, problem: { status: 403 } });
     renderApp({ fake, signedInAs: demoUsers.rep });
     expect(await screen.findByRole("heading", { name: "Accès non autorisé" })).toBeTruthy();
   });
 
-  it("shows the offline banner when the connection drops", async () => {
+  it("AT-M1-13 offline: shows the offline banner when the connection drops", async () => {
     renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
