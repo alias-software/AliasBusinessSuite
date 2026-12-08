@@ -79,4 +79,75 @@ public sealed class SyncRobustnessTests
         Assert.Equal("un", stored.GetProperty("k�").GetString());
         Assert.Equal("deux", stored.GetProperty("k�#2").GetString());
     }
+
+    [Fact(DisplayName = "AT-M1-19 a database integrity error on one record rolls back to its savepoint and dead letters it")]
+    public async Task ADatabaseIntegrityErrorOnOneRecordRollsBackToItsSavepoint()
+    {
+        await using var h = await ConnectHarness.CreateAsync(_db);
+        var connection = await h.ConnectionAsync();
+        h.Audit.DuplicateIdOnCall = 3; // C0003's audit insert raises 23505 after its account insert.
+
+        var run = await h.RunToEndAsync(connection);
+
+        Assert.Equal("partial", run.Status);
+        Assert.Equal(1, run.RecordsFailed);
+        var dead = Assert.Single(await h.DeadLettersAsync());
+        Assert.Equal("C0003", dead.ExternalId);
+        Assert.Equal("database:23505", dead.Reason);
+        // The account insert of C0003 was rolled back with its savepoint; the rest of the page committed.
+        Assert.Equal(h.Erp.Customers.Count - 1, await h.AccountCountAsync());
+        Assert.Equal(h.Erp.Customers.Count - 1, await h.LinkCountAsync(connection));
+        Assert.Equal(h.Erp.Customers.Count - 1, (await h.AuditEventsAsync()).Count);
+        Assert.Equal(0, await Sql.ScalarAsync<long>(
+            _db.App(), "SELECT count(*) FROM crm.accounts WHERE company_id = @c AND code = 'MOCK-0003'", ("c", h.CompanyId)));
+
+        // The next run picks it up (overlap is not enough: C0003 is before the watermark, so it needs a new change).
+        h.Erp.Change("C0003", MockErp.Fields.Phone, "+212 5 00 00 00 03", MockErp.FixtureBase.AddMinutes(40));
+        var next = await h.RunToEndAsync(connection);
+        Assert.Equal("succeeded", next.Status);
+        Assert.Equal(h.Erp.Customers.Count, await h.AccountCountAsync());
+    }
+
+    [Fact(DisplayName = "AT-M1-19 a cancelled run is interrupted, rethrows and the next run resumes without duplicates")]
+    public async Task ACancelledRunIsInterruptedRethrowsAndTheNextRunResumesWithoutDuplicates()
+    {
+        await using var h = await ConnectHarness.CreateAsync(_db);
+        var connection = await h.ConnectionAsync();
+        h.Options.CallTimeout = TimeSpan.FromMinutes(2); // the held call must outlast every wait below (review L-1)
+        h.Options.LeaseDuration = TimeSpan.FromMinutes(7);
+        var stalled = new TaskCompletionSource();
+        h.Erp.Faults.HoldCalls[2] = stalled.Task;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        // Page 1 commits, then the run waits on its second ERP call and is cancelled there.
+        var runA = h.RunAsync(connection, cancellation.Token);
+        await WaitUntilAsync(() => h.Erp.CallCount >= 2);
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runA);
+
+        const string Run = "FROM connect.sync_runs WHERE connection_id = @k";
+        Assert.Equal("interrupted", await Sql.ScalarAsync<string>(_db.App(), "SELECT status " + Run, ("k", connection)));
+        Assert.True(await Sql.ScalarAsync<bool>(_db.App(), "SELECT finished_at IS NOT NULL " + Run, ("k", connection)));
+        Assert.Equal("Cancelled by the caller.", await Sql.ScalarAsync<string>(_db.App(), "SELECT error_summary " + Run, ("k", connection)));
+        Assert.Equal(5, await Sql.ScalarAsync<int>(_db.App(), "SELECT records_created " + Run, ("k", connection)));
+        Assert.Equal(5, await h.AccountCountAsync());
+
+        var next = await h.RunToEndAsync(connection);
+        Assert.Equal("succeeded", next.Status);
+        Assert.Equal(h.Erp.Customers.Count - 5, next.RecordsCreated);
+        Assert.Equal(h.Erp.Customers.Count, await h.AccountCountAsync());
+        Assert.Equal(h.Erp.Customers.Count, await h.LinkCountAsync(connection));
+        Assert.Equal(h.Erp.Customers.Count, (await h.AuditEventsAsync()).Count);
+        stalled.SetResult();
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "condition not reached within 30 s");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
 }
