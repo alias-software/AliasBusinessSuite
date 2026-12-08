@@ -159,27 +159,27 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   Any other key shows the generic "Cette valeur n'est pas valide." text, never the raw key.
 - A 409 with `type …/duplicate-code` (or a 409 field error on `code`) is shown on the code field.
 
-## 3. Actual results (2026-12-07, worktree root, after review pass 1, run at `692f5eb`)
+## 3. Actual results (2026-12-08, worktree root, after review round 2, run at `d598dc5`)
 
 | Command | Exit | Output |
 |---|---|---|
 | `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
 | `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 91 keys, ui 47, common 11, fixture 52 × fr/en/ar |
 | `pnpm typecheck` | 0 | `tsc` clean in all packages |
-| `pnpm -r --no-bail test` | 0 | **509 passed, 0 failed** |
+| `pnpm -r --no-bail test` | 0 | **549 passed, 0 failed** |
 | `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)" |
 
 Per-package test counts from `pnpm -r --no-bail test`:
 
 | Package | Test files | Tests |
 |---|---|---|
-| api-client | 4 | 88 |
+| api-client | 4 | 96 |
 | eslint-plugin | 2 | 116 |
 | i18n | 4 | 36 |
-| ui | 15 | 206 |
-| crm | 4 | 63 (`App.test.tsx` 21, `accounts.test.tsx` 34, `routes.test.ts` 6, Médina fixture 2) |
+| ui | 15 | 211 |
+| crm | 5 | 90 (`App.test.tsx` 23, `accounts.test.tsx` 46, `routes.test.ts` 16, `AppErrorBoundary.test.tsx` 3, Médina fixture 2) |
 
-Earlier runs at `dc052a1` and `309f610` also exited 0 (493 tests). This run follows the review pass 1 fixes; format:check, lint (i18n completeness PASS), typecheck and build (check-dist PASS) all exited 0.
+Earlier runs also exited 0: `dc052a1` and `309f610` (493 tests) and `692f5eb` (509 tests, after review pass 1). This run follows review round 2; format:check, lint (i18n completeness PASS), typecheck and build (check-dist PASS) all exited 0. Unit axe now enables `label-content-name-mismatch`, but jsdom has no layout, so the rule cannot see the visible text; the shell test asserts the label prefix directly and the browser run stays authoritative.
 
 What the tests cover:
 
@@ -247,4 +247,18 @@ The CLI cannot interact, so open menus, error states and hover were not captured
   - T08-S2, `navigate` and the dev entry `?path=` reject backslashes: `e7f262c`;
   - T08-S3, `mailto:` only for §3-valid addresses without URL delimiters, otherwise plain text: `692f5eb`.
 
-  F4 (the ICE `[0-9]` rule) is a T05 backend item; F4 and F5 are unchanged, as the lead decided. Re-review requested.
+  F4 (the ICE `[0-9]` rule) is a T05 backend item; F4 and F5 are unchanged, as the lead decided.
+- Review round 2 fixes (code review, security, QA browser):
+  - M1/S7 `6b278b7`: bad percent-encoding in `/accounts/{id}` is "page not found"; a last-resort error boundary shows a localized message and a reload action; NotFound sets the document title.
+  - M2 `b3ada3b`: a 409 with only the `duplicate-code` type lands on the code field.
+  - L1 `fc78551`: the drawer records its focus opener when it opens, not when it mounts.
+  - S4 `642dd7e`: an antiforgery `headerName` equal (case-insensitive) to `X-Alias-Company`, `Idempotency-Key`, `Accept` or `Content-Type` is ignored and `X-XSRF-TOKEN` is used. Item 8: `Accept: application/json` was already sent on every request; a test now covers all six calls.
+  - QA F1 `3b0e99f`: the home link's visible text is "ALIAS CRM" (a real space), a prefix of its label.
+  - QA F3 `d0c6461`: the company, language and user menus are not modal, so the page is not aria-hidden while they are open. This also removes their scroll-lock `<style>` (helps S2).
+  - QA F2 `2678e7d`: the DataTable scroller is `position: relative`; the account name column is capped (`--alias-table-name-max-width`, 22rem), truncates, carries the full name in `title` and sits in `<bdi>`; drawer titles and record values wrap long words.
+  - QA F5 `2002dc1`, `04d4b93`: length messages are ICU plurals (`count`). Arabic: 2 → "حرفين", 3–10 → "أحرف", 11–99 → "حرفًا", 100/200 → "حرف" (CLDR `other`; hundreds take the singular, so "200 حرف" rather than "حرفًا").
+  - L3 and nits `bc75857`: a page past the end goes to the last page (shown as loading meanwhile); `page` accepts digits only; a create that finishes after the drawer was closed still shows the toast and refreshes the list but does not navigate.
+  - QA F4 `55b7a9d`: the active company name stays visible (truncated, `--alias-switcher-name-max-width`) at 390 px.
+  - L2 `0c759cf`: stronger tests (expiry on `?page=2` and on a record returns there; a shell company switch closes an open record; a 400 on login is not retried; a 403 in the record). F6 `d598dc5`: the state tests carry "AT-M1-13" in their names.
+
+  Re-review requested. Dev server for QA: `http://localhost:5191/fixtures/dev.html?as=sales.rep` (worktree m1-08).
