@@ -252,8 +252,12 @@ internal sealed class ManualClock : TimeProvider
 internal sealed class RecordingAuditPort : IConnectAuditPort
 {
     private int _calls;
+    private Guid _lastId;
 
     public int? FailOnCall { get; set; }
+
+    /// <summary>The n-th call reuses the previous event id, so PostgreSQL raises a unique violation (23505).</summary>
+    public int? DuplicateIdOnCall { get; set; }
 
     /// <summary>Runs on every call (e.g. to move a <see cref="ManualClock"/> while a page is applied).</summary>
     public Action? OnCall { get; set; }
@@ -263,10 +267,15 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(transaction);
         OnCall?.Invoke();
-        if (Interlocked.Increment(ref _calls) == FailOnCall)
+        var call = Interlocked.Increment(ref _calls);
+        if (call == FailOnCall)
         {
             throw new InvalidOperationException("Simulated audit store failure.");
         }
+
+        // A real integrity error (23505) inside the page transaction: the id of the previous event is reused.
+        var id = call == DuplicateIdOnCall ? _lastId : Guid.CreateVersion7();
+        _lastId = id;
 
         await using var command = new NpgsqlCommand(
             """
@@ -275,7 +284,7 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
             """,
             (NpgsqlConnection)transaction.Connection!,
             (NpgsqlTransaction)transaction);
-        command.Parameters.AddWithValue("id", Guid.CreateVersion7());
+        command.Parameters.AddWithValue("id", id);
         command.Parameters.AddWithValue("actor", ConnectAudit.Actor);
         command.Parameters.AddWithValue("company", record.CompanyId);
         command.Parameters.AddWithValue("action", record.Action);

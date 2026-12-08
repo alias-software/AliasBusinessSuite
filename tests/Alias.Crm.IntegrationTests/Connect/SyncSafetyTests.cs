@@ -23,6 +23,7 @@ public sealed class SyncSafetyTests
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
         var connection = await h.ConnectionAsync();
+        HoldLongerThanAnyWait(h);
         var release = new TaskCompletionSource();
         h.Erp.Faults.HoldCalls[1] = release.Task;
 
@@ -44,6 +45,7 @@ public sealed class SyncSafetyTests
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
         var connection = await h.ConnectionAsync();
+        HoldLongerThanAnyWait(h);
         var release = new TaskCompletionSource();
         h.Erp.Faults.HoldCalls[1] = release.Task;
 
@@ -251,6 +253,7 @@ public sealed class SyncSafetyTests
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
         var connection = await h.ConnectionAsync();
+        HoldLongerThanAnyWait(h);
         var stalled = new TaskCompletionSource();
         h.Erp.Faults.HoldCalls[2] = stalled.Task;
 
@@ -367,6 +370,17 @@ public sealed class SyncSafetyTests
             return id is not null;
         });
         return id!.Value;
+    }
+
+    /// <summary>
+    /// A held ERP call ends when its attempt times out (real time), after which the policy would retry an unheld call.
+    /// The call timeout therefore must exceed every wait in these tests (30 s each, review L-1), and the lease must
+    /// outlive a fully retried call (<see cref="ConnectRuntimeOptions.Validate"/>).
+    /// </summary>
+    private static void HoldLongerThanAnyWait(ConnectHarness h)
+    {
+        h.Options.CallTimeout = TimeSpan.FromMinutes(2);
+        h.Options.LeaseDuration = TimeSpan.FromMinutes(7);
     }
 
     private static Task WaitUntilAsync(Func<bool> condition) => WaitUntilAsync(() => Task.FromResult(condition()));
