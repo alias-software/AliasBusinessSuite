@@ -143,15 +143,16 @@ function AccountsList() {
         header: t("accounts.table.account"),
         primary: true,
         cell: (account) => (
-          <span className="flex min-w-0 items-center gap-3">
+          <span className="flex max-w-(--alias-table-name-max-width) min-w-0 items-center gap-3">
             <Monogram name={account.name} tone={account.id === justCreated?.id ? "ink" : "sand"} />
             <span className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-center gap-2">
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
                   className="truncate font-semibold text-fg hover:text-fg-link-hover hover:underline"
+                  title={account.name}
                 >
-                  {account.name}
+                  <bdi>{account.name}</bdi>
                 </Link>
                 {account.id === justCreated?.id ? (
                   <Badge tone="success" icon={Sparkles}>
@@ -281,6 +282,7 @@ function AccountsList() {
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
                   className="truncate font-semibold text-fg-strong hover:underline"
+                  title={account.name}
                 >
                   <bdi>{account.name}</bdi>
                 </Link>

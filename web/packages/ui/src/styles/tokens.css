@@ -264,6 +264,8 @@
 
   /* Data table and mobile cards (Médina comfortable rows: 52px) */
   --alias-table-row-height: 3.25rem;
+  /* Cap of a primary name column (long names truncate with the full name in `title`; QA F2). */
+  --alias-table-name-max-width: 22rem;
   --alias-table-header-height: 2.5rem;
   --alias-table-cell-padding-x: 1rem;
   --alias-table-header-bg: var(--alias-color-surface-hover);

@@ -191,7 +191,7 @@ export function DataTable<TRow extends RowData>({
               ref={setScroller}
               {...(scrollable ? { role: "region", "aria-label": caption, tabIndex: 0 } : {})}
               onScroll={updateOverflow}
-              className="overflow-x-auto rounded-container border border-border bg-surface"
+              className="relative overflow-x-auto rounded-container border border-border bg-surface"
             >
               {/* Médina sheet: sand header row, ink-navy headings, warm hairlines between rows. */}
               <table className="w-full border-collapse text-sm">

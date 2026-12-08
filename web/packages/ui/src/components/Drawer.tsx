@@ -85,11 +85,11 @@ export function DrawerContent({
             </div>
           ) : null}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <DialogPrimitive.Title className="text-xl font-bold tracking-tight text-fg-strong">
+            <DialogPrimitive.Title className="text-xl font-bold tracking-tight wrap-anywhere text-fg-strong">
               {title}
             </DialogPrimitive.Title>
             {description ? (
-              <DialogPrimitive.Description className="text-sm text-fg-muted">
+              <DialogPrimitive.Description className="text-sm wrap-anywhere text-fg-muted">
                 {description}
               </DialogPrimitive.Description>
             ) : null}
