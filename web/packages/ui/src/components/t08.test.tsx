@@ -125,3 +125,45 @@ describe("DrawerContent — focus return", () => {
     });
   });
 });
+
+function MountedClosedDrawer({ mounted }: { readonly mounted: boolean }) {
+  // Like the AppShell mobile menu: the sheet stays mounted while closed.
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button">Autre</button>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Ouvrir
+      </button>
+      {mounted ? (
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent title="Menu">
+            <p>Contenu</p>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
+    </>
+  );
+}
+
+describe("DrawerContent — focus return records the opener at open time (review L1)", () => {
+  it("returns focus to the element focused when it opened, not when it mounted", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithI18n(<MountedClosedDrawer mounted={false} />);
+    screen.getByRole("button", { name: "Autre" }).focus();
+    rerender(<MountedClosedDrawer mounted />);
+    const opener = screen.getByRole("button", { name: "Ouvrir" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+});

@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { cn } from "../cn";
 import { overlayClassName } from "./Dialog";
 import { IconButton } from "./IconButton";
@@ -48,13 +48,18 @@ export function DrawerContent({
   children,
 }: DrawerContentProps) {
   const { t } = useTranslation("ui");
-  const [opener] = useState(() =>
-    typeof document === "undefined" ? null : document.activeElement,
-  );
+  // Recorded when the sheet opens, not when this component mounts: a sheet that stays mounted while closed
+  // (the AppShell mobile menu) would otherwise return focus to whatever was focused at mount (review L1).
+  const opener = useRef<Element | null>(null);
+  const recordOpener = () => {
+    opener.current = document.activeElement;
+  };
   const returnFocus = (event: Event) => {
-    if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected) {
+    const element = opener.current;
+    opener.current = null;
+    if (element instanceof HTMLElement && element !== document.body && element.isConnected) {
       event.preventDefault();
-      opener.focus();
+      element.focus();
     }
   };
   return (
@@ -69,6 +74,7 @@ export function DrawerContent({
           className,
         )}
         {...(description ? {} : { "aria-describedby": undefined })}
+        onOpenAutoFocus={recordOpener}
         onCloseAutoFocus={returnFocus}
       >
         <ZelligeStrip />
