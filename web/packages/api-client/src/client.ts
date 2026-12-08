@@ -87,6 +87,18 @@ interface SendOptions<T> {
 const stateChanging = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const knownProblemSlugs = new Set<string>(Object.values(problemTypes));
 
+// Headers the client sets itself: an antiforgery header name equal to one of them would overwrite it (or be
+// overwritten), e.g. a token sent as `X-Alias-Company` (review S4).
+const reservedHeaders = new Set(
+  [companyHeader, idempotencyHeader, "Accept", "Content-Type"].map((name) => name.toLowerCase()),
+);
+
+function antiforgeryHeaderName(name: string | undefined): string {
+  return name === undefined || reservedHeaders.has(name.toLowerCase())
+    ? defaultAntiforgeryHeader
+    : name;
+}
+
 function clampPageSize(size: number | undefined): number {
   if (size === undefined || !Number.isFinite(size)) return defaultPageSize;
   return Math.min(Math.max(Math.trunc(size), 1), maxPageSize);
@@ -200,7 +212,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       // Not tied to the caller's signal: other requests may share this token request.
     })
       .then((body) => ({
-        header: body.headerName ?? defaultAntiforgeryHeader,
+        header: antiforgeryHeaderName(body.headerName),
         token: body.requestToken,
       }))
       .catch((error: unknown) => {

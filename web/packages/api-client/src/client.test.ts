@@ -239,6 +239,67 @@ describe("antiforgery (ADR-0005)", () => {
   });
 });
 
+describe("antiforgery header name (review S4)", () => {
+  it.each([
+    "X-Alias-Company",
+    "x-alias-company",
+    "Idempotency-Key",
+    "IDEMPOTENCY-KEY",
+    "content-type",
+  ])("falls back to X-XSRF-TOKEN when the server names %s", async (headerName) => {
+    const { fetch, calls } = scripted(
+      json(200, { headerName, requestToken: "af-1" }),
+      json(201, account),
+    );
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    await client.createAccount(body, { idempotencyKey: "k1" });
+    const post = calls[1];
+    expect(post?.headers.get("X-XSRF-TOKEN")).toBe("af-1");
+    expect(post?.headers.get("X-Alias-Company")).toBe(companyA);
+    expect(post?.headers.get("Idempotency-Key")).toBe("k1");
+    expect(post?.headers.get("Content-Type")).toBe("application/json");
+  });
+
+  it("uses another valid header name as sent", async () => {
+    const { fetch, calls } = scripted(
+      json(200, { headerName: "X-CSRF-Custom", requestToken: "af-1" }),
+      noContent(),
+    );
+    await createApiClient({ fetch }).logout();
+    expect(calls[1]?.headers.get("X-CSRF-Custom")).toBe("af-1");
+  });
+});
+
+describe("Accept header (review item 8)", () => {
+  it("sends Accept: application/json on every request", async () => {
+    const me = {
+      user: { id: "u", userName: "a@b.ma", displayName: "A" },
+      memberships: [],
+    };
+    const page = { items: [], page: 1, pageSize: 25, totalCount: 0 };
+    const { fetch, calls } = scripted(
+      noContent(),
+      json(200, me),
+      json(200, page),
+      json(200, account),
+      json(200, token),
+      json(201, account),
+      noContent(),
+    );
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    await client.login({ userName: "a@b.ma", password: "p" });
+    await client.me();
+    await client.listAccounts({});
+    await client.getAccount(account.id);
+    await client.createAccount(body, { idempotencyKey: "k1" });
+    await client.logout();
+    expect(calls).toHaveLength(7);
+    for (const call of calls) expect(call.headers.get("Accept")).toBe("application/json");
+  });
+});
+
 describe("antiforgery rejection without the explicit slug (review F1)", () => {
   // ASP.NET's default antiforgery answer: 400 with the generic RFC 9110 type, no field errors.
   const aspNet400 = () =>
