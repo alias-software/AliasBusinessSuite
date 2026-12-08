@@ -43,6 +43,22 @@ public sealed class SyncRobustnessTests
         Assert.Equal("succeeded", next.Status);
     }
 
+    [Fact(DisplayName = "AT-M1-11 credential shorter than the minimum fails the run without calling the erp or naming it")]
+    public async Task CredentialShorterThanTheMinimumFailsTheRun()
+    {
+        await using var h = await ConnectHarness.CreateAsync(_db);
+        var connection = await h.ConnectionAsync();
+        h.ResolvedCredentialOverride = "Qz7#k";
+
+        var run = await h.RunToEndAsync(connection);
+
+        Assert.Equal("failed", run.Status);
+        Assert.Contains("minimum length (8)", run.ErrorSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Qz7#k", run.ErrorSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Qz7#k", h.Logs.AllText, StringComparison.Ordinal);
+        Assert.Equal(0, h.Erp.CallCount);
+    }
+
     [Fact(DisplayName = "AT-M1-19 dead letter payload tolerates field keys that collide after cleaning")]
     public async Task DeadLetterPayloadToleratesFieldKeysThatCollideAfterCleaning()
     {

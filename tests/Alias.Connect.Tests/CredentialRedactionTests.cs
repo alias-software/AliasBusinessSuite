@@ -52,6 +52,7 @@ public sealed class CredentialRedactionTests
 
     [Theory(DisplayName = "AT-M1-11 environment credential references are limited to ALIAS ERP variables")]
     [InlineData("env:PATH")]
+    [InlineData("env:ALIAS_MOCK_ERP_CREDENTIAL\n")]
     [InlineData("env:ConnectionStrings__AliasApp")]
     [InlineData("env:ALIAS_SEED_PASSWORD")]
     [InlineData("env:alias_mock_erp_credential")]
@@ -77,6 +78,8 @@ public sealed class CredentialRedactionTests
 
             Assert.Equal(Credential, credential?.Reveal());
             Assert.True(CredentialResolver.IsAllowedEnvironmentVariable("ALIAS_MOCK_ERP_CREDENTIAL"));
+            // \z, not $: a trailing newline must not pass the allow-list (review F5).
+            Assert.False(CredentialResolver.IsAllowedEnvironmentVariable("ALIAS_MOCK_ERP_CREDENTIAL\n"));
         }
         finally
         {

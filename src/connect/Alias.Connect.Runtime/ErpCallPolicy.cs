@@ -42,9 +42,9 @@ internal sealed class ErpCallPolicy
         for (var attempt = 1; ; attempt++)
         {
             Exception failure;
-            using (var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            using (var timeoutCts = new CancellationTokenSource(_options.CallTimeout, _time))
+            using (var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token))
             {
-                attemptCts.CancelAfter(_options.CallTimeout);
                 try
                 {
                     return await call(attemptCts.Token).WaitAsync(_options.CallTimeout, _time, cancellationToken).ConfigureAwait(false);
