@@ -74,6 +74,36 @@
 
 ## Handovers (newest first)
 
+### 2026-12-08 — paused by the owner; all fix rounds pushed
+- **T03 (`m1/03-auth`, HEAD e5b1e9f):**
+  - Review round 1 is fully fixed: H-01 fdead10; M-01/S-01/S-10/L-02 a9ae1b5; M-02 problem types, L-01, S-04, S-06/S-08, S-09, N-03 d9f3204; handover records e5b1e9f.
+  - S-10 limit: custom settings in `postgresql.conf` stay a deployment check.
+  - Fresh-clone CI was still running at the pause. Bash had 16 gates PASS, 0 FAIL, with dotnet test 245/0/0. The three trivy gates and the pwsh run had not happened.
+  - **Next:**
+    1. Read the `CI RESULT` lines in scratchpad `r1-ci-bash.log` / `r1-ci-pwsh.log`. If the run was killed, rerun both scripts from a fresh clone of e5b1e9f.
+    2. QA adds its 4 gap tests and pins the problem types in `T03Contract.cs`.
+    3. Re-review by code and security.
+    4. Open the PR.
+- **T06a (`m1/06-connect`, HEAD 899c4a3):**
+  - All 10 fix items are done: 6cf941c, 8d81991, e16fd7e, 1cce5db; handover §8 899c4a3.
+  - Full `dotnet test` 208/0/0.
+  - QA's stale-worker test has the same 5 s CallTimeout fragility (L-1). It is recorded in §8; QA should fix it.
+  - **Next:**
+    1. Run fresh-clone CI with both scripts (clone already at scratchpad `t06-ci`, 899c4a3).
+    2. Record the results in T06-handover §7.
+    3. Re-review.
+    4. Open the PR.
+- **T08 (`m1/08-accounts-ui`, HEAD c6f2b0c):**
+  - All 14 round-2 items are fixed. The axe F1/F3 fixes use `modal={false}` menus, which also stop the scroll-lock `<style>` (helps S2).
+  - Gates: format, lint, typecheck and build+check-dist exit 0; tests 549/0 (api-client 96, eslint-plugin 116, i18n 36, ui 211, crm 90).
+  - Arabic plural for 200 is "حرف" (CLDR `other`).
+  - **Next:**
+    1. QA browser re-check: the axe gate, long-name overflow at 1440/768, the company name at 390.
+    2. Code-review re-check of round 2.
+    3. Fresh-clone CI.
+    4. Open the PR.
+- **Briefs:** T04, T05, T06b and ADR-0014 committed (81dd5e0). D-30/31/32 recorded (df19b98). T04 starts after the T03 merge.
+
 ### 2026-12-07 late — usage guard paused at 91% (resets 03:13 Casablanca)
 - **T06a:**
   - QA PASS at library level; QA's 2 tests (6bcfbff) pushed.
