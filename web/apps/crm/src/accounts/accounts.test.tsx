@@ -451,6 +451,20 @@ describe("create drawer (M1 §3)", () => {
     expect(within(dialog).getByText("هذا الحقل مطلوب.")).toBeTruthy();
     await expectNoSeriousA11yViolations(dialog);
   });
+
+  it("uses the Arabic plural forms in length messages (review F5)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new", locale: "ar" });
+    const dialog = await screen.findByRole("dialog", { name: "حساب عميل جديد" });
+    // Form order: name, code, ICE, e-mail, phone, city.
+    const [name, code, , , , city] = within(dialog).getAllByRole("textbox");
+    fireEvent.change(only(name), { target: { value: "A" } });
+    fireEvent.change(only(code), { target: { value: "C".repeat(31) } });
+    fireEvent.change(only(city), { target: { value: "v".repeat(101) } });
+    await user.click(screen.getByRole("button", { name: "إنشاء الحساب" }));
+    expect(within(dialog).getByText("أدخل حرفين على الأقل.")).toBeTruthy(); // 2: dual
+    expect(within(dialog).getByText("أدخل 30 حرفًا على الأكثر.")).toBeTruthy(); // 30: many
+    expect(within(dialog).getByText("أدخل 100 حرف على الأكثر.")).toBeTruthy(); // 100: other
+  });
 });
 
 describe("long names (QA F2: no horizontal page overflow)", () => {
