@@ -92,9 +92,9 @@ describe("Field + Input", () => {
     await expectNoSeriousA11yViolations();
   });
 
-  it("translates the error in Arabic, with interpolation", () => {
+  it("translates the error in Arabic, with plural interpolation (3: few)", () => {
     renderWithI18n(
-      <Field label="الاسم" error={{ key: "validation.minLength", values: { min: 3 } }}>
+      <Field label="الاسم" error={{ key: "validation.minLength", values: { min: 3, count: 3 } }}>
         {(control) => <Input {...control} />}
       </Field>,
       { locale: "ar" },
