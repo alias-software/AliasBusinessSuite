@@ -143,6 +143,22 @@ public sealed class ErpCallPolicyTests
         }.Validate());
     }
 
+    [Fact(DisplayName = "AT-M1-19 runtime options reject unbounded run, record and dead letter limits")]
+    public void RuntimeOptionsRejectUnboundedRunRecordAndDeadLetterLimits()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { FutureChangeTolerance = TimeSpan.FromSeconds(-1) }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { FutureChangeTolerance = TimeSpan.FromHours(2) }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { PageSize = 100, MaxRecordsPerRun = 99 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxRecordsPerRun = 1_000_001 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxRunDuration = TimeSpan.Zero }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxRunDuration = TimeSpan.FromHours(25) }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxFieldsPerRecord = 0 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxFieldsPerRecord = 10_001 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxDeadLetterPayloadLength = 4095 }.Validate());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConnectRuntimeOptions { MaxDeadLetterPayloadLength = 1_048_577 }.Validate());
+        new ConnectRuntimeOptions { FutureChangeTolerance = TimeSpan.Zero, PageSize = 1, MaxRecordsPerRun = 1, MaxDeadLetterPayloadLength = 4096 }.Validate();
+    }
+
     private ErpCallPolicy Policy(TimeSpan? timeout = null) =>
         new(
             new ConnectRuntimeOptions { CallTimeout = timeout ?? TimeSpan.FromSeconds(5), BaseBackoff = TimeSpan.FromMilliseconds(10) },
