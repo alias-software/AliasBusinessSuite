@@ -187,8 +187,12 @@ export function AppShell({
               className="relative inline-flex h-(--alias-control-height-md) shrink-0 items-center gap-2.5 rounded-control px-2"
             >
               <Logo />
+              {/* The space keeps the visible text "ALIAS CRM" a prefix of the label (WCAG 2.5.3, review F1). */}
               {productName ? (
-                <span className="text-base font-medium text-fg-muted">{productName}</span>
+                <>
+                  {" "}
+                  <span className="text-base font-medium text-fg-muted">{productName}</span>
+                </>
               ) : null}
             </a>
             <div className="relative ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">

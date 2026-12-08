@@ -55,7 +55,11 @@ export async function expectNoSeriousA11yViolations(context: Element = document.
       type: "tag",
       values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
     },
-    rules: { "color-contrast": { enabled: false } },
+    rules: {
+      "color-contrast": { enabled: false },
+      // Experimental in axe-core (off by default); QA's browser run enables it (WCAG 2.5.3, review F1).
+      "label-content-name-mismatch": { enabled: true },
+    },
     resultTypes: ["violations"],
   });
   const serious = results.violations
