@@ -259,6 +259,8 @@
   --alias-overlay-viewport-gap: 2rem;
   --alias-dialog-width: 32rem;
   --alias-drawer-width: 30.5rem;
+  /* Company switcher: width of the active company name on a phone (truncated, QA F4). */
+  --alias-switcher-name-max-width: 5.5rem;
   --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
 
