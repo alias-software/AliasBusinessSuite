@@ -24,7 +24,10 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
   const current = t(`common:locale.${locale}`);
 
   return (
-    <Menu.Root dir={direction}>
+    // Not modal (QA F3): a modal menu aria-hides the page while focus stays reachable there
+    // (axe aria-hidden-focus), and needs a scroll-lock <style> (CSP, S2). Focus, Escape and outside
+    // clicks still behave as a menu.
+    <Menu.Root dir={direction} modal={false}>
       <Menu.Trigger asChild>
         <Button
           variant="ghost"
