@@ -197,3 +197,40 @@ Earlier run on `4771c19`: FAIL, 3 of 19 gates.
 - `trivy vulnerabilities` failed on a network reset while downloading the vulnerability DB (environmental); `sbom` failed only as a consequence.
 
 No gate was weakened and no suppression was added.
+
+## 8. Review round 1 (security, code, QA) — fixes
+
+QA's two tests (`SyncIsolationAndFencingQaTests`, `6bcfbff`) were pulled first and not edited.
+
+| Item | Fix | Commit | Tests |
+|---|---|---|---|
+| M-1 / F1 | C0 control characters (except tab, CR, LF) and DEL in the external id, a field key or a value → dead letter `invalid:control-character`; they are replaced by U+FFFD in the dead-letter external id and payload. A per-record PostgreSQL error of class 22/23 raised by the CRM port becomes `database:<sqlstate>`: the record is rolled back to its savepoint and dead-lettered, the page commits. | `6cf941c` | NUL in a name or an external id (integration); 23505 savepoint rollback (QA L2, `1cce5db`) |
+| F3 | Dead-letter payload keys that collide after redaction, cleaning or truncation get a `#n` suffix. | `6cf941c` | key collision (integration) |
+| F2 | `FutureChangeTolerance` (default 5 min, 0–1 h): a record stamped after now + tolerance (`TimeProvider`) → dead letter `invalid:changed-at:future`; the watermark stops at the last accepted record and never moves past now + tolerance. Such a record is dead-lettered again on every run until its time comes. | `e16fd7e` | future change (integration) |
+| F4 | `MaxRecordsPerRun` (10 000, ≥ page size, ≤ 1 000 000) and `MaxRunDuration` (30 min, ≤ 24 h): the run stops at a page boundary, **only once its watermark has passed the starting timestamp** (resume re-reads that timestamp, so stopping earlier could repeat the same page forever); the summary says so. `MaxFieldsPerRecord` (200, ≤ 10 000) → `invalid:too-many-fields`. `MaxDeadLetterPayloadLength` (65 536 chars, 4 096–1 048 576): above it, a minimal payload `{externalId, changedAt, fieldCount, truncated}`. All validated. | `e16fd7e` | record limit, same-timestamp group larger than the limit, duration limit, too many fields, oversized payload (integration); option bounds (unit) |
+| M-2 | The four `sync_runs` queries (running check, lease renewal ×2, finish, snapshot) filter on the run's company. | `8d81991` | existing suite |
+| L-3 / F10 | Minimum credential length 8 (`SyncRunner.MinimumCredentialLength`): shorter → configuration error naming the length, not the value; the ERP is not called. | `8d81991` | short credential (integration) |
+| F5 | `\z` anchor in the `env:` allow-list regex (a trailing newline is refused). | `8d81991` | allow-list theory + direct case (unit) |
+| N-1 | The per-attempt timeout token is a `CancellationTokenSource(CallTimeout, TimeProvider)` linked to the caller's token. | `8d81991` | existing policy tests |
+| L-1 / R1 | The three hold-based tests (start while held, 8 concurrent starts, killed run) use a 2 min call timeout and a 7 min lease, so a held call outlasts every 30 s wait instead of timing out after 5 s and retrying. | `1cce5db` | — |
+| L-2 / QA L1 | Runner-level cancellation: `interrupted`, `finished_at` set, `OperationCanceledException` propagates, next run resumes with no duplicates. | `1cce5db` | cancellation (integration) |
+
+**Reported, not edited (QA's file).** `SyncIsolationAndFencingQaTests.StaleWorkerThatLostItsLeaseDoesNotMoveTheWatermark` has the same L-1 dependency: it holds call 2 with the harness default `CallTimeout` of 5 s, so on a slow machine the held attempt times out, the policy retries an unheld call and the scenario changes. Remedy for QA: set `h.Options.CallTimeout = 2 min` and `h.Options.LeaseDuration = 7 min` at the top of the test.
+
+### Follow-ups recorded (no code in T06a)
+
+**Gate for T06b**
+- **M-2 (rest).** `ConnectDbContext` has no company query filter or interceptor; company scoping is per query. T06b, which adds the HTTP read paths, adds a context factory bound to `ICompanyContext` or a save/query interceptor, plus an architecture or integration test that fails on an unscoped query.
+- **F5 (rest).** A credential reference is not bound to its connection or company: any connection can name any allowed `env:` variable. T06b binds the reference per company/connection (naming convention or a lookup table approved by the architect) before a second connection exists.
+- **F8.** Re-check `is_enabled` on lease renewal (a disabled connection should stop its running sync); set lock and statement timeouts on the page transaction.
+- **F9, F11, L-4, L-5, N-2, N-3.** As listed in the review report; none blocks T06a.
+- **G2.** The run's `triggered_by` actor is passed in by the caller and not verified at this level; T06b takes it from the authenticated user (T03).
+
+**Gate for the first real adapter**
+- **F6.** Wider redaction forms (adapter-specific encodings, hex, quoted/escaped JSON, partial matches in split strings) before any real credential is used.
+
+**PP-05 / PP-06 and the threat model**
+- **F7.** Dead-letter payloads and audit before/after values may hold personal data (names, emails, phones). Retention, purge and access rules go to PP-05/PP-06, and the Connect threat model gets an entry.
+
+**T05**
+- D-10 validation duplicated in the CRM port (§5 item 8) is merged with the API's validation.
