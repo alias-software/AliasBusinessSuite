@@ -8,8 +8,10 @@
   "validation": {
     "required": "This field is required.",
     "email": "Enter a valid email address.",
-    "minLength": "Enter at least {{min}} characters.",
-    "maxLength": "Enter at most {{max}} characters.",
+    "minLength_one": "Enter at least {{count}} character.",
+    "minLength_other": "Enter at least {{count}} characters.",
+    "maxLength_one": "Enter at most {{count}} character.",
+    "maxLength_other": "Enter at most {{count}} characters.",
     "invalid": "This value is not valid.",
     "ice": "The ICE has exactly 15 digits (0 to 9), without spaces.",
     "countryCode": "Choose a country from the list."

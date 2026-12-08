@@ -25,5 +25,8 @@ export function toFieldError(error: ProblemFieldError): FieldError {
   const values = Object.fromEntries(
     Object.entries(error.params ?? {}).filter(([name]) => allowedParams.has(name)),
   );
+  // Length messages are plural forms (ICU categories, e.g. Arabic two/few/many, review F5): `count` selects one.
+  const count = values["min"] ?? values["max"];
+  if (typeof count === "number") values["count"] = count;
   return Object.keys(values).length > 0 ? { key, values } : { key };
 }
