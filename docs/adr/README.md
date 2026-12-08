@@ -19,3 +19,4 @@ Tags used in ADRs: **[M1]** = implemented and tested in M1; **[PP-xx]** = mandat
 | 0011 | [Hosting and deployment](0011-hosting-and-deployment.md) | Proposed (region open until legal review) |
 | 0012 | [MCP servers for ALIAS products](0012-mcp-servers-for-products.md) | Accepted in principle 2026-11-28 (D-19; read-only first); extended by ADR-0013 (accepted 2026-11-30) |
 | 0013 | [CLI and MCP compatibility for every ALIAS product](0013-cli-and-mcp-for-every-product.md) | Accepted 2026-11-30 (D-25, with changes; requirements from D-24; implementation after M1) |
+| 0014 | [Connect adapter naming, host composition and mock gating](0014-connect-adapter-composition.md) | Proposed 2026-12-08 (owner approval pending) |
