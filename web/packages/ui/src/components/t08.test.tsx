@@ -9,6 +9,8 @@ import { renderWithI18n } from "../test/render";
 import { DensityProvider } from "./DensityProvider";
 import { Drawer, DrawerContent } from "./Drawer";
 import { Monogram } from "./Monogram";
+import { CompanySwitcher } from "./CompanySwitcher";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 import { UserMenu } from "./UserMenu";
 
 describe("UserMenu — sign out", () => {
@@ -166,4 +168,42 @@ describe("DrawerContent — focus return records the opener at open time (review
       expect(document.activeElement).toBe(opener);
     });
   });
+});
+
+describe("header menus are not modal (QA F3: aria-hidden-focus)", () => {
+  it.each(["company", "language", "user"] as const)(
+    "the %s menu leaves the page reachable and passes axe while open",
+    async (which) => {
+      const user = userEvent.setup();
+      renderWithI18n(
+        <DensityProvider userId="u-1">
+          <main>
+            <a href="#x">Lien de la page</a>
+            <CompanySwitcher
+              companies={[
+                { id: "a", name: "Atlas Démo SARL" },
+                { id: "b", name: "Oasis Démo SA" },
+              ]}
+              currentId="a"
+              onSelect={() => undefined}
+            />
+            <LanguageSwitcher />
+            <UserMenu user={{ name: "Yasmine Benali" }} onSignOut={() => undefined} />
+          </main>
+        </DensityProvider>,
+      );
+      const trigger = {
+        company: () => screen.getByRole("button", { name: /Changer de société/ }),
+        language: () => screen.getByRole("button", { name: /Changer de langue/ }),
+        user: () => screen.getByRole("button", { name: /^Yasmine Benali/ }),
+      }[which]();
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("menu")).toBeTruthy();
+      expect(document.querySelector("[aria-hidden='true'] a[href='#x']")).toBeNull();
+      await expectNoSeriousA11yViolations();
+      await user.keyboard("{Escape}");
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
 });
