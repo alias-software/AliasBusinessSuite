@@ -59,6 +59,6 @@ public sealed partial class CredentialResolver : ICredentialResolver
         return ValueTask.FromResult(string.IsNullOrWhiteSpace(value) ? null : new ErpCredential(value));
     }
 
-    [GeneratedRegex("^ALIAS_(?:[A-Z0-9]+_)*ERP(?:_[A-Z0-9]+)*$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"^ALIAS_(?:[A-Z0-9]+_)*ERP(?:_[A-Z0-9]+)*\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex AllowedEnvironmentVariable();
 }

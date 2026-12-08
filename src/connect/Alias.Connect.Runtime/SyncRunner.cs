@@ -33,6 +33,9 @@ namespace Alias.Connect.Runtime;
 /// </summary>
 public sealed class SyncRunner
 {
+    /// <summary>Minimum length of a resolved credential (review L-3).</summary>
+    public const int MinimumCredentialLength = 8;
+
     private const int ErrorSummaryMaxLength = 2000;
     private const int ExternalIdMaxLength = 200;
     private const int PayloadValueMaxLength = 1000;
@@ -155,7 +158,7 @@ public sealed class SyncRunner
         {
             var status = await ExecuteAsync(run, cancellationToken).ConfigureAwait(false);
             var summary = run.Totals.Failed > 0 ? $"{run.Totals.Failed} record(s) sent to dead letters." : null;
-            if (await FinishAsync(run.Id, status, summary, CancellationToken.None).ConfigureAwait(false))
+            if (await FinishAsync(run.Connection.CompanyId, run.Id, status, summary, CancellationToken.None).ConfigureAwait(false))
             {
                 LogRunFinished(_logger, run.Id, status, null);
             }
@@ -170,7 +173,7 @@ public sealed class SyncRunner
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await FinishAsync(run.Id, SyncRunStatuses.Interrupted, "Cancelled by the caller.", CancellationToken.None).ConfigureAwait(false);
+            await FinishAsync(run.Connection.CompanyId, run.Id, SyncRunStatuses.Interrupted, "Cancelled by the caller.", CancellationToken.None).ConfigureAwait(false);
             throw;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -178,10 +181,10 @@ public sealed class SyncRunner
             // Never pass the exception object to the logger or the record: its message may carry the credential.
             var summary = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
             LogRunFailed(_logger, run.Id, summary, null);
-            await FinishAsync(run.Id, SyncRunStatuses.Failed, summary, CancellationToken.None).ConfigureAwait(false);
+            await FinishAsync(run.Connection.CompanyId, run.Id, SyncRunStatuses.Failed, summary, CancellationToken.None).ConfigureAwait(false);
         }
 
-        return new SyncRunFinished(await SnapshotAsync(run.Id, CancellationToken.None).ConfigureAwait(false));
+        return new SyncRunFinished(await SnapshotAsync(run.Connection.CompanyId, run.Id, CancellationToken.None).ConfigureAwait(false));
     }
 
     private async Task<string> ExecuteAsync(RunState run, CancellationToken cancellationToken)
@@ -211,6 +214,12 @@ public sealed class SyncRunner
 
         var credential = await _credentials.ResolveAsync(connection.SecretReference, cancellationToken).ConfigureAwait(false)
             ?? throw new SyncConfigurationException("The connection's credential reference could not be resolved (unknown, not allowed or empty).");
+        if (credential.Reveal().Length < MinimumCredentialLength)
+        {
+            // Too weak, and redaction would match ordinary text (review L-3). The message names no value.
+            throw new SyncConfigurationException($"The resolved credential is shorter than the minimum length ({MinimumCredentialLength}).");
+        }
+
         run.Redactor = new CredentialRedactor(credential);
 
         var mapping = settings.Apply(adapter.DefaultCustomerMapping(connection.AdapterProfile));
@@ -227,7 +236,7 @@ public sealed class SyncRunner
         ErpChangeCursor? after = null;
         while (true)
         {
-            if (!await RenewLeaseAsync(run.Id, cancellationToken).ConfigureAwait(false))
+            if (!await RenewLeaseAsync(run.Connection.CompanyId, run.Id, cancellationToken).ConfigureAwait(false))
             {
                 throw new LeaseLostException();
             }
@@ -268,7 +277,7 @@ public sealed class SyncRunner
 
         // Fencing: a run whose lease was taken over (marked interrupted) must not write anything.
         var now = _time.GetUtcNow();
-        if (!await RenewLeaseAsync(db, run.Id, now, cancellationToken).ConfigureAwait(false))
+        if (!await RenewLeaseAsync(db, run.Connection.CompanyId, run.Id, now, cancellationToken).ConfigureAwait(false))
         {
             throw new LeaseLostException();
         }
@@ -390,7 +399,7 @@ public sealed class SyncRunner
             var interruption = $"Lease expired without renewal (worker stopped or stalled); interrupted by run {runId}, "
                 + "which resumes from the last committed watermark.";
 
-            var interrupted = await Running(db, connection.Id, request.ObjectType)
+            var interrupted = await Running(db, connection.CompanyId, connection.Id, request.ObjectType)
                 .Where(r => r.LeaseExpiresAt < now)
                 .ExecuteUpdateAsync(
                     s => s.SetProperty(r => r.Status, SyncRunStatuses.Interrupted)
@@ -399,7 +408,7 @@ public sealed class SyncRunner
                     cancellationToken)
                 .ConfigureAwait(false);
 
-            var active = await Running(db, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
+            var active = await Running(db, connection.CompanyId, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
                 .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (active is not null)
             {
@@ -437,7 +446,7 @@ public sealed class SyncRunner
                 // A concurrent start won the race. Report its run, or retry once if it has already ended.
                 await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
                 await using var check = NewContext();
-                var winner = await Running(check, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
+                var winner = await Running(check, connection.CompanyId, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
                     .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
                 if (winner is not null || attempt >= 3)
                 {
@@ -447,32 +456,32 @@ public sealed class SyncRunner
         }
     }
 
-    private static IQueryable<SyncRun> Running(ConnectDbContext db, Guid connectionId, string objectType) =>
-        db.SyncRuns.Where(r => r.ConnectionId == connectionId && r.ObjectType == objectType && r.Status == SyncRunStatuses.Running);
+    private static IQueryable<SyncRun> Running(ConnectDbContext db, Guid companyId, Guid connectionId, string objectType) =>
+        db.SyncRuns.Where(r => r.CompanyId == companyId && r.ConnectionId == connectionId && r.ObjectType == objectType && r.Status == SyncRunStatuses.Running);
 
-    private async Task<bool> RenewLeaseAsync(Guid runId, CancellationToken cancellationToken)
+    private async Task<bool> RenewLeaseAsync(Guid companyId, Guid runId, CancellationToken cancellationToken)
     {
         await using var db = NewContext();
-        return await RenewLeaseAsync(db, runId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        return await RenewLeaseAsync(db, companyId, runId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<bool> RenewLeaseAsync(ConnectDbContext db, Guid runId, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<bool> RenewLeaseAsync(ConnectDbContext db, Guid companyId, Guid runId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var leaseUntil = now + _options.LeaseDuration;
         var renewed = await db.SyncRuns
-            .Where(r => r.Id == runId && r.Status == SyncRunStatuses.Running)
+            .Where(r => r.CompanyId == companyId && r.Id == runId && r.Status == SyncRunStatuses.Running)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.LeaseExpiresAt, leaseUntil), cancellationToken)
             .ConfigureAwait(false);
         return renewed == 1;
     }
 
     /// <summary>Ends the run if it still holds its lease (status <c>running</c>); false when a newer start took it over.</summary>
-    private async Task<bool> FinishAsync(Guid runId, string status, string? summary, CancellationToken cancellationToken)
+    private async Task<bool> FinishAsync(Guid companyId, Guid runId, string status, string? summary, CancellationToken cancellationToken)
     {
         await using var db = NewContext();
         var now = _time.GetUtcNow();
         var finished = await db.SyncRuns
-            .Where(r => r.Id == runId && r.Status == SyncRunStatuses.Running)
+            .Where(r => r.CompanyId == companyId && r.Id == runId && r.Status == SyncRunStatuses.Running)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(r => r.Status, status)
                     .SetProperty(r => r.FinishedAt, now)
@@ -493,10 +502,10 @@ public sealed class SyncRunner
         return marker is null ? null : ChangeMarker.ParseTimestamp(marker);
     }
 
-    private async Task<SyncRunSnapshot> SnapshotAsync(Guid runId, CancellationToken cancellationToken)
+    private async Task<SyncRunSnapshot> SnapshotAsync(Guid companyId, Guid runId, CancellationToken cancellationToken)
     {
         await using var db = NewContext();
-        var r = await db.SyncRuns.AsNoTracking().SingleAsync(r => r.Id == runId, cancellationToken).ConfigureAwait(false);
+        var r = await db.SyncRuns.AsNoTracking().SingleAsync(r => r.CompanyId == companyId && r.Id == runId, cancellationToken).ConfigureAwait(false);
         return new SyncRunSnapshot(
             r.Id,
             r.CompanyId,
