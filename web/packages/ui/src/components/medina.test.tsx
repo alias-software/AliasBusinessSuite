@@ -181,7 +181,11 @@ describe("AppShell — Médina ink band", () => {
     expect(lattice?.getAttribute("class")).toMatch(/\bend-0\b/);
     // Label in name (WCAG 2.5.3): the visible "ALIAS CRM" is part of the link's name.
     const home = screen.getByRole("link", { name: "ALIAS CRM — accueil" });
-    expect(home.textContent).toBe("ALIASCRM");
+    // The words must be separated in the text (axe label-content-name-mismatch, review F1; the rule
+    // cannot see layout in jsdom, so it is asserted here).
+    const visible = home.textContent.replace(/\s+/g, " ").trim();
+    expect(visible).toBe("ALIAS CRM");
+    expect(home.getAttribute("aria-label")?.startsWith(visible)).toBe(true);
     await expectNoSeriousA11yViolations();
   });
 
