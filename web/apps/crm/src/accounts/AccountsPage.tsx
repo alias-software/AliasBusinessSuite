@@ -18,7 +18,7 @@ import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useResource } from "../data/useResource";
 import { Link } from "../Router";
-import { paths, useRouter } from "../routes";
+import { parseRoute, paths, useRouter } from "../routes";
 import { useSession } from "../session/session-context";
 import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { AccountCreateDrawer } from "./AccountCreateDrawer";
@@ -28,8 +28,10 @@ import { useCountryName } from "./country";
 const searchDelayMs = 300;
 
 function pageOf(value: string | null): number {
-  const page = Number(value ?? "1");
-  return Number.isInteger(page) && page >= 1 ? page : 1;
+  // Digits only (no "1e1", "+2", " 3", review nit); anything else is page 1.
+  if (value === null || !/^\d+$/.test(value)) return 1;
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
 }
 
 function listUrl(search: string, page: number): string {
@@ -215,6 +217,13 @@ function AccountsList() {
       : items;
   const total = state.status === "success" ? state.data.totalCount : undefined;
   const pageCount = total === undefined ? 1 : Math.max(1, Math.ceil(total / defaultPageSize));
+  // A page past the end (old link, accounts removed meanwhile): go to the last page instead of showing
+  // "no accounts yet" (review L3). Shown as loading until the URL is replaced.
+  const pastEnd =
+    state.status === "success" && items.length === 0 && (total ?? 0) > 0 && page > pageCount;
+  useEffect(() => {
+    if (pastEnd) navigate(listUrl(search, pageCount), { replace: true });
+  }, [pastEnd, search, pageCount, navigate]);
 
   const createButton = canCreate ? (
     <Button asChild>
@@ -246,7 +255,7 @@ function AccountsList() {
         columns={columns}
         data={rows}
         getRowId={(account) => account.id}
-        loading={state.status === "loading"}
+        loading={state.status === "loading" || pastEnd}
         empty={
           search ? (
             <EmptyState
@@ -369,7 +378,9 @@ function AccountsList() {
           onClose={backToList}
           onCreated={(account) => {
             setJustCreated(account);
-            navigate(paths.accounts);
+            // Closed while the create was in flight (the user may be elsewhere now): stay there (review nit).
+            if (parseRoute(window.location.pathname).name === "account-new")
+              navigate(paths.accounts);
             reload();
             toast.show({
               tone: "success",

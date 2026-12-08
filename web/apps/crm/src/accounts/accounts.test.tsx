@@ -115,6 +115,27 @@ describe("accounts list", () => {
     ).toBe(true);
   });
 
+  it("replaces a page past the end with the last page (review L3)", async () => {
+    renderApp({ signedInAs: demoUsers.rep, path: "/accounts?page=9" });
+    await waitFor(() => {
+      expect(window.location.search).toBe("?page=2");
+    });
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    expect(screen.queryByText("Aucun compte client pour le moment")).toBeNull();
+  });
+
+  it.each(["1e1", "+2", "2.5", "-1", "abc"])(
+    "reads a malformed page number %s as page 1 (review nit)",
+    async (value) => {
+      const { fake } = renderApp({ signedInAs: demoUsers.rep, path: `/accounts?page=${value}` });
+      await findAccountsTable();
+      const list = fake.requests.filter((request) => request.path === "/crm/accounts");
+      expect(list.at(-1)?.query.get("page")).toBe("1");
+    },
+  );
+
   it("shows the empty state with the create action for a role that may create", async () => {
     const fake = createFakeApi({ ...demoData(), accounts: [] });
     renderApp({ fake, signedInAs: demoUsers.rep });
@@ -374,6 +395,31 @@ describe("create drawer (M1 §3)", () => {
       ),
     ).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByLabelText(/Code client/));
+  });
+
+  it("stays where the user went when the drawer was closed during the create (review nit)", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ method: "POST", path: "/crm/accounts" });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const record = "/accounts/0190f3a1-0000-7000-8000-000000000001";
+    act(() => {
+      window.history.pushState(null, "", record);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    act(() => {
+      held.release();
+    });
+    expect(await screen.findByText("Compte « Nouveau Client SARL » créé")).toBeTruthy();
+    expect(window.location.pathname).toBe(record);
+    expect(screen.getByRole("dialog", { name: "Sahara Emballages SA" })).toBeTruthy();
   });
 
   it("keeps the entries and the Idempotency-Key when retrying after a network failure (one account)", async () => {
