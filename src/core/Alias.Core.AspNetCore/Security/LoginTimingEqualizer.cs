@@ -1,30 +1,36 @@
 using System.Security.Cryptography;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 
 namespace Alias.Core.AspNetCore.Security;
 
 /// <summary>
-/// Verifies the presented password against a throw-away hash (same hasher settings as Identity) when no real verification
-/// happens (unknown, disabled or locked-out account), so the login response time does not reveal which case occurred.
-/// Singleton.
+/// Verifies the presented password against a throw-away hash made by Identity's own <see cref="IPasswordHasher{TUser}"/>
+/// when no real verification happens (unknown, disabled or locked-out account), so the login response time does not reveal
+/// which case occurred. Scoped like the hasher; the throw-away hash is computed once per process.
 /// </summary>
 internal sealed class LoginTimingEqualizer
 {
     private static readonly AliasUser Nobody = new() { DisplayName = "nobody" };
 
-    private readonly PasswordHasher<AliasUser> _hasher;
+    private static string? _hash;
 
-    private readonly Lazy<string> _hash;
+    private readonly IPasswordHasher<AliasUser> _hasher;
 
-    public LoginTimingEqualizer(IOptions<PasswordHasherOptions> options)
+    public LoginTimingEqualizer(IPasswordHasher<AliasUser> hasher)
     {
-        _hasher = new PasswordHasher<AliasUser>(options);
-        _hash = new Lazy<string>(
-            () => _hasher.HashPassword(Nobody, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))),
-            LazyThreadSafetyMode.ExecutionAndPublication);
+        _hasher = hasher;
     }
 
-    public void Verify(string password) => _ = _hasher.VerifyHashedPassword(Nobody, _hash.Value, password);
+    public void Verify(string password)
+    {
+        var hash = Volatile.Read(ref _hash);
+        if (hash is null)
+        {
+            hash = _hasher.HashPassword(Nobody, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            hash = Interlocked.CompareExchange(ref _hash, hash, null) ?? hash;
+        }
+
+        _ = _hasher.VerifyHashedPassword(Nobody, hash, password);
+    }
 }

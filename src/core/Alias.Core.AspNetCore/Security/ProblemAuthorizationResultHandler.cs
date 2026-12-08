@@ -31,6 +31,7 @@ internal sealed class ProblemAuthorizationResultHandler : IAuthorizationMiddlewa
             {
                 var missing = authorizeResult.AuthorizationFailure?.FailedRequirements.OfType<PermissionRequirement>().FirstOrDefault();
                 var company = context.RequestServices.GetRequiredService<ICompanyContext>();
+                using var auditTimeout = AuditTimeouts.ForDenial();
                 await context.RequestServices.GetRequiredService<IAuditWriter>()
                     .AppendAsync(
                         new AuditEntry(
@@ -41,7 +42,7 @@ internal sealed class ProblemAuthorizationResultHandler : IAuthorizationMiddlewa
                             company.CompanyId,
                             ObjectType: "permission",
                             ObjectId: missing?.Permission),
-                        context.RequestAborted)
+                        auditTimeout.Token)
                     .ConfigureAwait(false);
             }
 

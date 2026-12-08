@@ -45,6 +45,7 @@ internal sealed class CompanyContextMiddleware
             .ConfigureAwait(false);
         if (membershipId is null)
         {
+            using var auditTimeout = AuditTimeouts.ForDenial();
             await audit.AppendAsync(
                     new AuditEntry(
                         AuditActions.CompanyAccessDenied,
@@ -54,7 +55,7 @@ internal sealed class CompanyContextMiddleware
                         companyId,
                         ObjectType: "company",
                         ObjectId: companyId.ToString("D")),
-                    cancellationToken)
+                    auditTimeout.Token)
                 .ConfigureAwait(false);
             await Problems.WriteAsync(context, Problems.CompanyDenied()).ConfigureAwait(false);
             return;

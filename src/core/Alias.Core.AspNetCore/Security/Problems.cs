@@ -8,38 +8,60 @@ namespace Alias.Core.AspNetCore.Security;
 /// </summary>
 internal static class Problems
 {
-    public static IResult Create(int status, string title, string messageKey) =>
+    /// <summary>Prefix of every problem <c>type</c>; the client reads the last segment (slug).</summary>
+    public const string TypePrefix = "/problems/";
+
+    public static IResult Create(int status, string slug, string title, string messageKey) =>
         TypedResults.Problem(
             statusCode: status,
             title: title,
+            type: TypePrefix + slug,
             extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { ["messageKey"] = messageKey });
 
+    /// <summary>Slug for problems produced by the framework (status-code pages, exception handler), by status.</summary>
+    public static string SlugForStatus(int status) => status switch
+    {
+        StatusCodes.Status400BadRequest => "bad-request",
+        StatusCodes.Status401Unauthorized => "unauthenticated",
+        StatusCodes.Status403Forbidden => "forbidden",
+        StatusCodes.Status404NotFound => "not-found",
+        StatusCodes.Status405MethodNotAllowed => "method-not-allowed",
+        StatusCodes.Status409Conflict => "conflict",
+        StatusCodes.Status415UnsupportedMediaType => "unsupported-media-type",
+        StatusCodes.Status429TooManyRequests => "rate-limited",
+        >= 500 => "internal-error",
+        _ => "bad-request",
+    };
+
     public static IResult Unauthenticated() =>
-        Create(StatusCodes.Status401Unauthorized, "Authentication required.", "auth.required");
+        Create(StatusCodes.Status401Unauthorized, "unauthenticated", "Authentication required.", "auth.required");
 
     public static IResult LoginFailed() =>
-        Create(StatusCodes.Status401Unauthorized, "Sign-in failed.", "auth.login.failed");
+        Create(StatusCodes.Status401Unauthorized, "invalid-credentials", "Sign-in failed.", "auth.login.failed");
 
     public static IResult Forbidden() =>
-        Create(StatusCodes.Status403Forbidden, "Access denied.", "auth.forbidden");
+        Create(StatusCodes.Status403Forbidden, "forbidden", "Access denied.", "auth.forbidden");
 
     public static IResult CompanyDenied() =>
-        Create(StatusCodes.Status403Forbidden, "Access to this company is denied.", "company.access_denied");
+        Create(StatusCodes.Status403Forbidden, "forbidden", "Access to this company is denied.", "company.access_denied");
 
     public static IResult MalformedCompanyHeader() =>
-        Create(StatusCodes.Status400BadRequest, "Invalid company header.", "company.header_invalid");
+        Create(StatusCodes.Status400BadRequest, "company-header-invalid", "Invalid company header.", "company.header_invalid");
 
     public static IResult AntiforgeryRejected() =>
-        Create(StatusCodes.Status400BadRequest, "Missing or invalid antiforgery token.", "auth.antiforgery_invalid");
+        Create(StatusCodes.Status400BadRequest, "antiforgery-invalid", "Missing or invalid antiforgery token.", "auth.antiforgery_invalid");
 
     public static IResult LoginInvalid() =>
-        Create(StatusCodes.Status400BadRequest, "User name and password are required.", "auth.login.invalid_request");
+        Create(StatusCodes.Status400BadRequest, "validation-failed", "User name and password are required.", "auth.login.invalid_request");
 
     public static IResult TooManyRequests() =>
-        Create(StatusCodes.Status429TooManyRequests, "Too many requests.", "rate_limit.exceeded");
+        Create(StatusCodes.Status429TooManyRequests, "rate-limited", "Too many requests.", "rate_limit.exceeded");
+
+    public static IResult UnsupportedMediaType() =>
+        Create(StatusCodes.Status415UnsupportedMediaType, "unsupported-media-type", "The request body must be JSON.", "request.unsupported_media_type");
 
     public static IResult NotFound() =>
-        Create(StatusCodes.Status404NotFound, "Not found.", "resource.not_found");
+        Create(StatusCodes.Status404NotFound, "not-found", "Not found.", "resource.not_found");
 
     public static Task WriteAsync(HttpContext context, IResult problem)
     {
