@@ -74,6 +74,34 @@
 
 ## Handovers (newest first)
 
+### 2026-12-09 — repository made public by the owner; security audit
+- **Change:** the owner made `alias-software/AliasBusinessSuite` **public** (for a Claude offer). This departs from CLAUDE.md ("Use private repositories") and the proprietary/commercial model (docs/COMMERCIAL.md). The owner will decide during review whether it stays public. Anything published may already have been cloned or indexed; making the repository private again does not undo that.
+- **Audit, all 7 remote branches, 87 commits:**
+  - **gitleaks** (pinned CI image, suppressions disabled), full history of all refs plus the working tree: **no leaks**, exit 0.
+  - **GitHub secret scanning:** 0 open alerts after it was enabled.
+  - **Credentials and config:** no `.env`, key or certificate files and no `settings.local.json` are tracked; Actions secrets: 0. `scripts/tool-images.env` holds only image digests.
+  - **Personal data:**
+    - **The owner's email addresses are public in commit metadata:** `abdelilah@outlook.com` (77 commits) and `abdelilah.janane@gmail.com` (7 GitHub web merges).
+    - The Windows user name `Lenovo` appears in local paths in STATUS.md and docs/CLAUDE-TOOLING.md.
+    - No other personal data. All file-level emails, companies, ICE numbers and people are synthetic (`*.example`, the "Démo" companies, SR-3 fictional ICE).
+  - **Business-confidential content now public:**
+    - the roadmap and launch date;
+    - 13 product specifications;
+    - the commercial and licensing model (no prices);
+    - ERP target and licensing analysis;
+    - owner decisions;
+    - the M1 threat model, which lists deferred controls such as RLS (PP-01), key-ring encryption (PP-03) and the pre-production gates;
+    - the Control Room link (the artifact itself is owner-only).
+  - **CI exposure:** acceptable. `pull_request` (not `_target`), `contents: read`, GitHub-hosted runners, SHA-pinned actions, no secrets.
+- **Settings changed by the lead (protective, reversible):**
+  - secret scanning **enabled**;
+  - push protection **enabled**;
+  - fork-PR workflow approval changed from `first_time_contributors` to **`all_external_contributors`**.
+- **Recommendations, owner to decide:**
+  - Keep the repository public only if ALIAS is meant to be open source. Otherwise make it private again as soon as the offer allows, and add a LICENSE ("All rights reserved / proprietary") while it is public.
+  - Protect `main`: no force pushes, no deletion, PR required. It is currently unprotected.
+  - Use the GitHub noreply address for future commits. Do not rewrite history: it is destructive, and the emails are already exposed.
+
 ### 2026-12-08 — paused by the owner; all fix rounds pushed
 - **T03 (`m1/03-auth`, HEAD e5b1e9f):**
   - Review round 1 is fully fixed: H-01 fdead10; M-01/S-01/S-10/L-02 a9ae1b5; M-02 problem types, L-01, S-04, S-06/S-08, S-09, N-03 d9f3204; handover records e5b1e9f.
