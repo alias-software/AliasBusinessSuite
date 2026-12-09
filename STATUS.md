@@ -97,6 +97,12 @@
   - secret scanning **enabled**;
   - push protection **enabled**;
   - fork-PR workflow approval changed from `first_time_contributors` to **`all_external_contributors`**.
+- **Repository protection (owner request, "do what's necessary to protect the repo"), done 2026-12-09:**
+  - Ruleset `protect-main` (id 29089897) on the default branch, with no bypass actors: no deletion, no force push, pull request required (0 approvals), status check `deterministic gates` (GitHub Actions) required.
+  - Actions limited to GitHub-owned actions plus `pnpm/action-setup@*`, with SHA pinning required.
+  - Private vulnerability reporting enabled.
+  - PR #13 adds a proprietary `LICENSE` (all rights reserved; public visibility grants no licence) and `SECURITY.md` (report privately). **Owner:** set the legal copyright holder name if a company holds the rights, then merge.
+  - Effect on workflow: every change to `main` now needs a PR with green CI. The Dependabot PRs whose CI fails (#7) cannot be merged until fixed.
 - **Recommendations, owner to decide:**
   - Keep the repository public only if ALIAS is meant to be open source. Otherwise make it private again as soon as the offer allows, and add a LICENSE ("All rights reserved / proprietary") while it is public.
   - Protect `main`: no force pushes, no deletion, PR required. It is currently unprotected.
