@@ -139,7 +139,7 @@ public sealed class SessionRevocationTests
 
         using (var denied = await client.RevokeSessionsAsync(target.Id, company))
         {
-            using var problem = await Api.AssertProblemAsync(denied, HttpStatusCode.Forbidden);
+            using var problem = await Api.AssertProblemAsync(denied, T03Contract.Problems.Forbidden);
         }
 
         // Still signed in (same cookie, no re-login); /auth/me reflects the database, not the cookie.
@@ -167,7 +167,7 @@ public sealed class SessionRevocationTests
 
         using (var denied = await client.MeAsync(companyB))
         {
-            using var problem = await Api.AssertProblemAsync(denied, HttpStatusCode.Forbidden);
+            using var problem = await Api.AssertProblemAsync(denied, T03Contract.Problems.CompanyDenied);
         }
 
         using var stillMemberOfA = await client.MeAsync(companyA);
@@ -191,6 +191,6 @@ public sealed class SessionRevocationTests
     private static async Task AssertRejectedAsync(ApiClient client)
     {
         using var me = await client.MeAsync();
-        using var problem = await Api.AssertProblemAsync(me, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(me, T03Contract.Problems.Unauthenticated);
     }
 }

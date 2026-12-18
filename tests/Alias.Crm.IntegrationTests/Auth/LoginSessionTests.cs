@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Alias.Core.AspNetCore.Security;
 using Alias.Crm.IntegrationTests.Database;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -105,7 +106,7 @@ public sealed class LoginSessionTests
         {
             using var client = host.NewClient();
             using var response = await client.LoginAsync(userName, password);
-            using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Unauthorized);
+            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginFailed);
             Assert.DoesNotContain(userName, problem.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
             bodies.Add(WithoutVolatileMembers(problem.RootElement));
 
@@ -129,7 +130,7 @@ public sealed class LoginSessionTests
         for (var attempt = 1; attempt <= 5; attempt++)
         {
             using var failed = await client.LoginAsync(user.UserName, "Wrong-password-" + attempt);
-            using var failure = await Api.AssertProblemAsync(failed, HttpStatusCode.Unauthorized);
+            using var failure = await Api.AssertProblemAsync(failed, T03Contract.Problems.LoginFailed);
         }
 
         // Locked for 15 minutes (measured on the database clock, so the test does not depend on the host clock).
@@ -140,7 +141,7 @@ public sealed class LoginSessionTests
         Assert.InRange(remainingSeconds, 14 * 60, 15 * 60 + 5);
 
         using var correct = await client.LoginAsync(user.UserName, user.Password);
-        using var problem = await Api.AssertProblemAsync(correct, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(correct, T03Contract.Problems.LoginFailed);
         using var me = await client.MeAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
     }
@@ -163,7 +164,7 @@ public sealed class LoginSessionTests
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         Assert.NotEqual(stampBefore, await AuthData.SecurityStampAsync(_db.App(), user.Id));
         using var replay = await stolenCopy.MeAsync();
-        using var problem = await Api.AssertProblemAsync(replay, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(replay, T03Contract.Problems.Unauthenticated);
     }
 
     [Fact(DisplayName = "AT-M1-01 session cookie scheme is configured sliding 8 h with HttpOnly Secure SameSite=Strict")]
@@ -203,12 +204,14 @@ public sealed class LoginSessionTests
         // The session without any activity is rejected just after 8 h (well before the 12 h absolute limit).
         clock.Advance(TimeSpan.FromMinutes(2));
         using var expired = await idle.MeAsync();
-        using var problem = await Api.AssertProblemAsync(expired, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(expired, T03Contract.Problems.Unauthenticated);
     }
 
-    [Fact(DisplayName = "AT-M1-01 an active session is renewed (sliding) but ends 12 h after login (absolute)")]
+    [Fact(DisplayName = "AT-M1-01 an active session is renewed (sliding) but ends 12 h after login (absolute): valid at 11 h 59, rejected at 12 h 01")]
     public async Task ActiveSessionEndsTwelveHoursAfterLogin()
     {
+        Assert.Equal(TimeSpan.FromHours(12), AliasSession.AbsoluteLifetime);
+        Assert.Equal(TimeSpan.FromHours(8), AliasSession.IdleTimeout);
         var clock = new ManualTimeProvider(DateTimeOffset.UtcNow);
         var user = await ReaderAsync();
         await using var host = new CrmHost(_db.App(), services => services.AddSingleton<TimeProvider>(clock));
@@ -223,9 +226,17 @@ public sealed class LoginSessionTests
             Assert.Equal(HttpStatusCode.OK, active.StatusCode);
         }
 
-        clock.Advance(TimeSpan.FromHours(2) + TimeSpan.FromMinutes(1));
+        // Control: still valid at 11 h 59 (the absolute limit is not shorter than 12 h). The cookie renewed at 10 h is
+        // valid until 18 h, so the rejection two minutes later can only come from the absolute lifetime.
+        clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(59));
+        using (var beforeLimit = await client.MeAsync())
+        {
+            Assert.Equal(HttpStatusCode.OK, beforeLimit.StatusCode);
+        }
+
+        clock.Advance(TimeSpan.FromMinutes(2));
         using var expired = await client.MeAsync();
-        using var problem = await Api.AssertProblemAsync(expired, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(expired, T03Contract.Problems.Unauthenticated);
     }
 
     private async Task<TestUser> ReaderAsync()

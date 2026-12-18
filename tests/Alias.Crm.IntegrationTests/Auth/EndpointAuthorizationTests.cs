@@ -78,7 +78,7 @@ public sealed partial class EndpointAuthorizationTests
         using var response = await client.LoginAsync("nobody@demo.alias.example", "Not-the-password-1");
 
         // Reached the login handler (generic failure), not the authorization layer or antiforgery.
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginFailed);
     }
 
     [Fact(DisplayName = "AT-M1-02 architecture every api v1 endpoint has an authorization policy or an allow-listed anonymous marker")]

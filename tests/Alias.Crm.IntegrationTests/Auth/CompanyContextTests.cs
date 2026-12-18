@@ -35,7 +35,7 @@ public sealed class CompanyContextTests
 
         using (var foreign = await client.MeAsync(companyB))
         {
-            using var problem = await Api.AssertProblemAsync(foreign, HttpStatusCode.Forbidden);
+            using var problem = await Api.AssertProblemAsync(foreign, T03Contract.Problems.CompanyDenied);
         }
 
         Assert.Equal(1, await AuthData.AuditCountAsync(_db.Admin(), user.Id, companyB, "denied"));
@@ -58,8 +58,8 @@ public sealed class CompanyContextTests
         using var missing = await client.MeAsync(unknown);
 
         // Same status and same problem body: the response does not reveal whether the company exists.
-        using var foreignProblem = await Api.AssertProblemAsync(foreign, HttpStatusCode.Forbidden);
-        using var missingProblem = await Api.AssertProblemAsync(missing, HttpStatusCode.Forbidden);
+        using var foreignProblem = await Api.AssertProblemAsync(foreign, T03Contract.Problems.CompanyDenied);
+        using var missingProblem = await Api.AssertProblemAsync(missing, T03Contract.Problems.CompanyDenied);
         Assert.Equal(
             foreignProblem.RootElement.GetProperty("title").GetString(),
             missingProblem.RootElement.GetProperty("title").GetString());
@@ -82,7 +82,7 @@ public sealed class CompanyContextTests
 
         using (var response = await client.RevokeSessionsAsync(targetInB.Id, companyB))
         {
-            using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Forbidden);
+            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.CompanyDenied);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), targetInB.Id));
@@ -105,7 +105,7 @@ public sealed class CompanyContextTests
 
         using (var inB = await client.RevokeSessionsAsync(target.Id, companyB))
         {
-            using var problem = await Api.AssertProblemAsync(inB, HttpStatusCode.Forbidden);
+            using var problem = await Api.AssertProblemAsync(inB, T03Contract.Problems.Forbidden);
         }
 
         using (var inA = await client.RevokeSessionsAsync(target.Id, companyA))
@@ -134,7 +134,7 @@ public sealed class CompanyContextTests
 
         using var response = await client.RevokeSessionsAsync(target.Id, company: null);
 
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Forbidden);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), target.Id));
     }
 
@@ -153,7 +153,7 @@ public sealed class CompanyContextTests
 
         using var response = await client.SendAsync(HttpMethod.Get, T03Contract.Me, rawCompanyHeader: header);
 
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.CompanyHeaderInvalid);
     }
 
     [Fact(DisplayName = "AT-M1-06 an unauthenticated request with a company header gets 401 and no audit row")]
@@ -165,7 +165,7 @@ public sealed class CompanyContextTests
 
         using var response = await client.MeAsync(company);
 
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Unauthenticated);
         Assert.Equal(0, await AuthData.AuditCountAsync(_db.Admin(), null, company, "denied"));
     }
 
@@ -185,12 +185,12 @@ public sealed class CompanyContextTests
 
         using (var foreign = await client.RevokeSessionsAsync(foreignUser.Id, companyA))
         {
-            using var problem = await Api.AssertProblemAsync(foreign, HttpStatusCode.NotFound);
+            using var problem = await Api.AssertProblemAsync(foreign, T03Contract.Problems.NotFound);
         }
 
         using (var unknown = await client.RevokeSessionsAsync(Guid.CreateVersion7(), companyA))
         {
-            using var problem = await Api.AssertProblemAsync(unknown, HttpStatusCode.NotFound);
+            using var problem = await Api.AssertProblemAsync(unknown, T03Contract.Problems.NotFound);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), foreignUser.Id));
@@ -210,7 +210,7 @@ public sealed class CompanyContextTests
 
         using var response = await client.RevokeSessionsAsync(colleague.Id, company);
 
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Forbidden);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), colleague.Id));
     }
 }
