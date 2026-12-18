@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,9 @@ public static class AuthEndpoints
     private const int MaxUserNameLength = 256;
 
     private const int MaxPasswordLength = 1024;
+
+    /// <summary>Largest accepted login body in bytes; larger bodies get 400 <c>validation-failed</c> (review T03-1).</summary>
+    internal const int MaxLoginBodyBytes = 8 * 1024;
 
     public static IEndpointRouteBuilder MapAliasAuthEndpoints(this IEndpointRouteBuilder api)
     {
@@ -79,6 +83,19 @@ public static class AuthEndpoints
             return Problems.UnsupportedMediaType();
         }
 
+        // Bounded body (review T03-1): a declared length over the limit is refused before reading; otherwise the server's
+        // limit is lowered where the feature allows it, so an undeclared (chunked) oversized body fails while being read.
+        if (http.Request.ContentLength > MaxLoginBodyBytes)
+        {
+            return Problems.LoginInvalid();
+        }
+
+        var sizeLimit = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (sizeLimit is { IsReadOnly: false })
+        {
+            sizeLimit.MaxRequestBodySize = MaxLoginBodyBytes;
+        }
+
         LoginRequest? body;
         try
         {
@@ -86,6 +103,16 @@ public static class AuthEndpoints
         }
         catch (JsonException)
         {
+            body = null;
+        }
+        catch (InvalidOperationException)
+        {
+            // JSON media type with an unknown charset (e.g. "application/json; charset=bogus").
+            return Problems.UnsupportedMediaType();
+        }
+        catch (IOException)
+        {
+            // Body read errors, including BadHttpRequestException (an IOException) for a body over the size limit.
             body = null;
         }
 
