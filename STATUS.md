@@ -62,6 +62,8 @@
 | Gap analysis (original) | [docs/analysis/GAP-ANALYSIS.md](docs/analysis/GAP-ANALYSIS.md) |
 
 ## Open decisions
+- **D-33 (owner, 2026-12-18):** M1 missed its 15 Dec hard stop. Cause: review rounds took longer than planned (T03, T06a and T08 each needed 1–2 fix rounds), and there were usage and owner pauses. **Full scope kept. New target Fri 8 Jan 2027, hard stop Fri 15 Jan 2027.**
+- **2026-12-18:** EX-04 expired on 14 Dec, so the Trivy gate fails on every branch. devops is opening the cross-spawn 7.1.2 PR that removes EX-04, plus L-A. The repository is still public, past the owner's own 14–16 Dec deadline; the owner has been reminded.
 - **D-30 (owner, 2026-12-08):** ADR-0014 accepted, together with the pre-production gate "no mock adapter assembly in production artefacts". ERP adapters are named `Alias.Connect.Adapters.*`, and the host is the composition root. The mock is allowed only in Development, Test and Demo; anywhere else the host refuses to start.
 - **D-31 (owner, 2026-12-08, interim until legal review D-12):** email and phone are masked in audit before/after values; other fields stay in clear. Stored client IPs are truncated to /24 for IPv4 and /48 for IPv6.
 - **D-32 (owner, 2026-12-08, M1 only):**
