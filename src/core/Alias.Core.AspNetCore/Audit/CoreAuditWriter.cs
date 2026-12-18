@@ -4,6 +4,7 @@ using Alias.Core.Audit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace Alias.Core.AspNetCore.Audit;
 
@@ -33,11 +34,14 @@ internal sealed class CoreAuditWriter : IAuditWriter
 
     private readonly IHttpContextAccessor _http;
 
-    public CoreAuditWriter(CoreDbContext db, TimeProvider time, IHttpContextAccessor http)
+    private readonly ILoggerFactory _loggerFactory;
+
+    public CoreAuditWriter(CoreDbContext db, TimeProvider time, IHttpContextAccessor http, ILoggerFactory loggerFactory)
     {
         _db = db;
         _time = time;
         _http = http;
+        _loggerFactory = loggerFactory;
     }
 
     public async Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
@@ -59,6 +63,9 @@ internal sealed class CoreAuditWriter : IAuditWriter
 
         var options = new DbContextOptionsBuilder<CoreDbContext>();
         CoreDbContext.ConfigureNpgsql(options, _db.Database.GetDbConnection());
+
+        // The short-lived context is not created by DI: hand it the host's logger factory so EF diagnostics reach the app logs.
+        options.UseLoggerFactory(_loggerFactory);
         var audit = new CoreDbContext(options.Options);
         await using (audit.ConfigureAwait(false))
         {
