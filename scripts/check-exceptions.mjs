@@ -204,7 +204,7 @@ for (const e of entries) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Accepted Trivy findings (EX-04 and later). There is NO Trivy ignore file: Trivy always reports every finding,
+// Accepted Trivy findings (none declared since EX-04 was closed on 2026-12-18). There is NO Trivy ignore file: Trivy always reports every finding,
 // and `--trivy-gate <report.json>` (the HIGH,CRITICAL step of the "trivy vulnerabilities" gate) fails on every
 // HIGH/CRITICAL finding unless its exact (VulnerabilityID, PkgIdentifier.PURL) pair is declared in `trivyIgnore`
 // of an exception that is approved (exactly one REVIEW-GATES §5 row whose Expiry column states exactly its
