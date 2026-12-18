@@ -76,6 +76,31 @@
 
 ## Handovers (newest first)
 
+### 2026-12-18 — final review round for T03, T06a and T08
+- **Blocker:** EX-04 expired on 14 Dec, so the Trivy gate fails everywhere. devops is working on the cross-spawn 7.1.2 PR (branch `ci/cross-spawn-7.1.2`; it removes EX-04 and adds L-A). The owner merges it first. Then T03, T06a and T08 rebase onto main and run fresh-clone CI.
+- **T03:**
+  - Code re-review: APPROVE WITH NITS. Security re-check: all round-1 fixes hold.
+  - QA b6b26d4: 4 gaps closed, problem types pinned in `T03Contract.cs`; `dotnet test` 257/0/0.
+  - Final small fixes assigned to a fresh backend agent: T03-1 (charset/IO errors and body limit on login), T03-2 (TRIGGER/CREATE in the startup check), T03-L3 (a deterministic H-01 test), N2, handover corrections.
+  - **Lead decision:** server messageKeys (dotted snake_case, e.g. `auth.login.failed`) are canonical. T05 follows them; the web client maps by problem type and aligns its fake server.
+- **T06a:**
+  - Re-reviews: CHANGES REQUIRED. A hostile ERP can still stall a connection permanently:
+    - T06a-1: NUL in the watermark id;
+    - T06a-2: caps are not applied when the watermark never moves;
+    - T06a-M1: lone UTF-16 surrogates.
+  - Also: L1 company filter on `sync_runs`, L2 systemic SQLSTATE handling, L3 duplicate dead letters, documentation.
+  - QA 86c21bf: stale-worker test fixed; 208/0/0.
+  - Round 2 assigned to a fresh integration agent.
+  - **Lead decision:** control characters other than tab, CR and LF stay rejected to dead letters.
+- **T08 (c6f2b0c):**
+  - Code re-review: CHANGES REQUIRED.
+    - F-R2-1 Medium: the L1 Drawer change loses focus return after the create drawer closes (autoFocus pre-empts `onOpenAutoFocus`).
+    - F-R2-2 Low: a raw key is shown when `count` is not numeric.
+    - F-R2-3 Low: TOKENS.md is missing the two new tokens; rename the switcher token.
+    - Nits N1–N4.
+  - Client additions from QA on T03: add `company-header-invalid`, `unsupported-media-type`, `bad-request` and the other framework slugs to `problemTypes`. Limit the antiforgery retry to `antiforgery-invalid`. Align the fake server with the real host (`invalid-credentials`, `company-header-invalid`, the header check on every request, top-level `messageKey`).
+  - The QA browser re-check is still running. Fix round 3 is sent after it reports, to a fresh frontend agent.
+
 ### 2026-12-09 — repository made public by the owner; security audit
 - **Change:** the owner made `alias-software/AliasBusinessSuite` **public** (for a Claude offer). This departs from CLAUDE.md ("Use private repositories") and the proprietary/commercial model (docs/COMMERCIAL.md). The owner will decide during review whether it stays public. Anything published may already have been cloned or indexed; making the repository private again does not undo that.
 - **Audit, all 7 remote branches, 87 commits:**
