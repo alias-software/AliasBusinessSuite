@@ -650,6 +650,134 @@ const cases = [
     1,
     `scripts/ci.ps1: forbidden Trivy option(s): ${option.split(" ")[0]}`,
   ]),
+  // Short Trivy options -c (--config) / -s (--severity) (security follow-up L-A).
+  ...[
+    ["-s HIGH,CRITICAL", "-s"],
+    ["-c /src/other.yaml", "-c"],
+    ["-sHIGH", "-sHIGH"],
+    ["-s=HIGH", "-s=HIGH"],
+    ["-qs HIGH", "-qs"],
+  ].map(([option, shown]) => [
+    `short option ${option.split(" ")[0]} on the vulnerability scan fails (ci.sh)`,
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace("--scanners vuln --severity", `${option} --scanners vuln --severity`),
+      },
+    },
+    "gate",
+    1,
+    `scripts/ci.sh: short Trivy option(s) not allowed: ${shown}`,
+  ]),
+  [
+    "short -c on the Trivy docker command fails (ci.ps1)",
+    {
+      edit: {
+        "scripts/ci.ps1": (t) =>
+          t.replace("@cacheArgs $TrivyImage @args", "@cacheArgs $TrivyImage -c /src/x.yaml @args"),
+      },
+    },
+    "main",
+    1,
+    "scripts/ci.ps1: short Trivy option(s) not allowed: -c",
+  ],
+  [
+    "short -s on a continuation line of a Trivy command fails (ci.sh)",
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace(
+            'trivy "${TRIVY_FS[@]}" --scanners vuln',
+            'trivy "${TRIVY_FS[@]}" \\\n    -s CRITICAL --scanners vuln',
+          ),
+      },
+    },
+    "gate",
+    1,
+    "scripts/ci.sh: short Trivy option(s) not allowed: -s",
+  ],
+  [
+    "short -c in the Trivy option array fails (ci.sh)",
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace(
+            "  --include-dev-deps --skip-dirs",
+            "  --include-dev-deps -c /src/x.yaml --skip-dirs",
+          ),
+      },
+    },
+    "main",
+    1,
+    "scripts/ci.sh: short Trivy option(s) not allowed: -c",
+  ],
+  [
+    "quoted short -s in the Trivy option array fails (ci.ps1)",
+    {
+      edit: {
+        "scripts/ci.ps1": (t) =>
+          t.replace("'--include-dev-deps', ", "'--include-dev-deps', '-s', 'CRITICAL', "),
+      },
+    },
+    "gate",
+    1,
+    "scripts/ci.ps1: short Trivy option(s) not allowed: -s",
+  ],
+  [
+    "quoted short -c in another argument array fails (ci.ps1)",
+    {
+      edit: {
+        "scripts/ci.ps1": (t) =>
+          t.replace(
+            "function Invoke-Trivy {",
+            "$Extra = @(\"-c\", 'x.yaml')\nfunction Invoke-Trivy {",
+          ),
+      },
+    },
+    "main",
+    1,
+    "scripts/ci.ps1: short Trivy option(s) not allowed: -c",
+  ],
+  [
+    "short options of other commands are not flagged",
+    {
+      edit: {
+        "scripts/ci.sh": (t) =>
+          t.replace(
+            "trivy_vulnerabilities() {",
+            "bash -c 'true'; [ -s x ] || true\ntrivy_vulnerabilities() {",
+          ),
+      },
+    },
+    "main",
+    0,
+    "trivyIgnore EX-99",
+  ],
+  // No trivyIgnore at all (the state since EX-04 was removed): nothing is accepted.
+  [
+    "no trivyIgnore and no HIGH/CRITICAL passes (gate)",
+    { trivyIgnore: undefined, vulns: [vuln("CVE-2099-0100", "MEDIUM")] },
+    "gate",
+    0,
+    [
+      "HIGH/CRITICAL findings: 0",
+      "PASS: no HIGH/CRITICAL finding outside approved exceptions (0 accepted)",
+    ],
+  ],
+  [
+    "no trivyIgnore and a CRITICAL finding fails (gate)",
+    { trivyIgnore: undefined },
+    "gate",
+    1,
+    "CVE-2099-0001 pkg:npm/demo@1.0.0 (CRITICAL) is not covered",
+  ],
+  [
+    "no trivyIgnore passes the exception gate (main)",
+    { trivyIgnore: undefined },
+    "main",
+    0,
+    "EX-99",
+  ],
 ];
 
 let failed = 0;
