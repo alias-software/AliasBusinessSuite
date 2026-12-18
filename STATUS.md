@@ -76,6 +76,24 @@
 
 ## Handovers (newest first)
 
+### 2026-12-18 late — paused at usage 84% (reset 16:31 Casablanca)
+- **PR #15 (`ci/cross-spawn-7.1.2`, head 24f6d8c, open):**
+  - 62af25a: cross-spawn 7.0.6 → 7.1.2 (lockfile only).
+  - 694dadc: EX-04 removed and the docs updated.
+  - 24f6d8c: L-A. The short `-c`/`-s` Trivy flags are rejected. Self-test 80/0; a mutation check confirmed the bypass was real.
+  - Fresh-clone `ci.sh`: **FAIL (5 of 19)**, exit 1. The cross-spawn findings are gone, with 0 exceptions accepted.
+  - The `ci.ps1` result is pending: the end of scratchpad `ci-ps1.log`, background task bsxeve15e.
+- **New CI blocker (runtime, HIGH):** **CVE-2026-133289** in `Microsoft.Extensions.Identity.Core` 10.0.15, fixed in 10.0.16. It comes in through `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.15.
+  - `dotnet restore --locked-mode` fails (NU1902/NU1903), so build and test do not run on any branch.
+  - It is a runtime package, so it cannot be put in `trivyIgnore`.
+  - **Next step:** check the 10.0.16 publish date (nuget.org). If it is at least 14 days old, bump the Identity and ASP.NET packages to 10.0.16 in PR #15 or in a separate PR that is merged first. If it is newer, the owner decides (D-29 precedent).
+- **minimatch:** CVE-2026-140006 and CVE-2026-118764 can be fixed without a major ESLint bump. The path is eslint 10.16.0 plus typescript-eslint 8.74.0, giving minimatch 11.0.10; all are past the 14-day rule. That would close EX-03. Do it as a narrow PR, not Dependabot #14 (that one includes TypeScript 7 and jsdom 31).
+- **Still running when paused:**
+  - T03 final small fixes (backend);
+  - T06a round 2 (integration);
+  - T08 QA browser re-check.
+- **Not yet sent:** T08 round 3 (see the next section).
+
 ### 2026-12-18 — final review round for T03, T06a and T08
 - **Blocker:** EX-04 expired on 14 Dec, so the Trivy gate fails everywhere. devops is working on the cross-spawn 7.1.2 PR (branch `ci/cross-spawn-7.1.2`; it removes EX-04 and adds L-A). The owner merges it first. Then T03, T06a and T08 rebase onto main and run fresh-clone CI.
 - **T03:**
