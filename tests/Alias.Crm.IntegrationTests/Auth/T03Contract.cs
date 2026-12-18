@@ -92,4 +92,72 @@ internal static class T03Contract
     };
 
     public static string RevokeSessions(Guid userId) => $"/api/v1/core/users/{userId:D}/revoke-sessions";
+
+    public const string LogoutAuditAction = "core.auth.logout";
+
+    /// <summary>
+    /// Problem details <c>type</c> of every T03 error (review round 1, M-02; T03 handover "Problem types"): exactly
+    /// <see cref="ProblemTypePrefix"/> + slug, plus a <c>messageKey</c> (localised by the client) and a <c>traceId</c>.
+    /// The web client (<c>web/packages/api-client/src/contract.ts</c>, <c>problemTypes</c>) reads only the last path
+    /// segment of <c>type</c>; the slugs it branches on (<c>antiforgery-invalid</c> on 400; the others are informative)
+    /// must stay identical. Changing a slug or a message key is a contract change for the backend, the web client and QA.
+    /// </summary>
+    public const string ProblemTypePrefix = "/problems/";
+
+    /// <summary>Problem slugs and message keys emitted by the T03 host.</summary>
+    public static class Problems
+    {
+        /// <summary>401 login failed (unknown user, wrong password, locked, disabled, no membership). Client: <c>invalidCredentials</c>.</summary>
+        public static readonly ProblemType LoginFailed = new(401, "invalid-credentials", "auth.login.failed");
+
+        /// <summary>400 login body with missing or oversized fields. Client: <c>validation</c>.</summary>
+        public static readonly ProblemType LoginInvalid = new(400, "validation-failed", "auth.login.invalid_request");
+
+        /// <summary>415 login body that is not JSON (form, text/plain, multipart). Not in the client's <c>problemTypes</c>.</summary>
+        public static readonly ProblemType UnsupportedMediaType = new(415, "unsupported-media-type", "request.unsupported_media_type");
+
+        /// <summary>401 no session, invalid or revoked session. Client: <c>unauthenticated</c>.</summary>
+        public static readonly ProblemType Unauthenticated = new(401, "unauthenticated", "auth.required");
+
+        /// <summary>403 permission missing in the active company (or no active company). Client: <c>forbidden</c>.</summary>
+        public static readonly ProblemType Forbidden = new(403, "forbidden", "auth.forbidden");
+
+        /// <summary>403 company header naming a company the user is not a member of (or that does not exist). Client: <c>forbidden</c>.</summary>
+        public static readonly ProblemType CompanyDenied = new(403, "forbidden", "company.access_denied");
+
+        /// <summary>400 malformed company header. Not in the client's <c>problemTypes</c>.</summary>
+        public static readonly ProblemType CompanyHeaderInvalid = new(400, "company-header-invalid", "company.header_invalid");
+
+        /// <summary>400 missing, invalid or foreign antiforgery token. Client: <c>antiforgery</c> (triggers one token refresh + retry).</summary>
+        public static readonly ProblemType AntiforgeryInvalid = new(400, "antiforgery-invalid", "auth.antiforgery_invalid");
+
+        /// <summary>429 login rate limit, per client IP or per account (with <c>Retry-After</c>). Client: <c>rateLimited</c>.</summary>
+        public static readonly ProblemType RateLimited = new(429, "rate-limited", "rate_limit.exceeded");
+
+        /// <summary>404 revoke-sessions target unknown or outside the active company. Client: <c>notFound</c>.</summary>
+        public static readonly ProblemType NotFound = new(404, "not-found", "resource.not_found");
+
+        /// <summary>
+        /// Problems produced by the framework (status-code pages, exception handler): slug by status and message key
+        /// <c>error.</c> + slug with <c>-</c> replaced by <c>_</c> (e.g. <c>error.method_not_allowed</c>).
+        /// </summary>
+        public static IReadOnlyList<ProblemType> Framework { get; } = new[]
+        {
+            new ProblemType(400, "bad-request", "error.bad_request"),
+            new ProblemType(401, "unauthenticated", "error.unauthenticated"),
+            new ProblemType(403, "forbidden", "error.forbidden"),
+            new ProblemType(404, "not-found", "error.not_found"),
+            new ProblemType(405, "method-not-allowed", "error.method_not_allowed"),
+            new ProblemType(409, "conflict", "error.conflict"),
+            new ProblemType(415, "unsupported-media-type", "error.unsupported_media_type"),
+            new ProblemType(429, "rate-limited", "error.rate_limited"),
+            new ProblemType(500, "internal-error", "error.internal_error"),
+        };
+    }
+
+    /// <summary>One problem type: HTTP status, slug (<c>type</c> = <see cref="ProblemTypePrefix"/> + slug) and message key.</summary>
+    public sealed record ProblemType(int Status, string Slug, string MessageKey)
+    {
+        public string Type => ProblemTypePrefix + Slug;
+    }
 }

@@ -70,7 +70,7 @@ public sealed class AntiforgeryTests
 
         using (response)
         {
-            using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
+            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.AntiforgeryInvalid);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), target.Id));
@@ -86,23 +86,68 @@ public sealed class AntiforgeryTests
         Assert.Equal(HttpStatusCode.NoContent, valid.StatusCode);
     }
 
-    [Fact(DisplayName = "AT-M1-09 logout without an antiforgery token is rejected and the session stays valid")]
-    public async Task LogoutWithoutTokenIsRejected()
+    [Theory(DisplayName = "AT-M1-09 logout without a valid antiforgery token is rejected with no logout audit and the session stays valid")]
+    [InlineData(TokenCase.Missing)]
+    [InlineData(TokenCase.Garbage)]
+    [InlineData(TokenCase.OtherUsersToken)]
+    [InlineData(TokenCase.TokenWithoutAntiforgeryCookie)]
+    public async Task LogoutWithoutValidTokenIsRejected(TokenCase tokenCase)
     {
-        var (_, _, user) = await AdminAndTargetAsync();
+        var (_, other, user) = await AdminAndTargetAsync();
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.StartSessionAsync(user);
+        using var otherClient = host.NewClient();
+        await otherClient.StartSessionAsync(other);
         var stampBefore = await AuthData.SecurityStampAsync(_db.App(), user.Id);
 
-        using (var response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgery: false))
+        HttpResponseMessage response;
+        switch (tokenCase)
         {
-            using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
+            case TokenCase.Missing:
+                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgery: false);
+                break;
+            case TokenCase.Garbage:
+                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgeryToken: "CfDJ8-forged-token");
+                break;
+            case TokenCase.OtherUsersToken:
+                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgeryToken: otherClient.AntiforgeryToken);
+                break;
+            default:
+                // Valid request token of this session, but the antiforgery cookie it pairs with is not sent.
+                using (var cookieless = host.NewClient())
+                {
+                    cookieless.ImportSession(client);
+                    cookieless.KeepOnlyLoginCookies();
+                    Assert.True(cookieless.Cookies.Count > 0, "the session cookie must remain");
+                    Assert.True(cookieless.Cookies.Count < client.Cookies.Count, "the antiforgery cookie must be dropped");
+                    response = await cookieless.SendAsync(HttpMethod.Post, T03Contract.Logout);
+                }
+
+                break;
+        }
+
+        using (response)
+        {
+            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.AntiforgeryInvalid);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), user.Id));
-        using var me = await client.MeAsync();
-        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal(0, await LogoutAuditCountAsync(user.Id));
+        using (var me = await client.MeAsync())
+        {
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        }
+
+        // Control: the same logout with the caller's own valid token succeeds, changes the stamp and is audited once
+        // (so the zero above is not vacuous).
+        using (var valid = await client.LogoutAsync())
+        {
+            Assert.Equal(HttpStatusCode.NoContent, valid.StatusCode);
+        }
+
+        Assert.NotEqual(stampBefore, await AuthData.SecurityStampAsync(_db.App(), user.Id));
+        Assert.Equal(1, await LogoutAuditCountAsync(user.Id));
     }
 
     [Fact(DisplayName = "AT-M1-09 the antiforgery token is only issued to an authenticated session")]
@@ -113,8 +158,16 @@ public sealed class AntiforgeryTests
 
         using var response = await client.SendAsync(HttpMethod.Get, T03Contract.Antiforgery);
 
-        using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Unauthenticated);
     }
+
+    /// <summary>Logout audit rows of the user, any outcome.</summary>
+    private async Task<long> LogoutAuditCountAsync(Guid userId) =>
+        await Sql.ScalarAsync<long>(
+            _db.Admin(),
+            "SELECT count(*) FROM core.audit_events WHERE action = @action AND (actor_id = @user OR lower(object_id) = lower(@user::text))",
+            ("action", T03Contract.LogoutAuditAction),
+            ("user", userId));
 
     private async Task<(Guid Company, TestUser Admin, TestUser Target)> AdminAndTargetAsync()
     {

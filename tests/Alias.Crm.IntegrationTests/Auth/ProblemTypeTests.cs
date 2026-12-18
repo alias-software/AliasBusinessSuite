@@ -3,7 +3,11 @@ using System.Text;
 using System.Text.Json;
 using Alias.Core.AspNetCore.Security;
 using Alias.Crm.IntegrationTests.Database;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Alias.Crm.IntegrationTests.Auth;
 
@@ -21,7 +25,7 @@ public sealed class ProblemTypeTests
         _db = db;
     }
 
-    [Fact(DisplayName = "AT-M1-01 T03 errors carry stable problem types with message key and trace id")]
+    [Fact(DisplayName = "AT-M1-01 T03 errors carry the pinned problem types and message keys with a trace id")]
     public async Task T03ErrorsCarryStableProblemTypes()
     {
         var company = await TestData.CompanyAsync(_db.App());
@@ -34,25 +38,24 @@ public sealed class ProblemTypeTests
 
         using (var anonymous = host.NewClient())
         {
-            await AssertTypeAsync(await anonymous.LoginAsync(user.UserName, user.Password + "x"), HttpStatusCode.Unauthorized, "invalid-credentials");
-            await AssertTypeAsync(await anonymous.LoginAsync(string.Empty, string.Empty), HttpStatusCode.BadRequest, "validation-failed");
-            await AssertTypeAsync(await anonymous.MeAsync(), HttpStatusCode.Unauthorized, "unauthenticated");
+            await AssertTypeAsync(await anonymous.LoginAsync(user.UserName, user.Password + "x"), T03Contract.Problems.LoginFailed);
+            await AssertTypeAsync(await anonymous.LoginAsync(string.Empty, string.Empty), T03Contract.Problems.LoginInvalid);
+            await AssertTypeAsync(await anonymous.MeAsync(), T03Contract.Problems.Unauthenticated);
         }
 
         using var client = host.NewClient();
         await client.StartSessionAsync(user);
-        await AssertTypeAsync(await client.MeAsync(other), HttpStatusCode.Forbidden, "forbidden");
+        await AssertTypeAsync(await client.MeAsync(other), T03Contract.Problems.CompanyDenied);
         await AssertTypeAsync(
-            await client.SendAsync(HttpMethod.Get, T03Contract.Me, rawCompanyHeader: "not-a-guid"), HttpStatusCode.BadRequest, "company-header-invalid");
-        await AssertTypeAsync(await client.RevokeSessionsAsync(admin.Id, company), HttpStatusCode.Forbidden, "forbidden");
+            await client.SendAsync(HttpMethod.Get, T03Contract.Me, rawCompanyHeader: "not-a-guid"), T03Contract.Problems.CompanyHeaderInvalid);
+        await AssertTypeAsync(await client.RevokeSessionsAsync(admin.Id, company), T03Contract.Problems.Forbidden);
 
         using var adminClient = host.NewClient();
         await adminClient.StartSessionAsync(admin);
         await AssertTypeAsync(
             await adminClient.SendAsync(HttpMethod.Post, T03Contract.RevokeSessions(user.Id), company: company, antiforgery: false),
-            HttpStatusCode.BadRequest,
-            "antiforgery-invalid");
-        await AssertTypeAsync(await adminClient.RevokeSessionsAsync(Guid.CreateVersion7(), company), HttpStatusCode.NotFound, "not-found");
+            T03Contract.Problems.AntiforgeryInvalid);
+        await AssertTypeAsync(await adminClient.RevokeSessionsAsync(Guid.CreateVersion7(), company), T03Contract.Problems.NotFound);
 
         var account = "nobody." + Guid.CreateVersion7().ToString("N") + "@demo.alias.example";
         for (var attempt = 0; attempt < LoginRateLimiting.PerAccountLimit; attempt++)
@@ -62,7 +65,7 @@ public sealed class ProblemTypeTests
         }
 
         using var limitedClient = host.NewClient();
-        await AssertTypeAsync(await limitedClient.LoginAsync(account, "Not-the-password-1"), HttpStatusCode.TooManyRequests, "rate-limited");
+        await AssertTypeAsync(await limitedClient.LoginAsync(account, "Not-the-password-1"), T03Contract.Problems.RateLimited);
     }
 
     [Fact(DisplayName = "AT-M1-01 api responses are not cacheable (Cache-Control no-store)")]
@@ -85,7 +88,7 @@ public sealed class ProblemTypeTests
         Assert.True(me.Headers.CacheControl?.NoStore, "/auth/me is cacheable");
     }
 
-    [Theory(DisplayName = "AT-M1-01 login with a form or text/plain body is rejected and sets no cookie")]
+    [Theory(DisplayName = "AT-M1-01 login with a form or text/plain body is rejected with 415 unsupported-media-type and sets no cookie")]
     [InlineData("application/x-www-form-urlencoded")]
     [InlineData("text/plain")]
     [InlineData("multipart/form-data")]
@@ -105,21 +108,37 @@ public sealed class ProblemTypeTests
 
         using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
-        Assert.True(
-            response.StatusCode is HttpStatusCode.UnsupportedMediaType or HttpStatusCode.BadRequest,
-            $"non-JSON login returned {(int)response.StatusCode}");
         Assert.Empty(ApiClient.SetCookieHeaders(response));
+        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.UnsupportedMediaType);
     }
 
-    private static async Task AssertTypeAsync(HttpResponseMessage response, HttpStatusCode status, string slug)
+    public static TheoryData<int> FrameworkStatuses() => new(T03Contract.Problems.Framework.Select(p => p.Status));
+
+    [Theory(DisplayName = "AT-M1-01 framework problems (status-code pages, exception handler) get the pinned slug and message key")]
+    [MemberData(nameof(FrameworkStatuses))]
+    public async Task FrameworkProblemsGetPinnedTypeAndMessageKey(int status)
+    {
+        var expected = T03Contract.Problems.Framework.Single(p => p.Status == status);
+        await using var host = new CrmHost(_db.App());
+        var options = host.Services.GetRequiredService<IOptions<ProblemDetailsOptions>>().Value;
+        Assert.NotNull(options.CustomizeProblemDetails);
+        await using var scope = host.Services.CreateAsyncScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        http.Response.StatusCode = status;
+
+        // As the framework creates it: default RFC 9110 type, no message key.
+        var problem = new ProblemDetails { Status = status, Type = "https://tools.ietf.org/html/rfc9110#section-15.5.1" };
+        options.CustomizeProblemDetails(new ProblemDetailsContext { HttpContext = http, ProblemDetails = problem });
+
+        Assert.Equal(expected.Type, problem.Type);
+        Assert.Equal(expected.MessageKey, Assert.IsType<string>(problem.Extensions["messageKey"]));
+    }
+
+    private static async Task AssertTypeAsync(HttpResponseMessage response, T03Contract.ProblemType expected)
     {
         using (response)
         {
-            using var problem = await Api.AssertProblemAsync(response, status);
-            var root = problem.RootElement;
-            Assert.Equal("/problems/" + slug, root.GetProperty("type").GetString());
-            Assert.False(string.IsNullOrEmpty(root.GetProperty("messageKey").GetString()));
-            Assert.False(string.IsNullOrEmpty(root.GetProperty("traceId").GetString()));
+            using var problem = await Api.AssertProblemAsync(response, expected);
         }
     }
 }

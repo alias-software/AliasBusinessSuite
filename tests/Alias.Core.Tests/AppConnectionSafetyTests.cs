@@ -21,13 +21,13 @@ public sealed class AppConnectionSafetyTests
         AuditModifyPrivileges: [],
         OwnedObjectCount: 0);
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: a correctly provisioned alias_app snapshot has no violation")]
     public void SafeSnapshotHasNoViolation()
     {
         Assert.Empty(AppConnectionSafety.Violations(Safe));
     }
 
-    [Theory]
+    [Theory(DisplayName = "AT-M1-18 unit: a connection role other than alias_app is a violation")]
     [InlineData("current_user")]
     [InlineData("session_user")]
     public void OtherRoleIsAViolation(string token)
@@ -42,7 +42,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("alias_migrator", violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: a superuser connection reports role, superuser and BYPASSRLS")]
     public void SuperuserAdminConnectionReportsRoleAndSuperuser()
     {
         var violations = AppConnectionSafety.Violations(
@@ -54,7 +54,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("BYPASSRLS", all, StringComparison.Ordinal);
     }
 
-    [Theory]
+    [Theory(DisplayName = "AT-M1-18 unit: an unsafe session setting is a violation")]
     [InlineData("session_replication_role")]
     [InlineData("row_security")]
     [InlineData("search_path")]
@@ -72,7 +72,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains(token, violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: every preset app or alias setting is named")]
     public void EveryPresetCustomSettingIsNamed()
     {
         var violations = AppConnectionSafety.Violations(Safe with { PresetCustomSettings = ["app.company_id", "alias.tenant"] });
@@ -82,7 +82,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("alias.tenant", all, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: a modify privilege on core.audit_events is a violation")]
     public void AuditModificationPrivilegeIsAViolation()
     {
         var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { AuditModifyPrivileges = ["UPDATE", "TRUNCATE"] }));
@@ -92,7 +92,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("TRUNCATE", violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: a missing core.audit_events table is a violation")]
     public void MissingAuditTableIsAViolation()
     {
         var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { AuditTableExists = false }));
@@ -100,7 +100,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("core.audit_events", violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: owning objects is a violation")]
     public void OwnedObjectsAreAViolation()
     {
         var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { OwnedObjectCount = 2 }));
@@ -108,7 +108,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("owner", violation, StringComparison.Ordinal);
     }
 
-    [Theory]
+    [Theory(DisplayName = "AT-M1-18 unit: a dangerous role attribute is a violation")]
     [InlineData("CREATEROLE")]
     [InlineData("CREATEDB")]
     [InlineData("REPLICATION")]
@@ -128,7 +128,7 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains(attribute, violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: membership of another role is a violation")]
     public void RoleMembershipIsAViolation()
     {
         var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { MemberOf = ["alias_migrator", "pg_read_all_data"] }));
@@ -138,13 +138,13 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("pg_read_all_data", violation, StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Fact(DisplayName = "AT-M1-18 unit: no role membership is safe")]
     public void EmptyMembershipListIsSafe()
     {
         Assert.Empty(AppConnectionSafety.Violations(Safe with { MemberOf = [] }));
     }
 
-    [Theory]
+    [Theory(DisplayName = "AT-M1-18 unit: app and alias settings in the startup options are found")]
     [InlineData(null, "")]
     [InlineData("", "")]
     [InlineData("-c statement_timeout=0", "")]
@@ -156,13 +156,40 @@ public sealed class AppConnectionSafetyTests
         Assert.Equal(expected, string.Join(",", AppConnectionSafety.OptionSettingNames(options)));
     }
 
-    [Fact]
-    public void ExceptionNamesEveryViolationAndNoConnectionDetails()
+    [Fact(DisplayName = "AT-M1-18 unit: the refusal names every violation and carries no connection details")]
+    public void RefusalNamesEveryViolationAndCarriesNoConnectionDetails()
     {
-        var exception = AppConnectionSafety.Refusal(["first problem", "second problem"]);
+        var violations = AppConnectionSafety.Violations(Safe with
+        {
+            CurrentUser = "alias_migrator",
+            IsSuperuser = true,
+            RowSecurity = "off",
+            PresetCustomSettings = ["app.company_id"],
+            AuditModifyPrivileges = ["DELETE"],
+            OwnedObjectCount = 3,
+            MemberOf = ["pg_read_all_data"],
+        });
+        Assert.True(violations.Count >= 7, $"expected one violation per unsafe condition, got {violations.Count}");
 
-        Assert.Contains("first problem", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("second problem", exception.Message, StringComparison.Ordinal);
+        var exception = AppConnectionSafety.Refusal(violations);
+
+        foreach (var violation in violations)
+        {
+            Assert.Contains(violation, exception.Message, StringComparison.Ordinal);
+        }
+
         Assert.Contains("refus", exception.Message, StringComparison.OrdinalIgnoreCase);
+
+        // The message is exactly the fixed sentence plus the violations: nothing else (connection string, host, user
+        // name, password, inner driver error) can be part of it.
+        Assert.Equal(
+            "ALIAS host refuses to start: the runtime database connection (ConnectionStrings:AliasApp) is unsafe: "
+                + string.Join("; ", violations) + ".",
+            exception.Message);
+        Assert.Null(exception.InnerException);
+        foreach (var connectionToken in new[] { "Host=", "Server=", "Password", "Username=", "User ID", "Port=" })
+        {
+            Assert.DoesNotContain(connectionToken, exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

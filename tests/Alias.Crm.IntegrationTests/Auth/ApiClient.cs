@@ -211,6 +211,23 @@ internal static class Api
         return json;
     }
 
+    /// <summary>
+    /// <see cref="AssertProblemAsync(HttpResponseMessage, HttpStatusCode)"/> plus the pinned problem type of
+    /// <see cref="T03Contract.Problems"/>: exact <c>type</c>, exact <c>messageKey</c>, a non-empty <c>traceId</c>.
+    /// </summary>
+    public static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, T03Contract.ProblemType expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        var json = await AssertProblemAsync(response, (HttpStatusCode)expected.Status);
+        var root = json.RootElement;
+        Assert.Equal(expected.Type, root.TryGetProperty("type", out var type) ? type.GetString() : null);
+        Assert.Equal(expected.MessageKey, root.TryGetProperty("messageKey", out var key) ? key.GetString() : null);
+        Assert.False(
+            string.IsNullOrEmpty(root.TryGetProperty("traceId", out var trace) ? trace.GetString() : null),
+            "problem without traceId");
+        return json;
+    }
+
     public static async Task<JsonDocument> AssertOkJsonAsync(HttpResponseMessage response)
     {
         ArgumentNullException.ThrowIfNull(response);

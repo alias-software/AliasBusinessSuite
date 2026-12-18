@@ -120,6 +120,6 @@ public sealed class KeyRingPersistenceTests
         using var after = third.NewClient();
         after.ImportSession(browser);
         using var rejected = await after.MeAsync();
-        using var problem = await Api.AssertProblemAsync(rejected, HttpStatusCode.Unauthorized);
+        using var problem = await Api.AssertProblemAsync(rejected, T03Contract.Problems.Unauthenticated);
     }
 }
