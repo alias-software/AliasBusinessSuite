@@ -80,6 +80,11 @@ public sealed class SyncRunner
         new EventId(6008, "ConnectRunLeaseLost"),
         "Sync run {RunId} lost its lease to a newer start and stopped without writing.");
 
+    private static readonly Action<ILogger, Guid, string, string, Exception?> LogDeadLetterKnown = LoggerMessage.Define<Guid, string, string>(
+        LogLevel.Information,
+        new EventId(6009, "ConnectRecordDeadLetterKnown"),
+        "Sync run {RunId}: record {ExternalId} is already in dead letters ({Reason}) with the same change timestamp; not added again.");
+
     private readonly NpgsqlDataSource _dataSource;
     private readonly Dictionary<string, IErpAdapter> _adapters;
     private readonly ICredentialResolver _credentials;
@@ -276,6 +281,20 @@ public sealed class SyncRunner
                 run.StoppedAtLimit = true;
                 break;
             }
+
+            // Records are ascending: after a future-dated one, the rest of the stream is future too (review T06a-2).
+            if (run.SawFutureRecord)
+            {
+                break;
+            }
+
+            // Hard ceiling when the watermark cannot move (review T06a-2): fail visibly instead of reading forever.
+            if (!progressed && NoProgressCeilingReached(run))
+            {
+                throw new SyncNoProgressException(
+                    "No progress possible: the run reached its no-progress ceiling (twice the record limit, or the duration limit) "
+                    + "without moving the watermark past its starting timestamp.");
+            }
         }
 
         return run.Totals.Failed > 0 ? SyncRunStatuses.Partial : SyncRunStatuses.Succeeded;
@@ -283,6 +302,9 @@ public sealed class SyncRunner
 
     private bool LimitReached(RunState run) =>
         run.Totals.Read >= _options.MaxRecordsPerRun || _time.GetUtcNow() - run.StartedAt >= _options.MaxRunDuration;
+
+    private bool NoProgressCeilingReached(RunState run) =>
+        run.Totals.Read >= 2L * _options.MaxRecordsPerRun || _time.GetUtcNow() - run.StartedAt >= _options.MaxRunDuration;
 
     private static string? Summary(RunState run)
     {
@@ -323,12 +345,13 @@ public sealed class SyncRunner
         // Records stamped later than this are dead lettered and never move the watermark (review F2).
         var latestAccepted = now + _options.FutureChangeTolerance;
         var counts = new Counts();
+        var databaseFailures = new List<string>();
         foreach (var record in records)
         {
             counts.Read++;
             if (RecordProblem(record, run.Redactor, latestAccepted) is { } problem)
             {
-                AddDeadLetter(db, run, record, problem, now);
+                await AddDeadLetterAsync(db, run, record, problem, now, cancellationToken).ConfigureAwait(false);
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 counts.Failed++;
                 continue;
@@ -355,6 +378,7 @@ public sealed class SyncRunner
                 // A value the database rejects is a poison record, not a page failure (review M-1); the savepoint is rolled back below.
                 var state = (exception as PostgresException ?? (PostgresException)exception.InnerException!).SqlState;
                 result = AccountUpsertResult.Rejected("database:" + state);
+                databaseFailures.Add(state);
             }
 
             switch (result.Outcome)
@@ -381,7 +405,7 @@ public sealed class SyncRunner
                     break;
                 default:
                     await transaction.RollbackAsync(RecordSavepoint, cancellationToken).ConfigureAwait(false);
-                    AddDeadLetter(db, run, record, result.RejectionReason ?? "rejected", now);
+                    await AddDeadLetterAsync(db, run, record, result.RejectionReason ?? "rejected", now, cancellationToken).ConfigureAwait(false);
                     counts.Failed++;
                     break;
             }
@@ -390,7 +414,15 @@ public sealed class SyncRunner
             await transaction.ReleaseAsync(RecordSavepoint, cancellationToken).ConfigureAwait(false);
         }
 
-        var runRow = await db.SyncRuns.SingleAsync(r => r.Id == run.Id, cancellationToken).ConfigureAwait(false);
+        // Every record of a (multi-record) page failing with the same SQLSTATE is a systemic fault (schema, constraint,
+        // permission), not poison data: the page fails and rolls back rather than dead-lettering everything (review T06a-5).
+        if (records.Count > 1 && databaseFailures.Count == records.Count && databaseFailures.Distinct(StringComparer.Ordinal).Count() == 1)
+        {
+            throw new SyncSystemicDatabaseException(
+                $"Every record of the page failed with the same database error ({databaseFailures[0]}); treated as systemic, the page was rolled back.");
+        }
+
+        var runRow = await db.SyncRuns.SingleAsync(r => r.CompanyId == connection.CompanyId && r.Id == run.Id, cancellationToken).ConfigureAwait(false);
         runRow.RecordsRead += counts.Read;
         runRow.RecordsCreated += counts.Created;
         runRow.RecordsUpdated += counts.Updated;
@@ -398,6 +430,11 @@ public sealed class SyncRunner
         runRow.RecordsFailed += counts.Failed;
 
         // Records are in ascending order, so future-dated ones are at the end: the watermark stops before them.
+        if (records[^1].ChangedAt > latestAccepted)
+        {
+            run.SawFutureRecord = true;
+        }
+
         ErpChangeCursor? last = null;
         for (var i = records.Count - 1; i >= 0 && last is null; i--)
         {
@@ -628,6 +665,12 @@ public sealed class SyncRunner
             return "invalid:control-character";
         }
 
+        // Npgsql cannot encode a lone UTF-16 surrogate (EncoderFallbackException, client side): review T06a-3.
+        if (!IsWellFormed(record.ExternalId) || record.Fields.Any(f => !IsWellFormed(f.Key) || !IsWellFormed(f.Value)))
+        {
+            return "invalid:encoding";
+        }
+
         if (record.ExternalId.Length is 0 or > ExternalIdMaxLength)
         {
             return "invalid:external-id";
@@ -640,15 +683,48 @@ public sealed class SyncRunner
     private static bool HasControlCharacter(string? value) =>
         value is not null && value.Any(c => (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f');
 
-    /// <summary>Replaces control characters (see <see cref="HasControlCharacter"/>) with U+FFFD for dead-letter storage.</summary>
+    /// <summary>No lone UTF-16 surrogate.</summary>
+    private static bool IsWellFormed(string? value)
+    {
+        if (value is null)
+        {
+            return true;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Replaces control characters (see <see cref="HasControlCharacter"/>) and lone surrogates (including one left by
+    /// truncation) with U+FFFD for dead-letter storage.
+    /// </summary>
     private static string Clean(string value) =>
-        HasControlCharacter(value)
+        HasControlCharacter(value) || !IsWellFormed(value)
             ? string.Create(value.Length, value, (span, source) =>
             {
                 for (var i = 0; i < source.Length; i++)
                 {
                     var c = source[i];
-                    span[i] = (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f' ? '�' : c;
+                    if (char.IsHighSurrogate(c) && i + 1 < source.Length && char.IsLowSurrogate(source[i + 1]))
+                    {
+                        span[i] = c;
+                        span[++i] = source[i];
+                        continue;
+                    }
+
+                    span[i] = (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f' || char.IsSurrogate(c) ? '\uFFFD' : c;
                 }
             })
             : value;
@@ -664,7 +740,8 @@ public sealed class SyncRunner
             .Select(m => new AccountFieldValue(m.Target, record.Fields[m.SourceField], m.Owner))
             .ToList();
 
-    private void AddDeadLetter(ConnectDbContext db, RunState run, ErpCustomerRecord record, string reason, DateTimeOffset now)
+    private async Task AddDeadLetterAsync(
+        ConnectDbContext db, RunState run, ErpCustomerRecord record, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Values are redacted before serialisation (JSON escaping would otherwise hide a credential from the redactor,
         // and jsonb would store it unescaped).
@@ -685,6 +762,26 @@ public sealed class SyncRunner
         }
 
         var safeReason = run.Redactor.Redact(reason, ErrorSummaryMaxLength);
+        var storedId = externalId.Length == 0 ? null : externalId;
+
+        // The same record with the same reason and change timestamp is already dead-lettered (overlap re-read, or a
+        // future-dated record seen on every run): no new row (review T06a-L3).
+        var changedAt = record.ChangedAt.ToUniversalTime();
+        var exists = await db.Database.SqlQuery<bool>(
+                $"""
+                SELECT EXISTS (
+                    SELECT 1 FROM connect.dead_letters
+                    WHERE company_id = {run.Connection.CompanyId} AND connection_id = {run.Connection.Id} AND object_type = {run.ObjectType}
+                      AND external_id IS NOT DISTINCT FROM {storedId} AND reason = {safeReason}
+                      AND (payload ->> 'changedAt')::timestamptz = {changedAt}) AS "Value"
+                """)
+            .SingleAsync(cancellationToken)
+            .ConfigureAwait(false);
+        if (exists)
+        {
+            LogDeadLetterKnown(_logger, run.Id, externalId, safeReason, null);
+            return;
+        }
 
         // Connection and run come from this run (T02 review F-6: the database does not tie them together).
         db.DeadLetters.Add(new DeadLetter
@@ -693,7 +790,7 @@ public sealed class SyncRunner
             ConnectionId = run.Connection.Id,
             SyncRunId = run.Id,
             ObjectType = run.ObjectType,
-            ExternalId = externalId.Length == 0 ? null : externalId,
+            ExternalId = storedId,
             Reason = safeReason,
             Payload = json,
             CreatedAt = now,
@@ -728,7 +825,7 @@ public sealed class SyncRunner
         var parts = new List<string>();
         for (var current = exception; current is not null && parts.Count < 4; current = current.InnerException)
         {
-            parts.Add(current is SyncConfigurationException ? current.Message : $"{current.GetType().Name}: {current.Message}");
+            parts.Add(current is SyncConfigurationException or SyncNoProgressException or SyncSystemicDatabaseException ? current.Message : $"{current.GetType().Name}: {current.Message}");
         }
 
         return string.Join(" <- ", parts);
@@ -758,6 +855,9 @@ public sealed class SyncRunner
         public DateTimeOffset? Watermark { get; set; }
 
         public bool StoppedAtLimit { get; set; }
+
+        /// <summary>A page held a record dated beyond now + the tolerance: the rest of the stream is later still.</summary>
+        public bool SawFutureRecord { get; set; }
 
         public Connection Connection { get; }
 
@@ -808,6 +908,42 @@ public sealed class SyncConfigurationException : Exception
     }
 
     public SyncConfigurationException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>The watermark cannot move and the run hit its no-progress ceiling (review T06a-2). The message holds no value.</summary>
+public sealed class SyncNoProgressException : Exception
+{
+    public SyncNoProgressException()
+    {
+    }
+
+    public SyncNoProgressException(string message)
+        : base(message)
+    {
+    }
+
+    public SyncNoProgressException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>Every record of a page failed with the same SQLSTATE (review T06a-5). The message holds no value.</summary>
+public sealed class SyncSystemicDatabaseException : Exception
+{
+    public SyncSystemicDatabaseException()
+    {
+    }
+
+    public SyncSystemicDatabaseException(string message)
+        : base(message)
+    {
+    }
+
+    public SyncSystemicDatabaseException(string message, Exception innerException)
         : base(message, innerException)
     {
     }

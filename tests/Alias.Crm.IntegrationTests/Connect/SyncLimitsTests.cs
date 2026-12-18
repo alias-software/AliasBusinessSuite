@@ -40,14 +40,15 @@ public sealed class SyncLimitsTests
         Assert.EndsWith("|F0001", watermark, StringComparison.Ordinal);
 
         // With one record per page, the second page holds only the future record: the watermark stays where it is, and
-        // the record is dead lettered again on every run until its time comes.
+        // the record fails again on every run until its time comes (one dead letter only).
         h.Options.PageSize = 1;
         var again = await h.RunToEndAsync(connection);
         Assert.Equal("partial", again.Status);
         Assert.Equal(1, again.RecordsSkipped);
         Assert.Equal(1, again.RecordsFailed);
         Assert.EndsWith("|F0001", await h.WatermarkAsync(connection), StringComparison.Ordinal);
-        Assert.Equal(2, (await h.DeadLettersAsync()).Count);
+        Assert.Single(await h.DeadLettersAsync()); // Same record, reason and timestamp: not added again (review T06a-L3).
+        Assert.Contains("already in dead letters", h.Logs.AllText, StringComparison.Ordinal);
 
         // Once the clock reaches it, the record is synced normally.
         h.Clock.Advance(TimeSpan.FromHours(1));

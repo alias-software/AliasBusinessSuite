@@ -259,6 +259,9 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
     /// <summary>The n-th call reuses the previous event id, so PostgreSQL raises a unique violation (23505).</summary>
     public int? DuplicateIdOnCall { get; set; }
 
+    /// <summary>When set, every call raises a database error with this SQLSTATE (a systemic fault, review T06a-5).</summary>
+    public string? FailEveryCallWithSqlState { get; set; }
+
     /// <summary>Runs on every call (e.g. to move a <see cref="ManualClock"/> while a page is applied).</summary>
     public Action? OnCall { get; set; }
 
@@ -268,6 +271,11 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
         ArgumentNullException.ThrowIfNull(transaction);
         OnCall?.Invoke();
         var call = Interlocked.Increment(ref _calls);
+        if (FailEveryCallWithSqlState is { } state)
+        {
+            throw new PostgresException("Simulated systemic database error.", "ERROR", "ERROR", state);
+        }
+
         if (call == FailOnCall)
         {
             throw new InvalidOperationException("Simulated audit store failure.");
