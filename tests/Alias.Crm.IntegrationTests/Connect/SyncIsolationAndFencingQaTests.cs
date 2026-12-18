@@ -53,6 +53,14 @@ public sealed class SyncIsolationAndFencingQaTests
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
         var connection = await h.ConnectionAsync();
+
+        // The held call must outlast every real-time wait below (review L-1, T06 handover §8): with the harness default
+        // CallTimeout of 5 s a slow machine would time the held attempt out and the policy would retry an unheld call,
+        // changing the scenario. The per-attempt timeout runs on the real clock (ManualClock does not override timers),
+        // so advancing the manual clock past the lease below does not fire it. The lease must outlive a fully retried
+        // call (ConnectRuntimeOptions.Validate).
+        h.Options.CallTimeout = TimeSpan.FromMinutes(2);
+        h.Options.LeaseDuration = TimeSpan.FromMinutes(7);
         var stalled = new TaskCompletionSource();
         h.Erp.Faults.HoldCalls[2] = stalled.Task;
 
