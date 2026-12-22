@@ -223,7 +223,6 @@ QA's two tests (`SyncIsolationAndFencingQaTests`, `6bcfbff`) were pulled first a
 - **M-2 (rest).** `ConnectDbContext` has no company query filter or interceptor; company scoping is per query. T06b, which adds the HTTP read paths, adds a context factory bound to `ICompanyContext` or a save/query interceptor, plus an architecture or integration test that fails on an unscoped query.
 - **F5 (rest).** A credential reference is not bound to its connection or company: any connection can name any allowed `env:` variable. T06b binds the reference per company/connection (naming convention or a lookup table approved by the architect) before a second connection exists.
 - **F8.** Re-check `is_enabled` on lease renewal (a disabled connection should stop its running sync); set lock and statement timeouts on the page transaction.
-- **F9, F11, L-4, L-5, N-2, N-3.** As listed in the review report; none blocks T06a.
 - **G2.** The run's `triggered_by` actor is passed in by the caller and not verified at this level; T06b takes it from the authenticated user (T03).
 
 **Gate for the first real adapter**
@@ -234,3 +233,44 @@ QA's two tests (`SyncIsolationAndFencingQaTests`, `6bcfbff`) were pulled first a
 
 **T05**
 - D-10 validation duplicated in the CRM port (§5 item 8) is merged with the API's validation.
+
+**Smaller review items (none blocks T06a), one line and one gate each**
+- **F9 (Info).** `MockErpAdapter()` leaves `ExpectedCredential` null, so the public constructor accepts any credential. Gate: T06b composition-root decision; the mock is registered only in Development/Test, never in a production composition.
+- **F11 (Info).** `SyncRunner` trusts `request.CompanyId` (safe at library level). Gate: T06b takes the company from `ICompanyContext`, never from the request body, with a test proving it.
+- **L-4 (Low).** The interim D-10 validation in `CrmAccountUpsertPort` is weaker than D-10 (country is any two capital letters, not ISO 3166-1; ad hoc email regex). Gate: T05 extracts one shared account-rules component that the port calls.
+- **L-5 (Low).** The adapter architecture rules are too broad: any `Alias.Connect.*` project other than Abstractions/Runtime counts as an adapter, and products are matched by the `Alias.Crm` name prefix. Gate: T06b, before any new `Alias.Connect.*` project that the host must reference; adapters are identified by an explicit naming convention or marker.
+- **N-2 (Nit).** Leases use the host clock (§5 item 7). Gate: PP-05, before several workers exist; leases are compared with the database clock (`now()`).
+- **N-3 (Nit).** `Alias.Connect.Runtime` uses `Microsoft.Extensions.Logging.Abstractions` only transitively through EF Core (DEPENDENCIES §7.8). Gate: the next package update touching EF Core or the runtime; add an explicit reference once it can be done without rewriting `src/core/**` lock files.
+
+### Lead decision: control characters
+
+C0 control characters other than tab, CR and LF (so including `\v` and `\f`), and DEL, stay rejected to dead letters (`invalid:control-character`). This is visible and conservative: nothing is silently altered in CRM, and the record can be inspected. Revisit with real ERP data (first real adapter): if a Sage source legitimately carries such characters, decide then whether to normalise them instead.
+
+## 9. Review round 2 (T06a-1..5, L3) — fixes
+
+| Item | Fix | Commit | Tests (`SyncStallTests` unless stated) |
+|---|---|---|---|
+| T06a-1 | The watermark keeps `\|external id` only when the id is plain text (no C0 control character, no DEL, no lone surrogate) and fits; otherwise the timestamp only. A poison id can never make the watermark save fail and roll back the page on every run. | `7a4ffbe` | poison id last in a page never reaches the watermark; poison id last overall stores a timestamp-only watermark and the next run does not repeat it |
+| T06a-2 | A run stops after the first page holding a future-dated record (the rest of the stream is later still). When the watermark cannot move past the run's starting timestamp, the run fails with the value-free summary "No progress possible …" after 2× `MaxRecordsPerRun` records or `MaxRunDuration`. | `7a4ffbe`, `4360a82` (test) | run stops after the first page holding a future record; stream stuck at the watermark timestamp fails at the ceiling, a further run fails the same way without skipping T010/T011, and raising the limit lets the group through (23 accounts, 23 links) |
+| T06a-3 | Lone UTF-16 surrogates in the external id, a field key or a value → dead letter `invalid:encoding` (Npgsql cannot encode them); `Clean()` replaces them with U+FFFD in the dead-letter id and payload. | `7a4ffbe` | lone surrogates in a name or an external id are dead lettered and the watermark advances |
+| T06a-4 | The run-row query at the end of a page filters on the company as well as the run id. | `7a4ffbe` | existing suite |
+| T06a-5 | When every record of a page of 2+ records fails with the same SQLSTATE, the fault is systemic (schema, constraint, permission): the page fails and rolls back instead of dead-lettering every record. | `7a4ffbe` | one SQLSTATE for every record fails the page (fault hook `RecordingAuditPort.FailEveryCallWithSqlState`) |
+| T06a-L3 | A record already dead-lettered with the same external id, reason and change timestamp is not added again (logged as `ConnectRecordDeadLetterKnown`). Round-2 fix: the check first cast `payload ->> 'changedAt'` to `timestamptz` and compared it with a `DateTimeOffset` parameter; PostgreSQL rounds the 100 ns text to microseconds while Npgsql truncates the parameter, so it missed about half the time (7 dead letters instead of 4). It now compares the jsonb value written to the payload (`payload -> 'changedAt' = CAST(@p AS jsonb)`), parameterised. | `7a4ffbe`, `f1d4598` | future-dated records: 4 dead letters after two runs; `SyncLimitsTests` future change: one dead letter across runs |
+
+The stuck-stream test first expected 23 accounts at the ceiling; 21 is correct (12 fixture accounts + T001–T009; T010 and T011 sort after the 10 records read before the ceiling). The expectation was fixed, not the code.
+
+**Actual results** (worktree, Windows 11, Docker Desktop 29.9.3, .NET SDK 10.0.404, 2026-12-22, at `4360a82`):
+
+| Command | Result |
+|---|---|
+| `dotnet build AliasBusinessSuite.slnx -c Release` | 0 warnings, 0 errors |
+| `dotnet format AliasBusinessSuite.slnx --verify-no-changes` | clean |
+| `dotnet test --project tests/Alias.Crm.IntegrationTests -c Release --no-build -- --filter-namespace Alias.Crm.IntegrationTests.Connect` | total 42, failed 0, succeeded 42, skipped 0 |
+| `dotnet test -c Release` (repo root) | **total 214, failed 0, succeeded 214, skipped 0** (integration tests 2 m 59 s on real PostgreSQL) |
+
+Not run: `scripts/ci.sh` / `scripts/ci.ps1` and a fresh-clone CI. `dotnet restore --locked-mode` fails on every branch until PR #15 (Identity.Core 10.0.15, CVE-2026-133289) is merged; no package version was changed on this branch.
+
+**Known limits**
+- A real group of records sharing one change timestamp that is larger than 2× `MaxRecordsPerRun` fails every run ("No progress possible") until the limit is raised. Nothing is skipped or lost, but the connection does not move until an administrator raises the limit.
+- The systemic SQLSTATE rule applies only to pages of 2+ records, and only when every record of the page reached the database (a page mixing validation rejects with a systemic error is dead-lettered record by record). A one-record page failing with a systemic error is dead-lettered as `database:<sqlstate>`; the next multi-record page then trips the rule.
+- No index serves the duplicate dead-letter check. It uses `ix_dead_letters_company_id_connection_id` and then filters the connection's dead letters, so each poison record costs a scan of that connection's dead letters. Not needed in M1 (mock data, a handful of rows). Needed before the first real adapter syncs real volumes, or as soon as a connection can keep more than a few thousand dead letters without purge (PP-05 retention): add `(company_id, connection_id, object_type, external_id)` in a migration owned by `database`.
