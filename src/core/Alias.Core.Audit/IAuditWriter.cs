@@ -2,9 +2,9 @@ namespace Alias.Core.Audit;
 
 /// <summary>
 /// Minimal audit writer (M1 T03; T04 completes the audit service: redaction of <c>changes</c>, client IP rule D-12,
-/// read API). Appends one row to <c>core.audit_events</c> (ADR-0006). The implementation adds the row to the request's
-/// Core unit of work and saves it: when the caller has an open transaction the row commits or rolls back with the
-/// change it describes; otherwise it is written in its own transaction (e.g. a denied request). The time is UTC from
+/// read API). Appends one row to <c>core.audit_events</c> (ADR-0006). The implementation persists only that row (it never
+/// flushes the caller's pending changes, review H-01): when the caller has an open transaction the row commits or rolls
+/// back with the change it describes; otherwise it is written in its own transaction (e.g. a denied request). The time is UTC from
 /// the host clock; the correlation id is taken from the current request when not given.
 /// The runtime role may only INSERT audit rows, so the writer never reads them back.
 /// </summary>
