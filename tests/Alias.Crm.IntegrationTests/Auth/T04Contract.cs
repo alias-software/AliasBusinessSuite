@@ -45,7 +45,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <see cref="AuditReadAction"/> success row (actor, company, <c>object_id</c> = the <c>objectId</c> filter or NULL). The
 /// company is set with <c>set_config('app.company_id', …, true)</c> inside a transaction: no pooled connection keeps it.</item>
 /// <item><b>Denial flood control</b> (S-05): key (action, actor id — or for anonymous actors the truncated client IP —,
-/// company id); at most <see cref="DenialPermitLimit"/> denial rows per key per <see cref="DenialWindow"/>; the first
+/// company id — only when it is the request's validated active company, never an id the caller is not a member of); at most <see cref="DenialPermitLimit"/> denial rows per key per <see cref="DenialWindow"/>; the first
 /// suppressed denial of a window writes one <see cref="DenialsThrottledAction"/> row (outcome <c>denied</c>, same actor id
 /// and company as the suppressed denial, <c>changes</c> = <c>{ "action": "&lt;suppressed action&gt;" }</c>); later ones
 /// in the window write nothing. Responses are unchanged. When <see cref="Settings.MaxPartitions"/> keys exist, further keys
@@ -127,6 +127,12 @@ internal static class T04Contract
 
         /// <summary>Maximum number of per-key partitions before the per-action overflow limiter applies [10000].</summary>
         public const string MaxPartitions = "Alias:Audit:DenialFloodControl:MaxPartitions";
+
+        /// <summary>
+        /// Partitions one actor may hold across companies before its further keys share one limiter per action [16]
+        /// (security hardening of S-05, lead instruction).
+        /// </summary>
+        public const string MaxPartitionsPerActor = "Alias:Audit:DenialFloodControl:MaxPartitionsPerActor";
     }
 
     /// <summary>Problem types added by T04 (same shape as <see cref="T03Contract.Problems"/>).</summary>

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
+using Alias.Core.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -20,7 +21,8 @@ namespace Alias.Core.AspNetCore.Audit;
 /// transaction when one is open;</item>
 /// <item><see cref="AppendAsync(AuditEntry, DbTransaction, CancellationToken)"/>: the given transaction and its connection;</item>
 /// <item><see cref="AppendDenialAsync"/>: a new connection from the host's data source (own transaction), the
-/// <see cref="AuditTimeouts.Denial"/> budget, and <see cref="DenialFloodControl"/>;</item>
+/// <see cref="AuditTimeouts.Denial"/> budget, and <see cref="DenialFloodControl"/> (company in the key only when it is the
+/// request's validated active company, or when there is no HTTP request);</item>
 /// <item>plain INSERT, never read back; UTC time from the DI <see cref="TimeProvider"/>; correlation id = W3C trace id of
 /// the current activity; client IP truncated per <see cref="AuditClientIpOptions"/> (null for <c>system:*</c> actors or
 /// without an HTTP request); <c>changes</c> redacted by <see cref="AuditChangesSerializer"/>.</item>
@@ -58,6 +60,8 @@ internal sealed class CoreAuditWriter : IAuditWriter
 
     private readonly AuditClientIpOptions _clientIp;
 
+    private readonly ICompanyContext _companyContext;
+
     private readonly ILogger<CoreAuditWriter> _logger;
 
     public CoreAuditWriter(
@@ -67,8 +71,10 @@ internal sealed class CoreAuditWriter : IAuditWriter
         IHttpContextAccessor http,
         ILoggerFactory loggerFactory,
         DenialFloodControl floodControl,
-        IOptions<AuditClientIpOptions> clientIp)
+        IOptions<AuditClientIpOptions> clientIp,
+        ICompanyContext companyContext)
     {
+        _companyContext = companyContext;
         _unitOfWork = unitOfWork;
         _dataSource = dataSource;
         _time = time;
@@ -102,11 +108,15 @@ internal sealed class CoreAuditWriter : IAuditWriter
             throw new ArgumentException("AppendDenialAsync writes denied or failed outcomes only.", nameof(entry));
         }
 
-        // Key: action, actor (user id; system actor name; otherwise the truncated client IP) and company.
+        // Key: action, actor (user id; system actor name; otherwise the truncated client IP) and company. Within an HTTP
+        // request the company is part of the key only when it is the validated active company: a company id the caller
+        // sent but is not a member of (core.company.access_denied) is attacker-controlled and must not create new keys.
+        // The row itself still records the attempted company.
         var actor = entry.ActorId?.ToString("N")
             ?? (IsSystemActor(entry) ? entry.ActorDisplay : "ip:" + (TruncatedRemoteIp() ?? "-"));
+        var keyCompany = _http.HttpContext is null || entry.CompanyId == _companyContext.CompanyId ? entry.CompanyId : null;
         AuditEvent row;
-        switch (_floodControl.Decide(new DenialKey(entry.Action, actor, entry.CompanyId)))
+        switch (_floodControl.Decide(new DenialKey(entry.Action, actor, keyCompany)))
         {
             case DenialDecision.Suppress:
                 return;

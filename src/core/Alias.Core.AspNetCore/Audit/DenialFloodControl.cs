@@ -26,7 +26,11 @@ internal readonly record struct DenialKey(string Action, string Actor, Guid? Com
 /// (System.Threading.RateLimiting) per <see cref="DenialKey"/>, at most <see cref="DenialFloodControlOptions.PermitLimit"/>
 /// denial rows per key per <see cref="DenialFloodControlOptions.Window"/>; a key's first window starts at its first denial.
 /// The first suppressed denial of a window yields <see cref="DenialDecision.WriteThrottled"/>, later ones
-/// <see cref="DenialDecision.Suppress"/>. At most <see cref="DenialFloodControlOptions.MaxPartitions"/> keys are kept;
+/// <see cref="DenialDecision.Suppress"/>. One actor holds at most <see cref="DenialFloodControlOptions.MaxPartitionsPerActor"/>
+/// keys: its further keys drop the company and share one limiter per action (so rotating company ids, or any other
+/// key component the caller controls, cannot multiply its limit or fill the table). The caller puts a company in the key
+/// only when it is trusted (the request's validated active company). At most
+/// <see cref="DenialFloodControlOptions.MaxPartitions"/> keys are kept;
 /// keys idle for a whole window are evicted (their window is over), and when the bound is still reached further keys share
 /// one limiter per action with the same limit and window, so memory stays bounded. Single-host state (singleton), not
 /// shared between processes. Success rows never pass through here.
@@ -38,6 +42,9 @@ internal sealed class DenialFloodControl : IDisposable
     private readonly ConcurrentDictionary<DenialKey, Partition> _partitions = new();
 
     private readonly ConcurrentDictionary<string, Partition> _overflow = new(StringComparer.Ordinal);
+
+    /// <summary>Partitions held per actor (approximate under races; only bounds memory per actor).</summary>
+    private readonly ConcurrentDictionary<string, int> _partitionsPerActor = new(StringComparer.Ordinal);
 
     private readonly object _evictionLock = new();
 
@@ -67,6 +74,7 @@ internal sealed class DenialFloodControl : IDisposable
 
         _partitions.Clear();
         _overflow.Clear();
+        _partitionsPerActor.Clear();
     }
 
     private Partition PartitionFor(DenialKey key)
@@ -74,6 +82,18 @@ internal sealed class DenialFloodControl : IDisposable
         if (_partitions.TryGetValue(key, out var existing))
         {
             return existing;
+        }
+
+        // Per-actor bound: once the actor holds its share, its new keys collapse to (action, actor) without company.
+        if (key.CompanyId is not null
+            && _partitionsPerActor.TryGetValue(key.Actor, out var held)
+            && held >= _options.MaxPartitionsPerActor)
+        {
+            key = key with { CompanyId = null };
+            if (_partitions.TryGetValue(key, out existing))
+            {
+                return existing;
+            }
         }
 
         if (_partitions.Count >= _options.MaxPartitions)
@@ -85,7 +105,11 @@ internal sealed class DenialFloodControl : IDisposable
         {
             var created = new Partition(_options);
             var stored = _partitions.GetOrAdd(key, created);
-            if (!ReferenceEquals(stored, created))
+            if (ReferenceEquals(stored, created))
+            {
+                _partitionsPerActor.AddOrUpdate(key.Actor, 1, static (_, count) => count + 1);
+            }
+            else
             {
                 created.Dispose();
             }
@@ -112,11 +136,21 @@ internal sealed class DenialFloodControl : IDisposable
             // An evicted limiter is not disposed: a concurrent caller may still hold it (it has no timer, the GC reclaims it).
             foreach (var (key, partition) in _partitions)
             {
-                if (partition.IdleFor(now) >= _options.Window)
+                if (partition.IdleFor(now) >= _options.Window
+                    && _partitions.TryRemove(new KeyValuePair<DenialKey, Partition>(key, partition)))
                 {
-                    _partitions.TryRemove(new KeyValuePair<DenialKey, Partition>(key, partition));
+                    ReleaseActorSlot(key.Actor);
                 }
             }
+        }
+    }
+
+    private void ReleaseActorSlot(string actor)
+    {
+        var remaining = _partitionsPerActor.AddOrUpdate(actor, 0, static (_, count) => Math.Max(0, count - 1));
+        if (remaining == 0)
+        {
+            _partitionsPerActor.TryRemove(new KeyValuePair<string, int>(actor, 0));
         }
     }
 

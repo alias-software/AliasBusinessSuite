@@ -94,6 +94,33 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Equal(1, control.PartitionCount);
     }
 
+    [Fact(DisplayName = "S-05 unit: one actor holds at most MaxPartitionsPerActor partitions; its further keys share one limiter per action without company")]
+    public void PerActorPartitionCap()
+    {
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 2,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 3,
+        }));
+
+        // Three companies get their own partition (one write each).
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "attacker", Guid.CreateVersion7())));
+        }
+
+        // Every further company of the same actor and action shares one capped limiter.
+        var collapsed = Enumerable.Range(0, 5).Select(_ => control.Decide(new DenialKey("a", "attacker", Guid.CreateVersion7()))).ToList();
+
+        Assert.Equal(
+            new[] { DenialDecision.Write, DenialDecision.Write, DenialDecision.WriteThrottled, DenialDecision.Suppress, DenialDecision.Suppress },
+            collapsed);
+        Assert.Equal(4, control.PartitionCount);
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "someone-else", Guid.CreateVersion7())));
+    }
+
     [Theory(DisplayName = "AT-M1-18 unit R3-1: SET or ALTER SYSTEM on session_replication_role is a violation naming the parameter")]
     [InlineData("SET")]
     [InlineData("ALTER SYSTEM")]

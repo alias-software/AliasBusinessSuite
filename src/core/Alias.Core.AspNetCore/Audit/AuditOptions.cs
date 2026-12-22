@@ -41,7 +41,13 @@ public sealed class DenialFloodControlOptions
     /// <summary>Per-key partitions kept at most; further keys share one limiter per action.</summary>
     public int MaxPartitions { get; set; } = 10_000;
 
-    internal bool IsValid() => PermitLimit >= 1 && Window > TimeSpan.Zero && MaxPartitions >= 1;
+    /// <summary>
+    /// Per-key partitions one actor may hold (across companies); further keys of that actor share one limiter per action
+    /// without company, so one principal cannot exhaust <see cref="MaxPartitions"/>.
+    /// </summary>
+    public int MaxPartitionsPerActor { get; set; } = 16;
+
+    internal bool IsValid() => PermitLimit >= 1 && Window > TimeSpan.Zero && MaxPartitions >= 1 && MaxPartitionsPerActor >= 1;
 }
 
 /// <summary>Truncation of a client address for storage (interim rule D-12).</summary>
