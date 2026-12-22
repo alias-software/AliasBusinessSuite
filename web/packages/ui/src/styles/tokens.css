@@ -259,10 +259,13 @@
   --alias-overlay-viewport-gap: 2rem;
   --alias-dialog-width: 32rem;
   --alias-drawer-width: 30.5rem;
-  /* Company switcher: width of the active company name on a phone (truncated, QA F4). */
-  --alias-switcher-name-max-width: 5.5rem;
   --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
+
+  /* Company switcher: cap of the active company name, truncated with the full name in `title` (QA F4).
+     Phone width (below 640px), then wider screens and the single-company label. */
+  --alias-company-switcher-name-max-width: 5.5rem;
+  --alias-company-switcher-name-max-width-wide: 12rem;
 
   /* Data table and mobile cards (Médina comfortable rows: 52px) */
   --alias-table-row-height: 3.25rem;

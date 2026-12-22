@@ -193,6 +193,20 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     expect(tokensCss).toMatch(/DRAFT/);
   });
 
+  it("caps the company switcher name with defined component tokens, not raw widths (review F-R2-3)", () => {
+    const switcher = read("../components/CompanySwitcher.tsx");
+    const used = [...switcher.matchAll(/max-w-\((--alias-[\w-]+)\)/g)].map((match) => match[1]);
+    expect(new Set(used)).toEqual(
+      new Set([
+        "--alias-company-switcher-name-max-width",
+        "--alias-company-switcher-name-max-width-wide",
+      ]),
+    );
+    for (const name of used) expect(declarations.has(name ?? "")).toBe(true);
+    expect(switcher).not.toMatch(/max-w-\d/);
+    expect(tokensCss).not.toMatch(/--alias-switcher-name-max-width/);
+  });
+
   it("exposes only semantic tokens to Tailwind (default palette removed)", () => {
     expect(themeCss).toMatch(/--color-\*:\s*initial/);
     for (const match of themeCss.matchAll(/--color-[\w-]+:\s*var\((--alias-[\w-]+)\)/g)) {

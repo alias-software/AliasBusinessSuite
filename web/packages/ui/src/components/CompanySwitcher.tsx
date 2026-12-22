@@ -80,7 +80,11 @@ function CompanySwitcherView({
       <span className={cn(staticClass, "text-fg")}>
         <Building2 aria-hidden="true" className="size-4 shrink-0" />
         <span className="sr-only">{t("company.current", { company: current.name })}</span>
-        <span aria-hidden="true" title={current.name} className="max-w-48 truncate">
+        <span
+          aria-hidden="true"
+          title={current.name}
+          className="max-w-(--alias-company-switcher-name-max-width-wide) truncate"
+        >
           {current.name}
         </span>
       </span>
@@ -104,7 +108,7 @@ function CompanySwitcherView({
           {/* Visible at every width (QA F4): on a phone the active company is truncated, never hidden. */}
           <span
             title={currentName}
-            className="max-w-(--alias-switcher-name-max-width) truncate sm:max-w-48"
+            className="max-w-(--alias-company-switcher-name-max-width) truncate sm:max-w-(--alias-company-switcher-name-max-width-wide)"
           >
             {currentName}
           </span>
