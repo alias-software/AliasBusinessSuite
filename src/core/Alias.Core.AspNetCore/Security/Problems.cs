@@ -60,6 +60,18 @@ internal static class Problems
     public static IResult UnsupportedMediaType() =>
         Create(StatusCodes.Status415UnsupportedMediaType, "unsupported-media-type", "The request body must be JSON.", "request.unsupported_media_type");
 
+    /// <summary>400 <c>validation-failed</c> for one request field (ADR-0008: field path plus message key).</summary>
+    public static IResult ValidationFailed(string field, string messageKey) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status400BadRequest,
+            title: "Invalid request.",
+            type: TypePrefix + "validation-failed",
+            extensions: new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["messageKey"] = messageKey,
+                ["errors"] = new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = new[] { messageKey } },
+            });
+
     public static IResult NotFound() =>
         Create(StatusCodes.Status404NotFound, "not-found", "Not found.", "resource.not_found");
 
