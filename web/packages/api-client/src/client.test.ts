@@ -403,6 +403,44 @@ describe("antiforgery retry only on the antiforgery-invalid slug (T03 contract)"
     expect((await caught(client.listAccounts({}))).kind).toBe("validation");
     expect(calls).toHaveLength(1);
   });
+
+  // Review round 4 N-1: refresh + retry only where a token was sent (state-changing, not sign-in).
+  const antiforgeryRejected = () =>
+    problem(400, { type: "/problems/antiforgery-invalid", messageKey: "auth.antiforgery_invalid" });
+
+  it("does not refresh or retry when the sign-in request gets antiforgery-invalid (N-1)", async () => {
+    const { fetch, calls } = scripted(antiforgeryRejected());
+    const error = await caught(
+      createApiClient({ fetch }).login({ userName: "a@b.ma", password: "p" }),
+    );
+    expect(error.kind).toBe("antiforgery");
+    expect(calls.map((call) => call.url)).toEqual(["/api/v1/auth/login"]);
+  });
+
+  it("does not refresh or retry when a GET gets antiforgery-invalid (N-1)", async () => {
+    const { fetch, calls } = scripted(antiforgeryRejected());
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    expect((await caught(client.listAccounts({}))).kind).toBe("antiforgery");
+    expect(calls.map((call) => call.url)).toEqual(["/api/v1/crm/accounts?page=1&pageSize=25"]);
+  });
+
+  it("still refreshes and retries sign-out (state-changing, not sign-in) once (N-1)", async () => {
+    const { fetch, calls } = scripted(
+      json(200, token),
+      antiforgeryRejected(),
+      json(200, { ...token, requestToken: "af-2" }),
+      noContent(),
+    );
+    await createApiClient({ fetch }).logout();
+    expect(calls.map((call) => call.url)).toEqual([
+      "/api/v1/auth/antiforgery",
+      "/api/v1/auth/logout",
+      "/api/v1/auth/antiforgery",
+      "/api/v1/auth/logout",
+    ]);
+    expect(calls[3]?.headers.get("X-XSRF-TOKEN")).toBe("af-2");
+  });
 });
 
 describe("problem type slugs (T03 host and framework problems)", () => {

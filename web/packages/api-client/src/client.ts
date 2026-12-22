@@ -85,6 +85,11 @@ interface SendOptions<T> {
 
 const stateChanging = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/** A request that carries the antiforgery token: state-changing, except sign-in (no session yet). */
+function sendsAntiforgery(request: { readonly method: string; readonly login?: boolean }): boolean {
+  return stateChanging.has(request.method) && request.login !== true;
+}
+
 // Headers the client sets itself: an antiforgery header name equal to one of them would overwrite it (or be
 // overwritten), e.g. a token sent as `X-Alias-Company` (review S4).
 const reservedHeaders = new Set(
@@ -133,7 +138,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (request.idempotencyKey !== undefined) {
       headers.set(idempotencyHeader, request.idempotencyKey);
     }
-    if (stateChanging.has(request.method) && !request.login) {
+    if (sendsAntiforgery(request)) {
       const { header, token } = await antiforgeryToken(request.signal);
       headers.set(header, token);
     }
@@ -178,8 +183,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     // (validation-failed, company-header-invalid, bad-request, no type…) goes to the caller unchanged.
     if (kind === "antiforgery") {
       antiforgery = undefined;
-      // The token may have expired (new key ring, other tab signed in again): fetch a new one, once.
-      if (antiforgeryRetry) return send(request, false);
+      // The token may have expired (new key ring, other tab signed in again): fetch a new one, once —
+      // only for a request that sent one (state-changing, not sign-in; review round 4 N-1).
+      if (antiforgeryRetry && sendsAntiforgery(request)) return send(request, false);
     }
     if (kind === "unauthenticated") {
       antiforgery = undefined;
