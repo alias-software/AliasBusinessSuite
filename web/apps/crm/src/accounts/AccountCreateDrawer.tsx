@@ -24,7 +24,7 @@ import {
   type FieldError,
 } from "@alias/ui";
 import { CircleAlert, Plus } from "lucide-react";
-import { useId, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { toFieldError } from "../messages";
 import { useSession } from "../session/session-context";
 import { useCountryOptions } from "./country";
@@ -44,7 +44,11 @@ function fieldErrorsFrom(errors: readonly ProblemFieldError[]): FieldErrors {
 
 export interface AccountCreateDrawerProps {
   readonly onClose: () => void;
-  readonly onCreated: (account: Account) => void;
+  /**
+   * The account was created. `closed`: this sheet was closed while the request was in flight (the user may be
+   * elsewhere now, or in a new create sheet with a new draft), so the page must not navigate (review N3).
+   */
+  readonly onCreated: (account: Account, outcome: { readonly closed: boolean }) => void;
 }
 
 /**
@@ -64,6 +68,17 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
   const [busy, setBusy] = useState(false);
   const [attempt] = useState(() => createIdempotentAttempt());
   const controls = useRef<Partial<Record<AccountField, HTMLInputElement | HTMLSelectElement>>>({});
+  // The sheet opens on the first field (the form is its purpose), through the drawer's initial focus and not
+  // `autoFocus`, so the drawer records the opener and returns focus to it on close (review F-R2-1).
+  const nameField = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
+  // This sheet instance is still open (mounted): a create that completes after it closed belongs to no sheet.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const focusFirstInvalid = (invalid: FieldErrors) => {
     const first = accountFields.find((field) => invalid[field]);
@@ -90,7 +105,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
     try {
       const account = await api.createAccount(body, { idempotencyKey: attempt.keyFor(body) });
       attempt.settle();
-      onCreated(account);
+      onCreated(account, { closed: !open.current });
     } catch (error) {
       setBusy(false);
       if (!isApiError(error)) {
@@ -152,6 +167,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
     ref: (element: HTMLInputElement | HTMLSelectElement | null) => {
       if (element) controls.current[field] = element;
       else Reflect.deleteProperty(controls.current, field);
+      if (field === "name") nameField.current = element;
     },
     name: field,
     value: draft[field],
@@ -179,6 +195,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
       <DrawerContent
         title={t("accounts.create.title")}
         description={t("accounts.create.description")}
+        initialFocusRef={nameField}
         footer={
           <>
             <DrawerClose asChild>
@@ -228,10 +245,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
           </div>
 
           <Field label={t("accounts.fields.name")} error={errors.name} required>
-            {(control) => (
-              // The drawer opens on the first field (the form is the purpose of the sheet).
-              <Input {...control} {...bind("name")} autoComplete="organization" autoFocus />
-            )}
+            {(control) => <Input {...control} {...bind("name")} autoComplete="organization" />}
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field

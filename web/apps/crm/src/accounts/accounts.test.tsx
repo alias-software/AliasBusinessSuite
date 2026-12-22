@@ -246,6 +246,75 @@ describe("create drawer (M1 §3)", () => {
     expect(window.location.pathname).toBe("/accounts");
   });
 
+  it.each([
+    ["Escape", "{Escape}"],
+    ["Annuler", null],
+  ])(
+    "returns focus to the 'Nouveau compte' link after closing with %s (review F-R2-1)",
+    async (_label, key) => {
+      const { user } = renderApp({ signedInAs: demoUsers.rep });
+      await findAccountsTable();
+      const link = only(screen.getAllByRole("link", { name: "Nouveau compte" })[0]);
+      link.focus();
+      await user.keyboard("{Enter}");
+      const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(within(dialog).getByLabelText(/Raison sociale/));
+      });
+      if (key) await user.keyboard(key);
+      else await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      await waitFor(() => {
+        expect(document.activeElement).toBe(link);
+      });
+    },
+  );
+
+  it("returns focus to the 'Nouveau compte' link after a successful create (review F-R2-1)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const link = only(screen.getAllByRole("link", { name: "Nouveau compte" })[0]);
+    link.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Focus Retour SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(await screen.findByText("Compte « Focus Retour SARL » créé")).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(link);
+    });
+  });
+
+  it("keeps a new create sheet open when an earlier, closed create completes (review N3)", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ method: "POST", path: "/crm/accounts" });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Premier Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await user.click(only(screen.getAllByRole("link", { name: "Nouveau compte" })[0]));
+    const second = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Second Client SARL");
+    act(() => {
+      held.release();
+    });
+    expect(await screen.findByText("Compte « Premier Client SARL » créé")).toBeTruthy();
+    expect(window.location.pathname).toBe("/accounts/new");
+    expect(screen.getByRole("dialog", { name: "Nouveau compte client" })).toBe(second);
+    expect(within(second).getByLabelText<HTMLInputElement>(/Raison sociale/).value).toBe(
+      "Second Client SARL",
+    );
+  });
+
   it("checks every §3 rule before sending and focuses the first invalid field", async () => {
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
     const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });

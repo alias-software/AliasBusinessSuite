@@ -1,7 +1,7 @@
 // T07b/T08 additions to the design system: sign-out in the user menu, leading media in the drawer header,
 // focus return to the element that opened a route-driven drawer.
 import { screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
@@ -225,5 +225,57 @@ describe("CompanySwitcher — active company visible on a phone (QA F4)", () => 
     expect(name.className).not.toMatch(/(^|\s)hidden(\s|$)/);
     expect(name.className).toMatch(/\btruncate\b/);
     expect(name.getAttribute("title")).toBe("Atlas Démo SARL");
+  });
+});
+
+function RouteFormDrawer() {
+  // Like the CRM create sheet: route-opened (no DrawerTrigger), opens on a form field, closing unmounts it.
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Nouveau compte
+      </button>
+      {open ? (
+        <Drawer
+          open
+          onOpenChange={(next) => {
+            if (!next) setOpen(false);
+          }}
+        >
+          <DrawerContent title="Nouveau compte client" initialFocusRef={field}>
+            <button type="button">Avant</button>
+            <label>
+              Raison sociale
+              <input ref={field} />
+            </label>
+          </DrawerContent>
+        </Drawer>
+      ) : null}
+    </>
+  );
+}
+
+describe("DrawerContent — initial focus (review F-R2-1)", () => {
+  it("opens on the initial-focus element and still returns focus to the opener on close", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(<RouteFormDrawer />);
+    const opener = screen.getByRole("button", { name: "Nouveau compte" });
+    opener.focus();
+    await user.keyboard("{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "Nouveau compte client" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(within(dialog).getByLabelText("Raison sociale"));
+    });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
   });
 });

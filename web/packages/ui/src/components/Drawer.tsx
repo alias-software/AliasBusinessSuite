@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "../cn";
 import { overlayClassName } from "./Dialog";
 import { IconButton } from "./IconButton";
@@ -23,6 +23,13 @@ export interface DrawerContentProps {
   readonly footer?: ReactNode;
   readonly className?: string;
   readonly children?: ReactNode;
+  /**
+   * Element to focus when the sheet opens (e.g. a form's first field); default: the first focusable element.
+   * Use this instead of `autoFocus` inside the sheet: an element that is already focused when the sheet mounts
+   * stops Radix from announcing the open, so the opener is not recorded and focus falls to the page body on
+   * close (review F-R2-1).
+   */
+  readonly initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 // Mobile: full-height sheet on the edge. From the tablet width up (Médina): a floating sheet inset from the
@@ -46,13 +53,19 @@ export function DrawerContent({
   footer,
   className,
   children,
+  initialFocusRef,
 }: DrawerContentProps) {
   const { t } = useTranslation("ui");
   // Recorded when the sheet opens, not when this component mounts: a sheet that stays mounted while closed
   // (the AppShell mobile menu) would otherwise return focus to whatever was focused at mount (review L1).
   const opener = useRef<Element | null>(null);
-  const recordOpener = () => {
+  const openFocus = (event: Event) => {
     opener.current = document.activeElement;
+    const initial = initialFocusRef?.current;
+    if (initial) {
+      event.preventDefault();
+      initial.focus();
+    }
   };
   const returnFocus = (event: Event) => {
     const element = opener.current;
@@ -74,7 +87,7 @@ export function DrawerContent({
           className,
         )}
         {...(description ? {} : { "aria-describedby": undefined })}
-        onOpenAutoFocus={recordOpener}
+        onOpenAutoFocus={openFocus}
         onCloseAutoFocus={returnFocus}
       >
         <ZelligeStrip />

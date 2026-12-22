@@ -18,7 +18,7 @@ import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useResource } from "../data/useResource";
 import { Link } from "../Router";
-import { parseRoute, paths, useRouter } from "../routes";
+import { paths, useRouter } from "../routes";
 import { useSession } from "../session/session-context";
 import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { AccountCreateDrawer } from "./AccountCreateDrawer";
@@ -376,11 +376,11 @@ function AccountsList() {
       {route.name === "account-new" ? (
         <AccountCreateDrawer
           onClose={backToList}
-          onCreated={(account) => {
+          onCreated={(account, { closed }) => {
             setJustCreated(account);
-            // Closed while the create was in flight (the user may be elsewhere now): stay there (review nit).
-            if (parseRoute(window.location.pathname).name === "account-new")
-              navigate(paths.accounts);
+            // Closed while the create was in flight: the user may be elsewhere now, or in a new create sheet with a
+            // new draft; stay there (review nit, N3).
+            if (!closed) navigate(paths.accounts);
             reload();
             toast.show({
               tone: "success",
