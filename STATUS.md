@@ -80,6 +80,25 @@
 - **PR #19 opened** (`ci/minimatch-eslint` → base `ci/cross-spawn-7.1.2`, stacked on #15): eslint 10.16.0 + typescript-eslint 8.74.0 resolve minimatch 11.0.11; EX-03 closed; no overrides. Local fresh-clone `ci.sh`: restore, build, `dotnet test -c Release` 128/0 PASS, then interrupted during `pnpm install` (session end), so web and scanner gates were not completed locally; GitHub CI on #19 is authoritative.
 - **Dispatched:** T06a fix round 3 (integration: S-1, S-2, M-1, S-3 note, L-2, S-4, N-1, N-2); T03 round-3 code re-review and security re-check; T08 round-3 code re-review and QA browser re-check (dev server :5191).
 - **Push hook:** after three automated-review passes, `guard-commands.mjs` silently allows only an unquoted `git [-C dir] push [-q|-u|-v] origin <non-main branch>`; every other push form, remote change and sensitive `git config` write asks (ba1f31f; hook self-test 259 passed, 3 pre-existing estimator failures).
+- **PR #19 GitHub CI: "deterministic gates" PASS (4m36s, run 51155682916).** Merge order for the owner: #15, then #19 (rebased onto main by then), then #13.
+- **D-34 (lead, 2026-12-22): every server wire `messageKey` is dotted snake_case, including field-level keys.** In the T05 PR, rename these 5 wire keys in `serverMessageKeys` (`web/packages/api-client/src/contract.ts`) together with the server side: `validation.minLength`→`validation.min_length`, `validation.maxLength`→`validation.max_length`, `validation.countryCode`→`validation.country_code`, `validation.pageSize`→`validation.page_size`, `crm.accounts.codeDuplicate`→`crm.accounts.code_duplicate`. The client translation keys stay camelCase (`messages.ts` maps wire key to translation key). The fake's inconsistent 409 (T08 L-1) is fixed in the same PR. Why: one canonical rule for the whole contract, as T03 established; the mapping layer keeps the change to wire keys and tests.
+- **Docker** was down again after the restart. Both T03 reviewers lost the 212 integration tests to the Docker named pipe. Docker Desktop restarted, engine 29.9.3; the T06a agent was told.
+- **T03 round 3 reviews: security APPROVE, code APPROVE** (condition: full run with Docker up; lead run in progress). All round-2 items (H-1/F1, H-2/F2, L-1/F4, L-2/F3, Nit-1, Nit-2, F5) closed in code. Follow-ups, none blocking, to do in T04 (audit service):
+  - R3-1 Low: the startup check does not refuse `has_parameter_privilege('session_replication_role','SET')` or `'ALTER SYSTEM'`. A drifted grant would let the runtime role disable company-id and audit triggers for its session.
+  - R3-2 Info: no test for invalid UTF-8 or an unpaired surrogate inside the login JSON.
+  - R3-3 Info: the `LoginRequest` record's `ToString()` includes the password; redact it.
+  - N-1: replace the `NOT LIKE 'pg\_%'` filter (depends on `standard_conforming_strings`) with `starts_with`.
+  - N-2: add an exact 8192/8193 boundary test.
+  - Reviewers ran: Release build 0/0; non-integration tests 76/76.
+- **T08 round 3 code review: APPROVE WITH NITS.** All seven round-2 items closed. Lead runs: `pnpm run format:check` PASS (blocked for the read-only reviewer). Reviewer runs: lint, typecheck, build (check-dist PASS) all exit 0; tests 624/0.
+  - L-1 is covered by D-34.
+  - Nits, to fold into the next T08/T09 touch:
+    - N-1: retry on antiforgery only for state-changing, non-login requests.
+    - N-2: the fake compares company ids with inconsistent case.
+    - N-3: `finiteNumber` accepts hex, exponent and negative values.
+    - N-4: the fake returns 404 where the framework returns 405.
+    - N-5: the T08 handover header is stale.
+  - The QA browser re-check is still running.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
