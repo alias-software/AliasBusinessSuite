@@ -153,6 +153,11 @@
   - Implementer's browser checks: 30 geometry runs, keyboard checks, 36 axe runs with 0 violations of any impact.
   - **Owner question:** below 640 px the active company shows as initials, so two companies with the same initials look alike until the menu opens. The pattern needs the owner's approval as a representative screen.
   - Code re-review and QA browser re-check dispatched.
+- **CI incident (22 Dec evening):** #20 and #21 failed **gitleaks**, which scans the history of all refs. It flagged 2 `generic-api-key` matches on the pushed T04 branch: QA's synthetic test literals in `tests/Alias.Core.Tests/LoginRequestTests.cs:14` (8518d31) and `tests/Alias.Crm.IntegrationTests/Audit/AuditChangesRedactionTests.cs:72` (8cc9bb5d). They are not real secrets. The lead reproduced the result with the pinned image locally.
+  - Action: the remote `m1/04-audit` was deleted; local commits are kept in `.claude/worktrees/m1-04`.
+  - The backend agent was told not to push and to rebuild those values at runtime.
+  - The lead will rewrite the two earlier commits before re-pushing. #20 CI was re-run.
+- **#21 locked restore failed after #17 merged** (Npgsql/Testcontainers/xunit bumps). T06a was rebased onto main, and only the `Alias.Connect.Tests` lock file was refreshed (caf0d52). Locked restore OK, build 0/0, `dotnet test -c Release` **230/0/0**. Pushed with lease and if-includes.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
