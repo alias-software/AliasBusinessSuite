@@ -98,6 +98,26 @@ public sealed class SyncStallTests
         Assert.StartsWith("No progress possible", last.ErrorSummary, StringComparison.Ordinal);
         Assert.DoesNotContain("T0", last.ErrorSummary, StringComparison.Ordinal);
         Assert.DoesNotContain(h.Credential, last.ErrorSummary, StringComparison.Ordinal);
+
+        // The 08:12 group (C0012, T001–T011) sorts by external id. Run 4 reads two pages (C0012, T001–T004; T005–T009)
+        // and stops at the ceiling of 10, so T010 and T011 are never reached: 12 fixture accounts + T001–T009 = 21, each
+        // linked once (no duplicate from the re-read of C0012 and T001).
+        Assert.Equal(21, await h.AccountCountAsync());
+        Assert.Equal(21, await h.LinkCountAsync(connection));
+        Assert.Equal("2026-11-02T08:12:00.0000000+00:00|T009", await h.WatermarkAsync(connection));
+
+        // A further run fails the same way and creates nothing: the watermark timestamp never moves past the group, so
+        // T010 and T011 are not silently skipped; the run keeps failing visibly until the record limit is raised.
+        var after = await h.RunToEndAsync(connection);
+        Assert.Equal("failed", after.Status);
+        Assert.StartsWith("No progress possible", after.ErrorSummary, StringComparison.Ordinal);
+        Assert.Equal(21, await h.AccountCountAsync());
+        Assert.Equal("2026-11-02T08:12:00.0000000+00:00|T009", await h.WatermarkAsync(connection));
+
+        // Raising the limit lets the group through in one run.
+        h.Options.MaxRecordsPerRun = 20;
+        var raised = await h.RunToEndAsync(connection);
+        Assert.Equal("succeeded", raised.Status);
         Assert.Equal(23, await h.AccountCountAsync());
         Assert.Equal(23, await h.LinkCountAsync(connection));
     }
