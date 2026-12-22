@@ -37,6 +37,7 @@ function StartupFrame({ children }: { readonly children: ReactNode }) {
   );
 }
 
+/** Unknown path (QA round 4 L2: an h1, like the crash screen). */
 function NotFound() {
   const { t } = useTranslation("crm");
   useEffect(() => {
@@ -44,6 +45,7 @@ function NotFound() {
   }, [t]);
   return (
     <EmptyState
+      headingLevel={1}
       icon={Compass}
       title={t("notFound.title")}
       description={t("notFound.text")}
@@ -52,6 +54,21 @@ function NotFound() {
           <Link to={paths.accounts}>{t("notFound.back")}</Link>
         </Button>
       }
+    />
+  );
+}
+
+/** Signed in, but no company membership (QA round 4 L2: the page has an h1 and its own title). */
+function NoCompany() {
+  const { t } = useTranslation("crm");
+  useEffect(() => {
+    document.title = t("company.noneDocumentTitle");
+  }, [t]);
+  return (
+    <PermissionDenied
+      headingLevel={1}
+      title={t("company.noneTitle")}
+      description={t("company.noneText")}
     />
   );
 }
@@ -99,7 +116,7 @@ function Root() {
             // Remounted per company: nothing loaded for one company is ever shown under another.
             <Page key={activeCompany.companyId} />
           ) : (
-            <PermissionDenied title={t("company.noneTitle")} description={t("company.noneText")} />
+            <NoCompany />
           )}
         </CrmShell>
       );

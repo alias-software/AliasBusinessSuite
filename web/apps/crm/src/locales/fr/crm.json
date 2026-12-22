@@ -42,7 +42,8 @@
   "company": {
     "switched": "Société active : {{company}}",
     "noneTitle": "Aucune société associée",
-    "noneText": "Votre compte n'est rattaché à aucune société. Demandez à l'administrateur de vous y donner accès."
+    "noneText": "Votre compte n'est rattaché à aucune société. Demandez à l'administrateur de vous y donner accès.",
+    "noneDocumentTitle": "Aucune société associée | ALIAS CRM"
   },
   "notFound": {
     "title": "Page introuvable",

@@ -42,7 +42,8 @@
   "company": {
     "switched": "Active company: {{company}}",
     "noneTitle": "No company assigned",
-    "noneText": "Your account is not linked to any company. Ask your administrator to give you access."
+    "noneText": "Your account is not linked to any company. Ask your administrator to give you access.",
+    "noneDocumentTitle": "No company assigned | ALIAS CRM"
   },
   "notFound": {
     "title": "Page not found",

@@ -347,4 +347,33 @@ describe("shell", () => {
     renderApp({ signedInAs: demoUsers.none });
     expect(await screen.findByRole("heading", { name: "Aucune société associée" })).toBeTruthy();
   });
+
+  // QA round 4 L2 (axe page-has-heading-one): each full-page state has an h1 and its own title.
+  it.each([
+    ["fr", "Page introuvable", "Page introuvable | ALIAS CRM"],
+    ["en", "Page not found", "Page not found | ALIAS CRM"],
+    ["ar", "الصفحة غير موجودة", "الصفحة غير موجودة | ALIAS CRM"],
+  ] as const)(
+    "[%s] the not-found page has an h1 and a localized title",
+    async (locale, h1, title) => {
+      renderApp({ signedInAs: demoUsers.rep, path: "/nowhere", locale });
+      expect(await screen.findByRole("heading", { level: 1, name: h1 })).toBeTruthy();
+      expect(document.title).toBe(title);
+      await expectNoSeriousA11yViolations();
+    },
+  );
+
+  it.each([
+    ["fr", "Aucune société associée", "Aucune société associée | ALIAS CRM"],
+    ["en", "No company assigned", "No company assigned | ALIAS CRM"],
+    ["ar", "لا توجد شركة مرتبطة", "لا توجد شركة مرتبطة | ALIAS CRM"],
+  ] as const)(
+    "[%s] the no-company page has an h1 and a localized title",
+    async (locale, h1, title) => {
+      renderApp({ signedInAs: demoUsers.none, locale });
+      expect(await screen.findByRole("heading", { level: 1, name: h1 })).toBeTruthy();
+      expect(document.title).toBe(title);
+      await expectNoSeriousA11yViolations();
+    },
+  );
 });
