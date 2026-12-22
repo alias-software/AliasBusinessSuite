@@ -138,7 +138,10 @@
   - 5b1ec16: L-C, a one-record constraint gives a `partial` run; the test fails if the systemic rule is weakened.
   - 2381dd8: handover §10/§11 with the dead-letter-growth correction and gates (HMAC digest or cap before any scheduled trigger; R3-I1 before the first real adapter).
   - Results: format clean, build 0/0, `dotnet test -c Release` **230/0/0**. Local `ci.sh` 6 of 19 not passed, all environmental: Node drift, and gitleaks/trivy×2/sbom cannot run from a worktree; the Semgrep registry did not resolve.
-  - Code review of round 4 is running.
+  - **Code review of round 4: APPROVE.** Reviewer runs: locked restore OK, build 0/0, Connect 54/0. **PR #21 opened.**
+    - **T05 input (R4-L1):** the accounts API must reuse the code-point length rules. Move the M1 §3 account rules into one `Alias.Crm.Accounts` rule set used by both the port and T05, and add a T05 test with U+20000 cases.
+    - R4-N1: no astral boundary tests yet for code and phone.
+    - R4-N2: assert `server_encoding = UTF8` in the provisioner or the migration tests and in the deployment docs.
 - **T04 QA tests-first done** (7 commits, now 8518d31 after a rebase onto the rebased T03). 372 total: 301 pass (all 288 existing plus 13 guards), 71 new tests fail for the intended reasons; no compile or fixture errors. R3-2 could not be reproduced and is kept as a guard.
   - Lead decisions on QA's 10 open points are in the backend brief: guard before EF's key-change exception; IP formats; ClientIp service-only; the truncation shape; the secret-name net; flood-control details; `validation.page`/`validation.object_id` (D-34 casing); default pageSize per ADR-0008 or 50; redaction unit tests; R3-1, R3-3 and the T03 N-1 `starts_with` fix in T04.
   - **Backend implementation dispatched.**
