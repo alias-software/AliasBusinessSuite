@@ -73,8 +73,9 @@ const ask = [
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
-  [g(String.raw`remote\s+(?:add|set-url|rename|set-branches)\b`), "changes git remotes"],
-  [g(String.raw`config\b[^\n]*\b(?:remote|url|branch|push|include|includeIf|credential)\.[^\s=]+|config\b[^\n]*\bcore\.(?:sshCommand|hooksPath|askPass|gitProxy)\b`), "git config write that can change push destination, credentials or hooks"],
+  // Broad detection (any git spelling or global options before the subcommand); false positives only prompt.
+  [/git[\s\S]*\bremote\b[\s\S]*\b(?:add|set-url|rename|set-branches)\b/i, "changes git remotes"],
+  [/git[\s\S]*\bconfig\b[\s\S]*\b(?:(?:remote|url|branch|push|include|includeIf|credential)\.\S|core\.(?:sshCommand|hooksPath|askPass|gitProxy)\b)/i, "git config write that can change push destination, credentials or hooks"],
   [/\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\b/i, "destructive SQL"],
   [/\bdotnet\s+ef\s+database\s+drop\b/i, "drops a database"],
   [/\b(?:npm|pnpm|yarn)\s+(?:publish|login|adduser)\b|\bdotnet\s+nuget\s+push\b/i, "publishing a package (outward-facing)"],
@@ -87,29 +88,34 @@ const ask = [
 ];
 for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — human confirmation required`);
 
-// Push allow-list: broad detection, narrow approval. Any simple command that names git (git, git.exe, quoted) and the
-// word push or send-pack asks, unless the whole simple command (after removing redirections) is exactly
-//   git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]... origin <branch>
-// where <branch> is a plain name, not main/master/HEAD and not refs/... or heads/... . Global options (-c, -P,
-// --git-dir, --config-env), env prefixes, URLs, paths, refspecs with ':' or '+', other flags and quoting all ask.
-// A GIT_* environment assignment anywhere in a pushing command also asks. False positives (e.g. "push" inside a
-// commit message in the same command line) only produce a prompt.
-const MENTIONS_PUSH = /git(?:\.exe)?["']?[\s\S]*\b(?:push|send-pack)\b/i;
+// Push allow-list: broad detection, narrow approval, fail closed. If the raw command names git (git, git.exe,
+// quoted) and the word push or send-pack anywhere, it asks unless ALL of these hold:
+//   - no quotes, backticks, backslashes, $ expansion, parentheses or newlines anywhere in the command
+//     (no quote-aware parsing is attempted: any of these simply asks);
+//   - no GIT_* environment assignment;
+//   - after removing redirections (targets stop at shell metacharacters), every ;/&/|-separated segment that
+//     contains push or send-pack is exactly: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
+//     origin <branch>, with <branch> a plain name, not main/master/HEAD, not refs/... or heads/..., no "..".
+// False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
+const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
 if (MENTIONS_PUSH.test(cmd)) {
-  if (/\bGIT_[A-Z0-9_]+\s*=|\$env:GIT_/i.test(cmd)) out("ask", "push with a GIT_* environment variable — human confirmation required");
+  const ASK_PUSH = "push outside the allow-list; only an unquoted `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required";
+  if (/["'`\\$()\r\n]/.test(cmd)) out("ask", ASK_PUSH + " (quoting, expansion or line breaks present)");
+  if (/\bGIT_[A-Z0-9_]+\s*=/i.test(cmd)) out("ask", "push with a GIT_* environment variable — human confirmation required");
+  const T = String.raw`[^\s;&|<>()]+`;
   const stripped = cmd
     .replace(/\d*>&\d+/g, " ")
-    .replace(/&>>?\s*\S+/g, " ")
-    .replace(/\d*>>?\s*\S+/g, " ")
-    .replace(/\d*<\s*\S+/g, " ");
+    .replace(new RegExp(String.raw`&>>?\s*` + T, "g"), " ")
+    .replace(new RegExp(String.raw`\d*>>?\s*` + T, "g"), " ")
+    .replace(new RegExp(String.raw`\d*<\s*` + T, "g"), " ");
   const SAFE_PUSH =
-    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/\\:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s*$/;
-  for (const seg of stripped.split(/&&|\|\||[;&|\n]/)) {
-    if (!/git/i.test(seg) || !/\b(?:push|send-pack)\b/i.test(seg)) continue;
+    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s*$/;
+  for (const seg of stripped.split(/[;&|]/)) {
+    if (!/\b(?:push|send-pack)\b/i.test(seg)) continue;
     const m = SAFE_PUSH.exec(seg);
     const branch = m?.[1] ?? "";
     if (!m || /^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes(".."))
-      out("ask", "push outside the allow-list; only `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required");
+      out("ask", ASK_PUSH);
   }
 }
 
