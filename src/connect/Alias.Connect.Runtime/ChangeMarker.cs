@@ -5,20 +5,25 @@ namespace Alias.Connect.Runtime;
 
 /// <summary>
 /// Text form of a watermark in <c>connect.sync_watermarks.change_marker</c>: the UTC change timestamp (round-trip
-/// format) and, when it fits the column and is plain text (no control character, no lone surrogate: review T06a-1),
-/// <c>|external id</c> of the last record processed, for diagnosis only. Only the timestamp is read
-/// back: the next run reads changes <b>at or after</b> it (overlap, ADR-0007), so records sharing that timestamp are
-/// read again and applied idempotently rather than lost.
+/// format) and, only when the caller allows it, <c>|external id</c> of the last record processed, for diagnosis only.
+/// Only the timestamp is read back: the next run reads changes <b>at or after</b> it (overlap, ADR-0007), so records
+/// sharing that timestamp are read again and applied idempotently rather than lost; within a run the cursor is kept in
+/// memory. The id is therefore never needed for resume. It is written only for a record that was applied to CRM, that
+/// the credential redactor does not flag (review round 3, S-1), that is plain text (review T06a-1) and that fits.
 /// </summary>
 internal static class ChangeMarker
 {
     public const int MaxLength = 200;
 
-    public static string Format(ErpChangeCursor cursor)
+    /// <param name="cursor">The last record that moves the watermark.</param>
+    /// <param name="includeId">
+    /// False when the record was rejected (dead letter) or its id carries the credential: such an id must never be stored.
+    /// </param>
+    public static string Format(ErpChangeCursor cursor, bool includeId)
     {
         var timestamp = cursor.ChangedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         var id = cursor.ExternalId;
-        if (id is null || !TextChecks.IsPlainText(id))
+        if (!includeId || string.IsNullOrEmpty(id) || !TextChecks.IsPlainText(id))
         {
             // A poison id must never make the watermark save fail: that would roll back the page on every run.
             return timestamp;

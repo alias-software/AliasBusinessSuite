@@ -346,8 +346,10 @@ public sealed class SyncRunner
         var latestAccepted = now + _options.FutureChangeTolerance;
         var counts = new Counts();
         var databaseFailures = new List<string>();
-        foreach (var record in records)
+        var applied = new bool[records.Count];
+        for (var index = 0; index < records.Count; index++)
         {
+            var record = records[index];
             counts.Read++;
             if (RecordProblem(record, run.Redactor, latestAccepted) is { } problem)
             {
@@ -395,13 +397,16 @@ public sealed class SyncRunner
                         UpdatedAt = now,
                     });
                     counts.Created++;
+                    applied[index] = true;
                     break;
                 case AccountUpsertOutcome.Updated:
                     link!.UpdatedAt = now;
                     counts.Updated++;
+                    applied[index] = true;
                     break;
                 case AccountUpsertOutcome.Unchanged:
                     counts.Skipped++;
+                    applied[index] = true;
                     break;
                 default:
                     await transaction.RollbackAsync(RecordSavepoint, cancellationToken).ConfigureAwait(false);
@@ -436,11 +441,13 @@ public sealed class SyncRunner
         }
 
         ErpChangeCursor? last = null;
+        var lastApplied = false;
         for (var i = records.Count - 1; i >= 0 && last is null; i--)
         {
             if (records[i].ChangedAt <= latestAccepted)
             {
                 last = records[i].Cursor;
+                lastApplied = applied[i];
             }
         }
 
@@ -451,7 +458,9 @@ public sealed class SyncRunner
             return counts;
         }
 
-        var marker = ChangeMarker.Format(last.Value);
+        // The id is diagnostic only (resume reads the timestamp): it is kept for a record applied to CRM (its id is in
+        // external_links already), never for a rejected one or one carrying the credential (review round 3, S-1).
+        var marker = ChangeMarker.Format(last.Value, includeId: lastApplied && !run.Redactor.Contains(last.Value.ExternalId));
         var watermark = await db.SyncWatermarks
             .SingleOrDefaultAsync(
                 w => w.CompanyId == connection.CompanyId && w.ConnectionId == connection.Id && w.ObjectType == run.ObjectType,
