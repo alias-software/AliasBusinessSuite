@@ -7,8 +7,9 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <summary>
 /// AT-M1-18 (host-startup part, review round 1 M-01 / S-01 / S-10): further conditions on the <c>alias_app</c> connection
 /// that make the host refuse to start — membership in another role, CREATEROLE, CREATEDB, REPLICATION, BYPASSRLS on its
-/// own, a column-level UPDATE grant on <c>core.audit_events</c>, and <c>app.*</c> / <c>alias.*</c> values set at role level
-/// or by the connection's startup options. Each condition is produced for real on the dedicated startup database and
+/// own, a column-level UPDATE grant or TRIGGER on <c>core.audit_events</c>, CREATE on a schema, CREATE or TEMPORARY on the
+/// database (review round 3, T03-2), and <c>app.*</c> / <c>alias.*</c> values set at role level or by the connection's
+/// startup options. Each condition is produced for real on the dedicated startup database and
 /// reverted. Same non-parallel collection as <see cref="HostStartupSafetyTests"/> (cluster-global role changes).
 /// </summary>
 [Collection(SharedProvisioning.Name)]
@@ -73,6 +74,61 @@ public sealed class HostStartupSafetyExtendedTests
         }
     }
 
+    [Fact(DisplayName = "AT-M1-18 host refuses to start when alias_app has TRIGGER on core.audit_events")]
+    public async Task HostRefusesAuditTriggerPrivilege()
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Migrator(Db), "GRANT TRIGGER ON core.audit_events TO alias_app");
+        try
+        {
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "TRIGGER");
+            Assert.Contains("core.audit_events", messages, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Migrator(Db), "REVOKE TRIGGER ON core.audit_events FROM alias_app");
+        }
+    }
+
+    [Theory(DisplayName = "AT-M1-18 host refuses to start when alias_app may create objects in a schema")]
+    [InlineData("core")]
+    [InlineData("public")]
+    public async Task HostRefusesSchemaCreatePrivilege(string schema)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+
+        // core is owned by the migrator; public by pg_database_owner (granted by the administrator).
+        var grantor = schema == "core" ? _db.Migrator(Db) : _db.Admin(Db);
+        await Sql.ExecAsync(grantor, SchemaCreateGrant(schema, grant: true));
+        try
+        {
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "CREATE on schema");
+            Assert.Contains(schema, messages, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Sql.ExecAsync(grantor, SchemaCreateGrant(schema, grant: false));
+        }
+    }
+
+    [Theory(DisplayName = "AT-M1-18 host refuses to start when alias_app has CREATE or TEMPORARY on the database")]
+    [InlineData("CREATE")]
+    [InlineData("TEMPORARY")]
+    public async Task HostRefusesDatabasePrivilege(string privilege)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), DatabaseGrant(privilege, grant: true));
+        try
+        {
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), privilege);
+            Assert.Contains("database", messages, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), DatabaseGrant(privilege, grant: false));
+        }
+    }
+
     [Fact(DisplayName = "AT-M1-18 host refuses to start when an app setting is preset at role level")]
     public async Task HostRefusesRoleLevelCustomSetting()
     {
@@ -120,6 +176,24 @@ public sealed class HostStartupSafetyExtendedTests
         "BYPASSRLS" => "ALTER ROLE alias_app BYPASSRLS",
         "NOBYPASSRLS" => "ALTER ROLE alias_app NOBYPASSRLS",
         _ => throw new ArgumentOutOfRangeException(nameof(attribute), attribute, "Unknown role attribute."),
+    };
+
+    private static string SchemaCreateGrant(string schema, bool grant) => (schema, grant) switch
+    {
+        ("core", true) => "GRANT CREATE ON SCHEMA core TO alias_app",
+        ("core", false) => "REVOKE CREATE ON SCHEMA core FROM alias_app",
+        ("public", true) => "GRANT CREATE ON SCHEMA public TO alias_app",
+        ("public", false) => "REVOKE CREATE ON SCHEMA public FROM alias_app",
+        _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "Unknown schema."),
+    };
+
+    private static string DatabaseGrant(string privilege, bool grant) => (privilege, grant) switch
+    {
+        ("CREATE", true) => $"GRANT CREATE ON DATABASE {Db} TO alias_app",
+        ("CREATE", false) => $"REVOKE CREATE ON DATABASE {Db} FROM alias_app",
+        ("TEMPORARY", true) => $"GRANT TEMPORARY ON DATABASE {Db} TO alias_app",
+        ("TEMPORARY", false) => $"REVOKE TEMPORARY ON DATABASE {Db} FROM alias_app",
+        _ => throw new ArgumentOutOfRangeException(nameof(privilege), privilege, "Unknown database privilege."),
     };
 
     private async Task<string> AssertRefusesToStartAsync(string appConnectionString, string token)

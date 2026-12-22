@@ -22,14 +22,17 @@ internal sealed record AppConnectionSnapshot(
     bool CanCreateRole = false,
     bool CanCreateDatabase = false,
     bool IsReplication = false,
-    IReadOnlyList<string>? MemberOf = null);
+    IReadOnlyList<string>? MemberOf = null,
+    IReadOnlyList<string>? SchemasWithCreate = null,
+    IReadOnlyList<string>? DatabasePrivileges = null);
 
 /// <summary>
 /// Host-startup safety assertions on the runtime connection (AT-M1-18, ADR-0006, T02 follow-up): the host runs as
 /// <c>alias_app</c> only — not the migrator/owner, not a superuser, no preset session settings that would weaken the
 /// database guards (<c>session_replication_role</c> disables the company-id and audit triggers, <c>row_security</c>,
-/// <c>search_path</c>, <c>app.*</c>/<c>alias.*</c> context values), and no way to modify <c>core.audit_events</c>.
-/// Every violation is reported; messages never contain the connection string.
+/// <c>search_path</c>, <c>app.*</c>/<c>alias.*</c> context values), no way to modify <c>core.audit_events</c> (UPDATE,
+/// DELETE, TRUNCATE, TRIGGER) and no way to create objects (CREATE on any non-system schema, CREATE or TEMPORARY on the
+/// database). Every violation is reported; messages never contain the connection string.
 /// </summary>
 internal static class AppConnectionSafety
 {
@@ -42,8 +45,13 @@ internal static class AppConnectionSafety
     /// ALIAS uses, in the live session; startup options of the connection string / <c>PGOPTIONS</c> are checked on the
     /// client (<see cref="OptionSettingNames"/>). PostgreSQL hides custom placeholders from <c>pg_settings</c>, and
     /// configuration-file values (<c>pg_file_settings</c>) are not readable by the runtime role: those stay a deployment
-    /// check. Audit modification: UPDATE at table or column level (<c>has_any_column_privilege</c>), DELETE, TRUNCATE.
-    /// Owned objects come from <c>pg_shdepend</c> (deptype <c>o</c>) in this database and on shared objects; role
+    /// check. Audit modification: UPDATE at table or column level (<c>has_any_column_privilege</c>), DELETE, TRUNCATE and
+    /// TRIGGER (a trigger created by the role could rewrite or drop audit rows). Object creation: CREATE on every schema of
+    /// <c>pg_namespace</c> except <c>pg_*</c> (catalog, toast, temporary) and <c>information_schema</c> — today core,
+    /// connect, crm and public — and CREATE / TEMPORARY on the current database. TEMPORARY is refused too (review round 3
+    /// decision): the provisioner revokes all database privileges from PUBLIC and grants the runtime role CONNECT only, so
+    /// TEMPORARY can only come from drift, and a temporary table is searched before <c>search_path</c> for relation names
+    /// (shadowing risk for any unqualified name). Owned objects come from <c>pg_shdepend</c> (deptype <c>o</c>) in this database and on shared objects; role
     /// memberships from <c>pg_auth_members</c>.
     /// </summary>
     internal const string SnapshotSql =
@@ -69,7 +77,7 @@ internal static class AppConnectionSafety
                to_regclass('core.audit_events') IS NOT NULL,
                ARRAY(
                    SELECT p.privilege
-                   FROM (VALUES ('UPDATE'), ('DELETE'), ('TRUNCATE')) AS p(privilege)
+                   FROM (VALUES ('UPDATE'), ('DELETE'), ('TRUNCATE'), ('TRIGGER')) AS p(privilege)
                    WHERE to_regclass('core.audit_events') IS NOT NULL
                      AND CASE p.privilege
                              WHEN 'UPDATE' THEN has_any_column_privilege('core.audit_events', 'UPDATE')
@@ -89,7 +97,18 @@ internal static class AppConnectionSafety
                    FROM pg_catalog.pg_auth_members m
                    JOIN pg_catalog.pg_roles g ON g.oid = m.roleid
                    WHERE m.member = r.oid
-                   ORDER BY 1)
+                   ORDER BY 1),
+               ARRAY(
+                   SELECT n.nspname::text
+                   FROM pg_catalog.pg_namespace n
+                   WHERE n.nspname NOT LIKE 'pg\_%'
+                     AND n.nspname <> 'information_schema'
+                     AND has_schema_privilege(n.oid, 'CREATE')
+                   ORDER BY 1),
+               ARRAY(
+                   SELECT d.privilege
+                   FROM (VALUES ('CREATE'), ('TEMPORARY')) AS d(privilege)
+                   WHERE has_database_privilege(current_database(), d.privilege))
         FROM pg_catalog.pg_roles r
         WHERE r.rolname = current_user
         """;
@@ -176,6 +195,20 @@ internal static class AppConnectionSafety
             violations.Add($"role '{snapshot.CurrentUser}' is the owner of {snapshot.OwnedObjectCount} database object(s)");
         }
 
+        if (snapshot.SchemasWithCreate is { Count: > 0 } schemas)
+        {
+            violations.Add(
+                $"role '{snapshot.CurrentUser}' has CREATE on schema {string.Join(", ", schemas)} (the runtime role never "
+                + "creates objects)");
+        }
+
+        if (snapshot.DatabasePrivileges is { Count: > 0 } databasePrivileges)
+        {
+            violations.Add(
+                $"role '{snapshot.CurrentUser}' has {string.Join(", ", databasePrivileges)} on the database (the runtime role "
+                + "holds CONNECT only)");
+        }
+
         return violations;
     }
 
@@ -260,6 +293,8 @@ internal static class AppConnectionSafety
             CanCreateRole: reader.GetBoolean(11),
             CanCreateDatabase: reader.GetBoolean(12),
             IsReplication: reader.GetBoolean(13),
-            MemberOf: reader.GetFieldValue<string[]>(14));
+            MemberOf: reader.GetFieldValue<string[]>(14),
+            SchemasWithCreate: reader.GetFieldValue<string[]>(15),
+            DatabasePrivileges: reader.GetFieldValue<string[]>(16));
     }
 }

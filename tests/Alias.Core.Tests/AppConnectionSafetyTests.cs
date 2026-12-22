@@ -92,6 +92,54 @@ public sealed class AppConnectionSafetyTests
         Assert.Contains("TRUNCATE", violation, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "AT-M1-18 unit: TRIGGER on core.audit_events is a violation")]
+    public void AuditTriggerPrivilegeIsAViolation()
+    {
+        var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { AuditModifyPrivileges = ["TRIGGER"] }));
+
+        Assert.Contains("TRIGGER", violation, StringComparison.Ordinal);
+        Assert.Contains("core.audit_events", violation, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "AT-M1-18 unit: CREATE on a schema is a violation naming every schema")]
+    public void SchemaCreatePrivilegeIsAViolation()
+    {
+        var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { SchemasWithCreate = ["core", "public"] }));
+
+        Assert.Contains("CREATE", violation, StringComparison.Ordinal);
+        Assert.Contains("core", violation, StringComparison.Ordinal);
+        Assert.Contains("public", violation, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "AT-M1-18 unit: CREATE or TEMPORARY on the database is a violation")]
+    [InlineData("CREATE")]
+    [InlineData("TEMPORARY")]
+    public void DatabasePrivilegeIsAViolation(string privilege)
+    {
+        var violation = Assert.Single(AppConnectionSafety.Violations(Safe with { DatabasePrivileges = [privilege] }));
+
+        Assert.Contains(privilege, violation, StringComparison.Ordinal);
+        Assert.Contains("database", violation, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "AT-M1-18 unit: no schema or database privilege beyond CONNECT is safe")]
+    public void NoSchemaOrDatabasePrivilegeIsSafe()
+    {
+        Assert.Empty(AppConnectionSafety.Violations(Safe with { SchemasWithCreate = [], DatabasePrivileges = [] }));
+    }
+
+    [Theory(DisplayName = "AT-M1-18 unit: the snapshot SQL checks TRIGGER, schema CREATE and database CREATE/TEMPORARY")]
+    [InlineData("('TRIGGER')")]
+    [InlineData("has_schema_privilege(n.oid, 'CREATE')")]
+    [InlineData("pg_catalog.pg_namespace")]
+    [InlineData("information_schema")]
+    [InlineData("has_database_privilege(current_database(), d.privilege)")]
+    [InlineData("('TEMPORARY')")]
+    public void SnapshotSqlChecksObjectCreationPrivileges(string fragment)
+    {
+        Assert.Contains(fragment, AppConnectionSafety.SnapshotSql, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "AT-M1-18 unit: a missing core.audit_events table is a violation")]
     public void MissingAuditTableIsAViolation()
     {
@@ -168,8 +216,10 @@ public sealed class AppConnectionSafetyTests
             AuditModifyPrivileges = ["DELETE"],
             OwnedObjectCount = 3,
             MemberOf = ["pg_read_all_data"],
+            SchemasWithCreate = ["core"],
+            DatabasePrivileges = ["CREATE"],
         });
-        Assert.True(violations.Count >= 7, $"expected one violation per unsafe condition, got {violations.Count}");
+        Assert.True(violations.Count >= 9, $"expected one violation per unsafe condition, got {violations.Count}");
 
         var exception = AppConnectionSafety.Refusal(violations);
 
