@@ -49,7 +49,9 @@ public sealed class SyncStallTests
         var again = await h.RunToEndAsync(connection);
         Assert.Equal(1, again.RecordsRead);
         Assert.Equal(1, again.RecordsFailed);
-        Assert.Single(await h.DeadLettersAsync());
+        // "Z\0" is stored as "Z\uFFFD": a cleaned id is never merged with an earlier dead letter (review round 3, S-2),
+        // so the overlap re-read adds one row per run. Bounded: one row per run for the record at the watermark timestamp.
+        Assert.Equal(2, (await h.DeadLettersAsync()).Count);
         Assert.Equal(12, await h.AccountCountAsync());
     }
 
@@ -118,6 +120,9 @@ public sealed class SyncStallTests
         h.Options.MaxRecordsPerRun = 20;
         var raised = await h.RunToEndAsync(connection);
         Assert.Equal("succeeded", raised.Status);
+        Assert.Equal(12, raised.RecordsRead); // C0012 and T001–T011, from the 08:12 watermark (overlap)
+        Assert.Equal(2, raised.RecordsCreated); // T010, T011
+        Assert.Equal("2026-11-02T08:12:00.0000000+00:00|T011", await h.WatermarkAsync(connection));
         Assert.Equal(23, await h.AccountCountAsync());
         Assert.Equal(23, await h.LinkCountAsync(connection));
     }

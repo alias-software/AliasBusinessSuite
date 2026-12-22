@@ -1,3 +1,5 @@
+using System.Text;
+using Alias.Connect.Mock;
 using Alias.Crm.IntegrationTests.Database;
 
 namespace Alias.Crm.IntegrationTests.Connect;
@@ -51,6 +53,47 @@ public sealed class SyncRedactionTests
             Assert.DoesNotContain(form, dead.Reason, StringComparison.Ordinal);
             Assert.DoesNotContain(form, dead.Payload, StringComparison.Ordinal);
             Assert.DoesNotContain(form, await h.DumpCompanyRowsAsync(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory(DisplayName = "AT-M1-11 a credential in the external id of the last record of a page never reaches the watermark")]
+    [InlineData("raw")]
+    [InlineData("url")]
+    [InlineData("base64")]
+    public async Task ACredentialInTheLastExternalIdOfAPageNeverReachesTheWatermark(string form)
+    {
+        await using var h = await ConnectHarness.CreateAsync(_db);
+        var connection = await h.ConnectionAsync();
+        string[] forms = [h.Credential, Uri.EscapeDataString(h.Credential), Convert.ToBase64String(Encoding.UTF8.GetBytes(h.Credential))];
+        var leaked = forms[form switch { "raw" => 0, "url" => 1, _ => 2 }];
+        // Sorts right after C0004 at 08:04: the last record of the first page (page size 5) — review round 3, S-1.
+        h.Erp.SetCustomer(MockCustomer.Create("C0004" + leaked, MockErp.FixtureBase.AddMinutes(4), "Client fictif écho"));
+        h.Options.MaxRecordsPerRun = 5; // the run stops after page 1, so page 1's watermark is the one stored
+
+        var first = await h.RunToEndAsync(connection);
+
+        Assert.Equal("partial", first.Status);
+        Assert.Equal(5, first.RecordsRead);
+        // Rejected record last in the page: timestamp only (the id suffix is diagnostic; resume reads the timestamp).
+        Assert.Equal("2026-11-02T08:04:00.0000000+00:00", await h.WatermarkAsync(connection));
+
+        h.Options.MaxRecordsPerRun = 10_000;
+        var rest = await h.RunToEndAsync(connection);
+        Assert.Equal("partial", rest.Status);
+        Assert.Equal(12, await h.AccountCountAsync());
+
+        // The redacted id differs from the raw one, so the overlap re-read adds a second dead letter (round 3, S-2 rule).
+        var dead = await h.DeadLettersAsync();
+        Assert.Equal(2, dead.Count);
+        Assert.All(dead, d => Assert.Equal("C0004[REDACTED]", d.ExternalId));
+        Assert.All(dead, d => Assert.Equal("credential-in-record", d.Reason));
+
+        var rows = await h.DumpCompanyRowsAsync();
+        foreach (var f in forms)
+        {
+            Assert.DoesNotContain(f, rows, StringComparison.Ordinal);
+            Assert.DoesNotContain(f, h.Logs.AllText, StringComparison.Ordinal);
+            Assert.All(dead, d => Assert.DoesNotContain(f, d.Payload, StringComparison.Ordinal));
         }
     }
 }

@@ -57,7 +57,7 @@ public sealed class SyncRunner
         LoggerMessage.Define<Guid, int, int, int, int, int>(
             LogLevel.Information,
             new EventId(6003, "ConnectPageCommitted"),
-            "Sync run {RunId} committed a page: read {Read}, created {Created}, updated {Updated}, unchanged {Unchanged}, dead letters {DeadLetters}.");
+            "Sync run {RunId} committed a page: read {Read}, created {Created}, updated {Updated}, unchanged {Unchanged}, failed {Failed}.");
 
     private static readonly Action<ILogger, Guid, int, string, long, Exception?> LogCallRetry = LoggerMessage.Define<Guid, int, string, long>(
         LogLevel.Warning,
@@ -83,7 +83,7 @@ public sealed class SyncRunner
     private static readonly Action<ILogger, Guid, string, string, Exception?> LogDeadLetterKnown = LoggerMessage.Define<Guid, string, string>(
         LogLevel.Information,
         new EventId(6009, "ConnectRecordDeadLetterKnown"),
-        "Sync run {RunId}: record {ExternalId} is already in dead letters ({Reason}) with the same change timestamp; not added again.");
+        "Sync run {RunId}: record {ExternalId} is already in dead letters ({Reason}) with the same payload; not added again.");
 
     private readonly NpgsqlDataSource _dataSource;
     private readonly Dictionary<string, IErpAdapter> _adapters;
@@ -311,7 +311,9 @@ public sealed class SyncRunner
         var parts = new List<string>(2);
         if (run.Totals.Failed > 0)
         {
-            parts.Add($"{run.Totals.Failed} record(s) sent to dead letters.");
+            // Failed counts every rejected record; a record already in dead letters is not added again (review S-4).
+            var known = run.Totals.DeadLettersKnown;
+            parts.Add($"{run.Totals.Failed} record(s) failed: {run.Totals.Failed - known} sent to dead letters, {known} already there.");
         }
 
         if (run.StoppedAtLimit)
@@ -353,9 +355,13 @@ public sealed class SyncRunner
             counts.Read++;
             if (RecordProblem(record, run.Redactor, latestAccepted) is { } problem)
             {
-                await AddDeadLetterAsync(db, run, record, problem, now, cancellationToken).ConfigureAwait(false);
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 counts.Failed++;
+                if (!await AddDeadLetterAsync(db, run, record, problem, now, cancellationToken).ConfigureAwait(false))
+                {
+                    counts.DeadLettersKnown++;
+                }
+
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
@@ -410,8 +416,12 @@ public sealed class SyncRunner
                     break;
                 default:
                     await transaction.RollbackAsync(RecordSavepoint, cancellationToken).ConfigureAwait(false);
-                    await AddDeadLetterAsync(db, run, record, result.RejectionReason ?? "rejected", now, cancellationToken).ConfigureAwait(false);
                     counts.Failed++;
+                    if (!await AddDeadLetterAsync(db, run, record, result.RejectionReason ?? "rejected", now, cancellationToken).ConfigureAwait(false))
+                    {
+                        counts.DeadLettersKnown++;
+                    }
+
                     break;
             }
 
@@ -699,7 +709,8 @@ public sealed class SyncRunner
             .Select(m => new AccountFieldValue(m.Target, record.Fields[m.SourceField], m.Owner))
             .ToList();
 
-    private async Task AddDeadLetterAsync(
+    /// <returns>False when the same record was already dead-lettered (no new row).</returns>
+    private async Task<bool> AddDeadLetterAsync(
         ConnectDbContext db, RunState run, ErpCustomerRecord record, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // Values are redacted before serialisation (JSON escaping would otherwise hide a credential from the redactor,
@@ -723,25 +734,30 @@ public sealed class SyncRunner
         var safeReason = run.Redactor.Redact(reason, ErrorSummaryMaxLength);
         var storedId = externalId.Length == 0 ? null : externalId;
 
-        // The same record with the same reason and change timestamp is already dead-lettered (overlap re-read, or a
-        // future-dated record seen on every run): no new row (review T06a-L3). The timestamp is compared as the JSON
-        // value written to the payload, not as a timestamptz: PostgreSQL rounds a 100 ns .NET timestamp to microseconds
-        // when it parses the text, while Npgsql truncates the parameter, so a cast comparison would never match.
-        var changedAtJson = JsonSerializer.Serialize(payload["changedAt"]);
-        var exists = await db.Database.SqlQuery<bool>(
-                $"""
-                SELECT EXISTS (
-                    SELECT 1 FROM connect.dead_letters
-                    WHERE company_id = {run.Connection.CompanyId} AND connection_id = {run.Connection.Id} AND object_type = {run.ObjectType}
-                      AND external_id IS NOT DISTINCT FROM {storedId} AND reason = {safeReason}
-                      AND payload -> 'changedAt' = CAST({changedAtJson} AS jsonb)) AS "Value"
-                """)
-            .SingleAsync(cancellationToken)
-            .ConfigureAwait(false);
-        if (exists)
+        // The same record is already dead-lettered (overlap re-read, or a future-dated record seen on every run): no new
+        // row (review T06a-L3). Only when the stored id IS the raw id — nothing changed by cleaning, redaction or
+        // truncation — otherwise distinct raw ids could collapse into one row (review round 3, S-2); such records get a
+        // row per read. An empty id is stored as null and is unchanged, so it is checked too; null-id records then merge
+        // only when their whole payload (change timestamp and fields) is the same (L-2). The payload is compared as
+        // jsonb: the change timestamp stays the JSON string written here (no timestamptz rounding, review T06a-L3), and
+        // the id parameter is typed text so that a null compares correctly.
+        if (string.Equals(externalId, record.ExternalId, StringComparison.Ordinal))
         {
-            LogDeadLetterKnown(_logger, run.Id, externalId, safeReason, null);
-            return;
+            var exists = await db.Database.SqlQuery<bool>(
+                    $"""
+                    SELECT EXISTS (
+                        SELECT 1 FROM connect.dead_letters
+                        WHERE company_id = {run.Connection.CompanyId} AND connection_id = {run.Connection.Id} AND object_type = {run.ObjectType}
+                          AND external_id IS NOT DISTINCT FROM CAST({storedId} AS text) AND reason = {safeReason}
+                          AND payload = CAST({json} AS jsonb)) AS "Value"
+                    """)
+                .SingleAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (exists)
+            {
+                LogDeadLetterKnown(_logger, run.Id, externalId, safeReason, null);
+                return false;
+            }
         }
 
         // Connection and run come from this run (T02 review F-6: the database does not tie them together).
@@ -757,6 +773,7 @@ public sealed class SyncRunner
             CreatedAt = now,
         });
         LogDeadLettered(_logger, run.Id, externalId, safeReason, null);
+        return true;
     }
 
     /// <summary>The payload with redacted, cleaned fields, serialised.</summary>
@@ -841,6 +858,9 @@ public sealed class SyncRunner
 
         public int Failed { get; set; }
 
+        /// <summary>Failed records already in dead letters (no new row); included in <see cref="Failed"/>.</summary>
+        public int DeadLettersKnown { get; set; }
+
         public void Add(Counts other)
         {
             Read += other.Read;
@@ -848,6 +868,7 @@ public sealed class SyncRunner
             Updated += other.Updated;
             Skipped += other.Skipped;
             Failed += other.Failed;
+            DeadLettersKnown += other.DeadLettersKnown;
         }
     }
 
