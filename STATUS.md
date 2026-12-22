@@ -129,6 +129,19 @@
     - Nit: the test database `alias_test_connect_systemic` is never dropped.
   - **T06a rebased onto main** (head 58da5dc, force-pushed). Locked restore fails with NU1004: the `Alias.Connect.Tests` lock file was created with 10.0.15.
   - **Small round 4 dispatched:** lock-file refresh, L-B fix with tests, L-C test, handover wording for L-A/R3-L1/R3-I1 as gates, the nit, and a local `ci.sh` run. Then the PR.
+- **Owner merged #13** (LICENSE and SECURITY.md).
+  - CI: #16, #17 and #19 green after a re-run. The first failures on #19 and #16, and the first on #20, were all the Semgrep registry gate: the `p/csharp` pack was not fetched (27 rules missing) while the registry was flaky. Every other gate passed.
+  - #20 (T03) passed 18 of 19 gates, including `dotnet test` 288/0 on GitHub; re-run requested for the Semgrep gate.
+- **T06a round 4 pushed** (58da5dc..2381dd8).
+  - 666d4fb: `Alias.Connect.Tests` lock file moved to 10.0.16; locked restore OK.
+  - e31df6d: L-B, CRM port lengths counted in code points (3 tests failed first, then passed).
+  - 5b1ec16: L-C, a one-record constraint gives a `partial` run; the test fails if the systemic rule is weakened.
+  - 2381dd8: handover §10/§11 with the dead-letter-growth correction and gates (HMAC digest or cap before any scheduled trigger; R3-I1 before the first real adapter).
+  - Results: format clean, build 0/0, `dotnet test -c Release` **230/0/0**. Local `ci.sh` 6 of 19 not passed, all environmental: Node drift, and gitleaks/trivy×2/sbom cannot run from a worktree; the Semgrep registry did not resolve.
+  - Code review of round 4 is running.
+- **T04 QA tests-first done** (7 commits, now 8518d31 after a rebase onto the rebased T03). 372 total: 301 pass (all 288 existing plus 13 guards), 71 new tests fail for the intended reasons; no compile or fixture errors. R3-2 could not be reproduced and is kept as a guard.
+  - Lead decisions on QA's 10 open points are in the backend brief: guard before EF's key-change exception; IP formats; ClientIp service-only; the truncation shape; the secret-name net; flood-control details; `validation.page`/`validation.object_id` (D-34 casing); default pageSize per ADR-0008 or 50; redaction unit tests; R3-1, R3-3 and the T03 N-1 `starts_with` fix in T04.
+  - **Backend implementation dispatched.**
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
