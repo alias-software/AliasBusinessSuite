@@ -244,9 +244,11 @@ export const fakeProblemMessageKeys = {
   companyHeaderInvalid: "company.header_invalid",
   antiforgeryInvalid: "auth.antiforgery_invalid",
   notFound: "resource.not_found",
-  /** Framework problem for an unmapped route (status-code pages). */
+  /**
+   * Framework problems for an unmapped route or method (status-code pages). Not produced by the fake: on
+   * the T03 host the deny-all fallback policy answers 401/403 first (round 5 L-1); kept for the contract.
+   */
   routeNotFound: "error.not_found",
-  /** Framework problem for a known route with another method (status-code pages). */
   methodNotAllowed: "error.method_not_allowed",
   // T05 assumptions
   validationFailed: "request.validation_failed",
@@ -267,7 +269,7 @@ function matches(match: RequestMatch, method: string, path: string): boolean {
   return typeof match.path === "string" ? match.path === path : match.path.test(path);
 }
 
-/** Methods of a known route (405 with `Allow` for any other method, like the framework); undefined: unknown. */
+/** Methods of a known route; any other method, or an unknown route, meets the deny-all fallback policy. */
 function allowedMethods(path: string): readonly string[] | undefined {
   switch (path) {
     case "/auth/login":
@@ -402,7 +404,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return { status: 204 };
     }
 
-    // T03 order: authentication → company context → authorization (401/403) → antiforgery → endpoint.
+    // T03 order: authentication (401) → company context (400/403) → fallback policy (403) → permission (403)
+    // → antiforgery (400) → endpoint.
     const user = userById(session?.userId);
     if (!session || !user) return problem(401, problemTypes.unauthenticated, keys.unauthenticated);
 
@@ -424,14 +427,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     }
     const companyId = membership?.companyId ?? null;
 
-    // Endpoint selection: a known path with another method is 405 (no permission or antiforgery check on
-    // that endpoint, like the framework; review round 4 N-4).
-    const allowed = allowedMethods(path);
-    if (allowed && !allowed.includes(method)) {
-      return {
-        ...problem(405, problemTypes.methodNotAllowed, keys.methodNotAllowed),
-        headers: { Allow: allowed.join(", ") },
-      };
+    // Deny-all FallbackPolicy of the T03 host (PermissionPolicies.Configure, review round 5 L-1): a request
+    // without an endpoint of its own (unknown route, or a known path with another method) is denied by the
+    // authorization middleware, before antiforgery: 401 above when signed out, 403 here. Never 404 or 405.
+    if (!allowedMethods(path)?.includes(method)) {
+      return problem(403, problemTypes.forbidden, keys.forbidden);
     }
     const granted = new Set(membership?.roles.flatMap((role) => fakeRolePermissions[role] ?? []));
 
@@ -456,8 +456,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return { status: 204 };
     }
 
+    // Unreachable (every /crm endpoint has a permission, which needs a company): narrows the types.
     if (companyId === null || required === undefined) {
-      return problem(404, problemTypes.notFound, keys.routeNotFound);
+      return problem(403, problemTypes.forbidden, keys.forbidden);
     }
 
     if (method === "GET" && path === "/crm/accounts") {
@@ -517,7 +518,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return response;
     }
 
-    return problem(404, problemTypes.notFound, keys.routeNotFound);
+    // Unreachable: every allowed method of a known route is handled above.
+    return problem(403, problemTypes.forbidden, keys.forbidden);
   }
 
   function create(companyId: string, body: unknown): FakeResponse {

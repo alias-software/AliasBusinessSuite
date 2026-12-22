@@ -339,8 +339,30 @@ describe("fake CRM API — T03 problem contract", () => {
     expect(listAfter.json["totalCount"]).toBe(Number(listLower.json["totalCount"]) + 1);
   });
 
-  // Review round 4 N-4: a known path with another method is 405, like the framework, not 404.
-  it("answers a known path with an unsupported method with 405 method-not-allowed", async () => {
+  // Review round 5 L-1 (lead): the T03 host has a deny-all FallbackPolicy, applied before antiforgery to
+  // any request without an endpoint of its own (unknown route, or a known path with another method):
+  // 401 signed out, 403 /problems/forbidden signed in. Never 404 or 405.
+  it("answers an unknown route or method with 401 when signed out (deny-all fallback policy)", async () => {
+    const fake = createFakeApi();
+    const answers = [
+      await raw(fake, "DELETE", "/crm/accounts"),
+      await raw(fake, "GET", "/auth/logout"),
+      await raw(fake, "GET", "/auth/login"),
+      await raw(fake, "GET", "/crm/unknown"),
+      await raw(fake, "POST", "/crm/unknown"),
+      await raw(fake, "PATCH", "/unknown"),
+    ];
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: 401,
+        type: "/problems/unauthenticated",
+        messageKey: "auth.required",
+      });
+      expect(answer.json["traceId"]).toEqual(expect.any(String));
+    }
+  });
+
+  it("answers an unknown route or method with 403 forbidden when signed in, before antiforgery", async () => {
     const { fake, xsrf } = await signedInFake();
     const company = { ...xsrf, "X-Alias-Company": atlas };
     const answers = [
@@ -348,13 +370,19 @@ describe("fake CRM API — T03 problem contract", () => {
       await raw(fake, "PUT", "/crm/accounts/0190f3a1-0000-7000-8000-0000000005a1", company),
       await raw(fake, "POST", "/auth/me", xsrf),
       await raw(fake, "GET", "/auth/logout"),
+      await raw(fake, "GET", "/auth/login"),
       await raw(fake, "DELETE", "/auth/antiforgery", xsrf),
+      await raw(fake, "GET", "/crm/unknown", company),
+      await raw(fake, "GET", "/unknown"),
+      // No antiforgery token: the fallback policy answers first (D6: not 400 antiforgery-invalid).
+      await raw(fake, "POST", "/crm/unknown", { "X-Alias-Company": atlas }),
+      await raw(fake, "DELETE", "/crm/accounts"),
     ];
     for (const answer of answers) {
       expect(answer).toMatchObject({
-        status: 405,
-        type: "/problems/method-not-allowed",
-        messageKey: "error.method_not_allowed",
+        status: 403,
+        type: "/problems/forbidden",
+        messageKey: "auth.forbidden",
       });
       expect(answer.json["traceId"]).toEqual(expect.any(String));
     }
@@ -362,9 +390,21 @@ describe("fake CRM API — T03 problem contract", () => {
       method: "DELETE",
       headers: company,
     });
-    expect(response.headers.get("Allow")).toBe("GET, POST");
-    // An unknown path stays 404.
-    expect(await raw(fake, "DELETE", "/crm/unknown", company)).toMatchObject({ status: 404 });
+    expect(response.headers.get("Allow")).toBeNull();
+  });
+
+  it("checks the company header before the fallback policy", async () => {
+    const { fake, xsrf } = await signedInFake();
+    expect(
+      await raw(fake, "DELETE", "/crm/unknown", { ...xsrf, "X-Alias-Company": "not-a-guid" }),
+    ).toMatchObject({ status: 400, type: "/problems/company-header-invalid" });
+    expect(
+      await raw(fake, "DELETE", "/crm/unknown", { ...xsrf, "X-Alias-Company": oasis }),
+    ).toMatchObject({
+      status: 403,
+      type: "/problems/forbidden",
+      messageKey: "company.access_denied",
+    });
   });
 
   it("sends a top-level messageKey and traceId on every problem it produces", async () => {
@@ -397,7 +437,7 @@ describe("fake CRM API — T03 problem contract", () => {
       [400, "/problems/validation-failed", "request.validation_failed"],
       [400, "/problems/validation-failed", "request.validation_failed"],
       [404, "/problems/not-found", "resource.not_found"],
-      [404, "/problems/not-found", "error.not_found"],
+      [403, "/problems/forbidden", "auth.forbidden"],
     ]);
     for (const answer of answers) {
       expect(answer.messageKey).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
