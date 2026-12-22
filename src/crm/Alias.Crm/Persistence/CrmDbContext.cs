@@ -1,7 +1,9 @@
+using Alias.Core.Companies;
 using Alias.Core.Companies.Persistence;
 using Alias.Core.Identity.Persistence;
 using Alias.Crm.Accounts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Alias.Crm.Persistence;
@@ -20,10 +22,20 @@ public sealed class CrmDbContext : DbContext
         source => source == AccountSource.Erp ? "erp" : "manual",
         value => value == "erp" ? AccountSource.Erp : AccountSource.Manual);
 
+    /// <summary>Company scope of a host-built context (null when built without host options: no filter applies).</summary>
+    private readonly ICompanyScope? _companyScope;
+
     public CrmDbContext(DbContextOptions<CrmDbContext> options)
         : base(options)
     {
+        _companyScope = CompanyScopeOptionsExtension.ScopeOf(options);
     }
+
+    /// <summary>Query-filter parameter: true when the context is company-scoped (host options, T04 item 6).</summary>
+    private bool CompanyScopeEnforced => _companyScope is not null;
+
+    /// <summary>Query-filter parameter: the scoped company (null = no scope = no rows).</summary>
+    private Guid? ScopedCompanyId => _companyScope?.CompanyId;
 
     public DbSet<Account> Accounts => Set<Account>();
 
@@ -55,6 +67,7 @@ public sealed class CrmDbContext : DbContext
                 t.HasCheckConstraint("ck_accounts_source", "source IN ('manual', 'erp')");
             });
             account.IsCompanyOwned<Account, CompanyReference>();
+            HasCompanyQueryFilter(account);
             account.Property(a => a.Name).HasMaxLength(200);
             account.Property(a => a.Code).HasMaxLength(30);
             account.Property(a => a.Ice).HasColumnType("text");
@@ -72,4 +85,12 @@ public sealed class CrmDbContext : DbContext
             account.HasIndex(a => new { a.CompanyId, a.Name });
         });
     }
+
+    /// <summary>
+    /// Company query filter (ADR-0004 §3, T04 item 6): on a host-built context only the scoped company's rows are visible,
+    /// none without a scope; a context built without host options (seeder, migration bundle) is not filtered.
+    /// </summary>
+    private void HasCompanyQueryFilter<TEntity>(EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, ICompanyOwned =>
+        entity.HasQueryFilter(e => !CompanyScopeEnforced || (ScopedCompanyId != null && e.CompanyId == ScopedCompanyId));
 }

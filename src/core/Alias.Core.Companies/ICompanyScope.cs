@@ -1,10 +1,10 @@
 namespace Alias.Core.Companies;
 
 /// <summary>
-/// The company that company-owned writes and reads are scoped to (ADR-0004 §3, T04 brief item 6). The host binds it to the
-/// request's <c>ICompanyContext</c>; it can be set explicitly for a system actor. Null = no scope: company-owned writes are
-/// refused and filtered queries return no rows (fail closed).
-/// T04 interface added test-first by QA (no behaviour, not registered yet); the backend implements and registers it.
+/// The company that company-owned writes and reads are scoped to (ADR-0004 §3, T04 brief item 6). Scoped service: the
+/// host binds it to the request's <c>ICompanyContext</c> (the validated <c>X-Alias-Company</c>), and a system actor may set
+/// it explicitly. Null = no scope: on host-built contexts company-owned writes are refused and filtered queries return no
+/// rows (fail closed).
 /// </summary>
 public interface ICompanyScope
 {
