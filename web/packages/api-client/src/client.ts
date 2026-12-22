@@ -12,7 +12,6 @@ import {
   type LoginRequest,
   type MeResponse,
   type Page,
-  problemTypes,
 } from "./contract";
 import { ApiError, errorKindFor, parseProblem, parseRetryAfter } from "./errors";
 import {
