@@ -4,7 +4,8 @@
 //   - FAILS on an invalid file, an unknown check type, or a mismatch with the approved ids / expiry dates in section 5;
 //   - WARNS within 14 days of `expires` or `nextReview` (and when `nextReview` is overdue);
 //   - FAILS on Trivy ignore mechanisms (ignore files, Rego policies, non-allow-listed trivy.yaml content, ignore or
-//     filter options / TRIVY_* settings in the CI scripts and workflows) — a guard against accidental or common misuse.
+//     filter options, Trivy's short -c/-s options, TRIVY_* settings in the CI scripts and workflows) — a guard against
+//     accidental or common misuse.
 // `--trivy-gate <trivy-vuln.json>`: the HIGH,CRITICAL step of the "trivy vulnerabilities" gate. Fails on every HIGH or
 // CRITICAL finding whose exact (VulnerabilityID, PURL) pair is not declared in `trivyIgnore` of an approved,
 // temporary, unexpired exception, or whose package is not a development dependency ("Dev": true) in the report; on
@@ -204,7 +205,7 @@ for (const e of entries) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Accepted Trivy findings (EX-04 and later). There is NO Trivy ignore file: Trivy always reports every finding,
+// Accepted Trivy findings (none declared since EX-04 was closed on 2026-12-18). There is NO Trivy ignore file: Trivy always reports every finding,
 // and `--trivy-gate <report.json>` (the HIGH,CRITICAL step of the "trivy vulnerabilities" gate) fails on every
 // HIGH/CRITICAL finding unless its exact (VulnerabilityID, PkgIdentifier.PURL) pair is declared in `trivyIgnore`
 // of an exception that is approved (exactly one REVIEW-GATES §5 row whose Expiry column states exactly its
@@ -320,6 +321,38 @@ const ALLOWED_TRIVY_NAMES = new Set([
   "TRIVY_FS",
 ]);
 const TRIVY_CONFIG = "/src/trivy.yaml";
+// Trivy's short options -c (--config) and -s (--severity) (security follow-up L-A): the checks below read only the
+// long forms, so the short ones are rejected. A single-dash option counts when its leading lower-case letters include
+// c or s: `-c`, `-s`, `-sHIGH`, `-s=HIGH` and clusters such as `-qs` (Trivy's flag parser reads `-qs` as `-q -s`).
+// They are rejected on every Trivy command — a logical line (joined over `\` / backtick continuations; comment lines
+// are neither checked nor joined) that runs Trivy, or the body of an option array whose name contains "trivy" — and,
+// quoted (the form used to build argument arrays), anywhere in the file. Other commands keep their own short options
+// (`sh -c`, `dotnet build -c Release`, `[ -s file ]`, `uname -s`).
+const TRIVY_COMMAND =
+  /(?:^|[\s;&|({])(?:trivy|trivy_convert|Invoke-Trivy\w*)(?=\s|$)|\$\{?TRIVY_IMAGE\b|\$TrivyImage\b|\$\{TRIVY_FS\[@\]\}|@TrivyFs\b|aquasec\/trivy\b/i;
+const SHORT_OPTION = /(?<=^|[\s'"(,])-([a-z]+)[^\s'",;)]*/g;
+const QUOTED_SHORT_OPTION = /(?<=^|[\s(,=])['"](-([a-z]+)[^\s'"]*)['"]/g;
+const TRIVY_ARRAY = /^[ \t]*(?:\w*trivy\w*=\(|\$\w*trivy\w*[ \t]*=[ \t]*@\()([^)]*)\)/gim;
+const shortCs = (letters) => /[cs]/.test(letters);
+function logicalLines(text) {
+  const out = [];
+  let pending = "";
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    if (!pending && /^\s*#/.test(line)) {
+      out.push(line);
+      continue;
+    }
+    if (/[\\`]$/.test(line)) {
+      pending += `${line.slice(0, -1)} `;
+      continue;
+    }
+    out.push(pending + line);
+    pending = "";
+  }
+  if (pending) out.push(pending);
+  return out;
+}
 const ALLOWED_SKIP_DIRS = new Set(["**/bin", "**/obj", "artifacts", ".claude/worktrees"]);
 const workflowDir = path.join(root, ".github/workflows");
 const ciFiles = [
@@ -381,6 +414,21 @@ for (const rel of ciFiles) {
         `${rel}: --config '${value ?? ""}' is not allowed (Trivy: --config ${TRIVY_CONFIG} only)`,
       );
   }
+  // Short -c / -s (L-A): on Trivy commands and Trivy option arrays, and quoted anywhere.
+  const shortFound = new Set();
+  const trivyCommands = [
+    ...logicalLines(text).filter((l) => !/^\s*#/.test(l) && TRIVY_COMMAND.test(l)),
+    ...[...text.matchAll(TRIVY_ARRAY)].map((m) => m[1]),
+  ];
+  for (const command of trivyCommands)
+    for (const m of command.matchAll(SHORT_OPTION)) if (shortCs(m[1])) shortFound.add(m[0]);
+  for (const line of text.split("\n"))
+    if (!/^\s*#/.test(line))
+      for (const m of line.matchAll(QUOTED_SHORT_OPTION)) if (shortCs(m[2])) shortFound.add(m[1]);
+  if (shortFound.size)
+    guardErrors.push(
+      `${rel}: short Trivy option(s) not allowed: ${[...shortFound].join(", ")} (Trivy -c/-s; use the checked long forms --config / --severity)`,
+    );
   if (rel.startsWith("scripts/")) {
     // The vulnerability scan command = its line, with the common option array (ci.sh "${TRIVY_FS[@]}",
     // ci.ps1 @TrivyFs) expanded from its single definition.
