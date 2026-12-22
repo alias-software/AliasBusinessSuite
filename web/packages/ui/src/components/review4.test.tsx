@@ -226,3 +226,29 @@ describe("320 px — no page-level horizontal scroll from the pagination (browse
     expect(classes(next.parentElement ?? next)).toContain("flex-wrap");
   });
 });
+
+describe("H1 — the no-company and loading states fit a phone header too (browser finding, round 4)", () => {
+  it("shows only the icon below 640 px for 'no company', with the text kept for assistive technology", () => {
+    renderWithI18n(
+      <CompanySwitcher companies={[]} currentId={undefined} onSelect={() => undefined} />,
+    );
+    const text = screen.getByText("Aucune société disponible");
+    expect(classes(text)).toEqual(
+      expect.arrayContaining([
+        "sr-only",
+        "sm:not-sr-only",
+        "sm:truncate",
+        "sm:max-w-(--alias-company-switcher-name-max-width)",
+      ]),
+    );
+    expect(text.parentElement?.getAttribute("title")).toBe("Aucune société disponible");
+  });
+
+  it("shows the loading bar only from 640 px", () => {
+    const { container } = renderWithI18n(
+      <CompanySwitcher companies={[]} currentId={undefined} onSelect={() => undefined} loading />,
+    );
+    const bar = container.querySelector(".animate-pulse");
+    expect(classes(bar ?? container)).toEqual(expect.arrayContaining(["hidden", "sm:block"]));
+  });
+});

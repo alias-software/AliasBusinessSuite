@@ -64,9 +64,10 @@ function CompanySwitcherView({
     return (
       <span className={staticClass}>
         <Building2 aria-hidden="true" className="size-4 shrink-0" />
+        {/* From 640 px only: below it the slot is the 44 px monogram width (round 4 H1). */}
         <span
           aria-hidden="true"
-          className="h-3 w-24 animate-pulse rounded-control bg-surface-sunken"
+          className="hidden h-3 w-24 animate-pulse rounded-control bg-surface-sunken sm:block"
         />
       </span>
     );
@@ -74,9 +75,13 @@ function CompanySwitcherView({
 
   if (companies.length === 0) {
     return (
-      <span className={staticClass}>
+      // Icon only below 640 px (round 4 H1: the language switcher and user menu must fit); the text is
+      // kept for assistive technology and in the title.
+      <span title={t("company.none")} className={staticClass}>
         <Building2 aria-hidden="true" className="size-4 shrink-0" />
-        {t("company.none")}
+        <span className="sr-only sm:not-sr-only sm:max-w-(--alias-company-switcher-name-max-width) sm:truncate">
+          {t("company.none")}
+        </span>
       </span>
     );
   }
