@@ -1,3 +1,5 @@
+using System.Data.Common;
+
 namespace Alias.Core.Audit;
 
 /// <summary>
@@ -11,6 +13,21 @@ namespace Alias.Core.Audit;
 public interface IAuditWriter
 {
     Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// T04 stub (QA, tests first; signature from the T04 brief item 1, no behaviour): appends the row inside the given
+    /// explicit transaction (used by Connect). The backend replaces this default member with the implementation.
+    /// </summary>
+    Task AppendAsync(AuditEntry entry, DbTransaction transaction, CancellationToken cancellationToken) =>
+        throw new NotImplementedException("T04: explicit-transaction audit append is not implemented yet.");
+
+    /// <summary>
+    /// T04 stub (QA, tests first; signature from the T04 brief item 1, no behaviour): appends a denial or failure row on its
+    /// own connection and transaction (persists when the request's transaction rolls back), with the denial time budget
+    /// and flood control. The backend replaces this default member with the implementation.
+    /// </summary>
+    Task AppendDenialAsync(AuditEntry entry) =>
+        throw new NotImplementedException("T04: denial audit append is not implemented yet.");
 }
 
 /// <summary>What happened, who did it, in which company, on which object, with which outcome.</summary>
@@ -19,6 +36,10 @@ public interface IAuditWriter
 /// <param name="ActorId">User id; null for anonymous or system actors.</param>
 /// <param name="ActorDisplay">User name, <c>anonymous</c> or <c>system:&lt;component&gt;</c>.</param>
 /// <param name="CompanyId">Company the event belongs to; null only for tenant-level events (login, logout).</param>
+/// <param name="Changes">
+/// Field-level changes with their classification (T04 brief item 3; added test-first by QA, not yet serialised by the
+/// writer). The service redacts and serialises them into the row's <c>changes</c> column.
+/// </param>
 public sealed record AuditEntry(
     string Action,
     string Outcome,
@@ -27,7 +48,8 @@ public sealed record AuditEntry(
     Guid? CompanyId,
     string? ObjectType = null,
     string? ObjectId = null,
-    string? CorrelationId = null);
+    string? CorrelationId = null,
+    IReadOnlyList<AuditFieldChange>? Changes = null);
 
 /// <summary>Audit action names written by Core (product modules declare their own).</summary>
 public static class AuditActions
