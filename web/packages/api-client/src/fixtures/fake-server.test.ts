@@ -298,6 +298,75 @@ describe("fake CRM API — T03 problem contract", () => {
     expect(noPermission).toMatchObject({ status: 403, messageKey: "auth.forbidden" });
   });
 
+  // Review round 4 N-2: once the header is a valid GUID of a membership, the same company is used
+  // everywhere, whatever the letter case of the header.
+  it("treats the company header case-insensitively everywhere (list, detail, create, duplicates, replay)", async () => {
+    const { fake, xsrf } = await signedInFake();
+    const lower = { ...xsrf, "X-Alias-Company": atlas.toLowerCase() };
+    const upper = { ...xsrf, "X-Alias-Company": atlas.toUpperCase() };
+    const listLower = await raw(fake, "GET", "/crm/accounts?pageSize=100", lower);
+    const listUpper = await raw(fake, "GET", "/crm/accounts?pageSize=100", upper);
+    expect(listUpper.status).toBe(200);
+    expect(listUpper.json["totalCount"]).toBe(listLower.json["totalCount"]);
+    expect(listUpper.json["totalCount"]).toBeGreaterThan(0);
+    const first = (listLower.json["items"] as { id: string; code: string | null }[])[0];
+    const detail = await raw(fake, "GET", `/crm/accounts/${first?.id ?? ""}`, upper);
+    expect(detail.status).toBe(200);
+    const created = await raw(
+      fake,
+      "POST",
+      "/crm/accounts",
+      { ...upper, "Idempotency-Key": "k-case" },
+      { name: "Casse SARL", code: "CAS-0001", countryCode: "MA" },
+    );
+    expect(created.status).toBe(201);
+    const replay = await fake.fetch("/api/v1/crm/accounts", {
+      method: "POST",
+      headers: { Accept: "application/json", ...lower, "Idempotency-Key": "k-case" },
+      body: JSON.stringify({ name: "Casse SARL", code: "CAS-0001", countryCode: "MA" }),
+    });
+    expect(replay.status).toBe(201);
+    expect(replay.headers.get("Idempotent-Replayed")).toBe("true");
+    const duplicate = await raw(
+      fake,
+      "POST",
+      "/crm/accounts",
+      { ...lower, "Idempotency-Key": "k-case-2" },
+      { name: "Autre SARL", code: "CAS-0001", countryCode: "MA" },
+    );
+    expect(duplicate).toMatchObject({ status: 409, type: "/problems/duplicate-code" });
+    const listAfter = await raw(fake, "GET", "/crm/accounts?pageSize=100", lower);
+    expect(listAfter.json["totalCount"]).toBe(Number(listLower.json["totalCount"]) + 1);
+  });
+
+  // Review round 4 N-4: a known path with another method is 405, like the framework, not 404.
+  it("answers a known path with an unsupported method with 405 method-not-allowed", async () => {
+    const { fake, xsrf } = await signedInFake();
+    const company = { ...xsrf, "X-Alias-Company": atlas };
+    const answers = [
+      await raw(fake, "DELETE", "/crm/accounts", company),
+      await raw(fake, "PUT", "/crm/accounts/0190f3a1-0000-7000-8000-0000000005a1", company),
+      await raw(fake, "POST", "/auth/me", xsrf),
+      await raw(fake, "GET", "/auth/logout"),
+      await raw(fake, "DELETE", "/auth/antiforgery", xsrf),
+    ];
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        status: 405,
+        type: "/problems/method-not-allowed",
+        messageKey: "error.method_not_allowed",
+      });
+      expect(answer.json["traceId"]).toEqual(expect.any(String));
+    }
+    const response = await fake.fetch("/api/v1/crm/accounts", {
+      method: "DELETE",
+      headers: company,
+    });
+    expect(response.headers.get("Allow")).toBe("GET, POST");
+    // An unknown path stays 404.
+    expect(await raw(fake, "DELETE", "/crm/unknown", company)).toMatchObject({ status: 404 });
+  });
+
   it("sends a top-level messageKey and traceId on every problem it produces", async () => {
     const { fake, xsrf } = await signedInFake();
     const company = { ...xsrf, "X-Alias-Company": atlas };

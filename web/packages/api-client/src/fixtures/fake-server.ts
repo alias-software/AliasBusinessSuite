@@ -246,6 +246,8 @@ export const fakeProblemMessageKeys = {
   notFound: "resource.not_found",
   /** Framework problem for an unmapped route (status-code pages). */
   routeNotFound: "error.not_found",
+  /** Framework problem for a known route with another method (status-code pages). */
+  methodNotAllowed: "error.method_not_allowed",
   // T05 assumptions
   validationFailed: "request.validation_failed",
   duplicateCode: "crm.accounts.code_duplicate",
@@ -263,6 +265,22 @@ const collator = new Intl.Collator("fr", { sensitivity: "base" });
 function matches(match: RequestMatch, method: string, path: string): boolean {
   if (match.method !== undefined && match.method !== method) return false;
   return typeof match.path === "string" ? match.path === path : match.path.test(path);
+}
+
+/** Methods of a known route (405 with `Allow` for any other method, like the framework); undefined: unknown. */
+function allowedMethods(path: string): readonly string[] | undefined {
+  switch (path) {
+    case "/auth/login":
+    case "/auth/logout":
+      return ["POST"];
+    case "/auth/me":
+    case "/auth/antiforgery":
+      return ["GET"];
+    case "/crm/accounts":
+      return ["GET", "POST"];
+    default:
+      return /^\/crm\/accounts\/[^/]+$/.test(path) ? ["GET"] : undefined;
+  }
 }
 
 /** Permission a CRM endpoint requires (undefined: not a CRM endpoint, no company context needed). */
@@ -389,18 +407,31 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     if (!session || !user) return problem(401, problemTypes.unauthenticated, keys.unauthenticated);
 
     // Company context: checked on every authenticated request that carries the header, whatever the path.
-    const companyId = headers.get(companyHeader);
-    if (companyId !== null && (!guidPattern.test(companyId) || companyId === emptyGuid)) {
+    const header = headers.get(companyHeader);
+    if (header !== null && (!guidPattern.test(header) || header === emptyGuid)) {
       return problem(400, problemTypes.companyHeaderInvalid, keys.companyHeaderInvalid);
     }
+    // A GUID is case-insensitive: matched once here, then the membership's own id is the company of every
+    // lookup below (list, detail, create, duplicate codes, idempotency scope; review round 4 N-2).
     const membership =
-      companyId === null
+      header === null
         ? undefined
         : user.memberships.find(
-            (candidate) => candidate.companyId.toLowerCase() === companyId.toLowerCase(),
+            (candidate) => candidate.companyId.toLowerCase() === header.toLowerCase(),
           );
-    if (companyId !== null && !membership) {
+    if (header !== null && !membership) {
       return problem(403, problemTypes.forbidden, keys.companyDenied);
+    }
+    const companyId = membership?.companyId ?? null;
+
+    // Endpoint selection: a known path with another method is 405 (no permission or antiforgery check on
+    // that endpoint, like the framework; review round 4 N-4).
+    const allowed = allowedMethods(path);
+    if (allowed && !allowed.includes(method)) {
+      return {
+        ...problem(405, problemTypes.methodNotAllowed, keys.methodNotAllowed),
+        headers: { Allow: allowed.join(", ") },
+      };
     }
     const granted = new Set(membership?.roles.flatMap((role) => fakeRolePermissions[role] ?? []));
 
