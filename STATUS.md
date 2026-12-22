@@ -99,6 +99,13 @@
     - N-4: the fake returns 404 where the framework returns 405.
     - N-5: the T08 handover header is stale.
   - The QA browser re-check is still running.
+- **T04 started (lead decision, allowed by the brief):** branch `m1/04-audit`, worktree `.claude/worktrees/m1-04`, created from `origin/m1/03-auth` at 2aa5d26. It is rebased onto main after T03 merges. QA writes the failing acceptance tests and `T04Contract.cs` first; the backend implements after.
+  - Item 7 (`IConnectAuditPort`) is out of this round until T06a is on main.
+  - T03 follow-ups R3-1, R3-2, R3-3 and N-2 are added as T04 acceptance tests.
+  - The brief's package-date line is superseded by the 14-day rule.
+  - **Owner questions from the brief, interim rules applied until answered:**
+    - (1) personal data in audit `changes`: email and phone stored as `{changed:true}`; name, code, ICE, city, country and source in clear;
+    - (2) client IP: IPv4 /24, IPv6 /48, null for `system:connect`; not returned by the API in M1.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
