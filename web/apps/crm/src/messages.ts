@@ -13,8 +13,18 @@ const fieldMessages: Readonly<Record<string, string>> = {
   [serverMessageKeys.duplicateCode]: "crm:accounts.errors.codeDuplicate",
 };
 
-// Parameters each message interpolates; other parameters from the server are dropped.
-const allowedParams = new Set(["min", "max"]);
+// Length messages are plural forms (ICU categories, e.g. Arabic two/few/many, review F5): `count` selects one,
+// so they need the numeric bound named here. Without it there is no translation to show (review F-R2-2).
+const lengthBound: Readonly<Record<string, "min" | "max">> = {
+  "validation.minLength": "min",
+  "validation.maxLength": "max",
+};
+
+/** A finite number, or a string holding one (`"2"`); anything else is undefined. */
+function finiteNumber(value: string | number | undefined): number | undefined {
+  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return typeof number === "number" && Number.isFinite(number) ? number : undefined;
+}
 
 /** Translation of one field error (server or client validation), for `Field`. */
 export function toFieldError(error: ProblemFieldError): FieldError {
@@ -22,11 +32,10 @@ export function toFieldError(error: ProblemFieldError): FieldError {
     ? fieldMessages[error.messageKey]
     : undefined;
   if (key === undefined) return { key: "validation.invalid" };
-  const values = Object.fromEntries(
-    Object.entries(error.params ?? {}).filter(([name]) => allowedParams.has(name)),
-  );
-  // Length messages are plural forms (ICU categories, e.g. Arabic two/few/many, review F5): `count` selects one.
-  const count = values["min"] ?? values["max"];
-  if (typeof count === "number") values["count"] = count;
-  return Object.keys(values).length > 0 ? { key, values } : { key };
+  const bound = Object.hasOwn(lengthBound, key) ? lengthBound[key] : undefined;
+  if (bound === undefined) return { key };
+  // Only the bound is interpolated; other parameters from the server are dropped.
+  const count = finiteNumber(error.params?.[bound]);
+  if (count === undefined) return { key: "validation.invalid" };
+  return { key, values: { [bound]: count, count } };
 }
