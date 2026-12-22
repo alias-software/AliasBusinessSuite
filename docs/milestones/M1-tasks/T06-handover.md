@@ -299,7 +299,7 @@ Not run: `scripts/ci.sh` / `scripts/ci.ps1` and a fresh-clone CI. `dotnet restor
 
 Null-id dedupe itself already worked; it was untested. The unit tests do not compile against the old `Format` signature.
 
-**Behaviour change (S-2 rule).** A record whose stored id differs from its raw id (control character, lone surrogate, credential, longer than 200) gets a new dead letter on every read. Such a record is re-read only while it sits at the watermark timestamp (overlap) or is future-dated, so it adds one row per run. `SyncStallTests` "poison id last overall" now expects 2 dead letters after two runs, and the S-1 test expects 2 (`C0004[REDACTED]`).
+**Behaviour change (S-2 rule).** A record whose stored id differs from its raw id (control character, lone surrogate, credential, longer than 200) gets a new dead letter on every read. Such a record is re-read only while it sits at the watermark timestamp (overlap) or is future-dated, so it adds one row per run (unbounded across runs; see the round-4 correction in Known limits and §11). `SyncStallTests` "poison id last overall" now expects 2 dead letters after two runs, and the S-1 test expects 2 (`C0004[REDACTED]`).
 
 **Null-id records.** An empty ERP id is stored as `external_id` null. It counts as unchanged, so the duplicate check applies: null-id records merge only when reason and whole payload (change timestamp and fields) are equal, which means they are the same record.
 
@@ -324,4 +324,63 @@ Not run: `scripts/ci.sh` / `scripts/ci.ps1` and a fresh-clone CI. `dotnet restor
 - **S-3 / L-1: stall by a hostile page.** If an ERP returns a page of 2+ records that all fail with the same 22/23 SQLSTATE, the systemic rule fails and rolls back that page on every run, and the connection does not move. Nothing is lost and the failure is visible (`failed`, "same database error (…)").
   - Not implemented. A fallback after N failed runs needs durable per-page failure state: there is no column for it, and migrations belong to `database`. Deriving it from `error_summary` text would be brittle. The fallback would also dead-letter whole pages during a genuine schema fault, which is the case the rule protects.
   - **Gate: before the first real adapter.** Add a per-(connection, object type) consecutive-systemic-failure counter in a `database`-owned migration. After N runs (configurable, e.g. 3) failing systemically at the same watermark, fall back to per-record dead-lettering for that page and log a warning. Or the owner/architect decides that an administrator action is required instead.
-- **Dead-letter growth for altered ids** (S-2 rule, above). Bounded by one row per run per such record. PP-05 retention and reprocessing cover the purge.
+- **Dead-letter growth for altered ids** (S-2 rule, above). *Corrected in round 4 (code review L-A, security R3-L1): this is not bounded.* It is one new row per run per such record, so growth is **linear in the number of runs** for as long as the ERP is quiet (the record stays at the watermark timestamp) or the record is future-dated, up to about 2 × `MaxRecordsPerRun` new rows per run. PP-05 retention and reprocessing cover the purge, but only once they exist. See the gate in §11.
+
+## 11. Review round 4 (both reviewers APPROVE on round 3) — small fixes
+
+Rebased by the lead onto `main` `f77d42e` (PR #15: ASP.NET Core / EF Core 10.0.15 → 10.0.16).
+
+| Item | Fix | Commit | Tests |
+|---|---|---|---|
+| Lock files | `dotnet restore --force-evaluate`. Only `tests/Alias.Connect.Tests/packages.lock.json` changed (created on this branch with 10.0.15, now 10.0.16). The other lock files showed line-ending noise only and were left untouched. `Directory.Packages.props` was not changed. | `666d4fb` | `dotnet restore AliasBusinessSuite.slnx --locked-mode` exit 0 |
+| L-B (Low) | `CrmAccountUpsertPort.Validate` counts Unicode scalar values (`EnumerateRunes`), the way PostgreSQL counts `char_length` and `varchar(n)`. This applies to name (2–200), code (≤ 30), email (≤ 254), phone (≤ 30) and city (≤ 100). ICE and country code are ASCII regexes, so their lengths are unaffected. Checked against `CrmDbContext`: no other length rule exists. Before the fix, the UTF-16 max-length checks were stricter than the database and the name minimum was looser. | `e31df6d` | `SyncTextLengthTests`: (1) a name of one astral character (U+20000) is dead-lettered `invalid:name:length`, not `constraint:…`; (2) a page made only of two such records (page size 2) ends `partial` with 2 validation dead letters, not `failed` by the systemic rule; (3) a name of 200 astral characters and a city of 100 are accepted, 201 is `invalid:name:length`. |
+| L-C (Low, test gap) | Test only. | `5b1ec16` | `SyncSystemicConstraintTests`: `CHECK (name <> 'Client fictif 03 (synthétique)') NOT VALID` in its own database `alias_test_connect_one_rejected`. The run ends `partial` with one `constraint:ck_test_reject_one_name` dead letter (C0003). The 11 other accounts and links are committed, and the watermark is `…08:12…\|C0012`. |
+| Nit | The per-test databases of `SyncSystemicConstraintTests` are dropped `WITH (FORCE)` before creation (a leftover in a reused container) and in the test class's `DisposeAsync`. | `5b1ec16` | both tests pass |
+| L-A / R3-L1 | §10 Known limits corrected: dead-letter growth for altered ids is not bounded (see below). | docs commit | — |
+
+**TDD.** The three L-B tests were written first and run against `666d4fb`, and all three failed for the reported reasons:
+- reason `constraint:ck_accounts_name_length` instead of `invalid:name:length`;
+- the two-record page ended `failed` (systemic rule);
+- the 200-character astral name was rejected, so 12 records were created instead of 13.
+
+The L-C test is a coverage test and passed on first run. To check that it can catch a regression, the systemic rule was temporarily weakened to "any database failure on a page". The L-C test then failed (`failed` instead of `partial`), and the change was reverted before commit. The nit has no test of its own.
+
+**Gates recorded (not implemented in T06a)**
+- **Gate before any scheduled or automatic trigger (T06b or a scheduler): dead-letter growth for altered ids.**
+  - The problem: a record whose stored id differs from its raw id (control character, lone surrogate, credential, longer than 200) bypasses the whole-payload dedupe. It gets one new dead letter per run while the ERP is quiet or the record is future-dated, which is linear in the number of runs and up to about 2 × `MaxRecordsPerRun` new rows per run. With manual runs only (M1) this is visible and slow. A trigger that runs every few minutes would make it unbounded growth.
+  - Required before such a trigger, pick one:
+    - (a) Store a keyed digest of the raw id in the dead-letter payload (HMAC-SHA256 under a server-side key from the secret store; never the raw id, never an unkeyed hash, which a dictionary attack would reverse for short ids). The whole-payload dedupe then applies again.
+    - (b) Cap new dead letters per run and per (connection, reason, change timestamp), and count the excess in the run summary.
+  - Also required: the `(company_id, connection_id, object_type, external_id)` dead-letter index (§9 Known limits) and PP-05 retention.
+- **Gate before the first real adapter: redactor coverage (security R3-I1).** `CredentialRedactor` matches the raw credential, `Uri.EscapeDataString` (uppercase percent-encoding) and padded standard Base64 only. It misses:
+  - lowercase percent-encoding;
+  - form encoding (`+` for space);
+  - Base64url;
+  - unpadded Base64;
+  - partial matches (a credential cut by the source, or split across fields).
+
+  Partial matches remain a residual risk even after the other forms are added. A real adapter's driver errors and connection strings can use any of these forms. Add the forms with tests, and record the partial-match residual in the threat model.
+
+**Actual results** (worktree, Windows 11, Docker Desktop, .NET SDK 10.0.404, 2026-12-22, at `5b1ec16` plus this docs change):
+
+| Command | Result |
+|---|---|
+| `dotnet restore AliasBusinessSuite.slnx --locked-mode` | exit 0 |
+| `dotnet format AliasBusinessSuite.slnx --verify-no-changes` | clean (exit 0) |
+| `dotnet build AliasBusinessSuite.slnx -c Release` | 0 warnings, 0 errors |
+| `dotnet test -c Release` (worktree root) | **total 230, failed 0, succeeded 230, skipped 0** (integration tests 2 m 59 s on real PostgreSQL 18.6) |
+| `bash scripts/ci.sh` (from the worktree, at `5b1ec16` plus this docs change in the working tree) | **CI RESULT: FAIL (6 of 19 gates not passed)**. 13 PASS: exception expiry, restore locked, format, build, `dotnet test` (134 s), pnpm install, web format/lint/typecheck/test/build, semgrep rule tests, semgrep ALIAS rules (0 findings). The 6 failures are environmental, listed below. |
+
+**The 6 failing CI gates (none caused by this branch's code):**
+- **toolchain versions:** Node 24.22.3 on this machine, 24.14.0 pinned (known).
+- **gitleaks, trivy vulnerabilities, trivy licences, sbom:** the scans do not run from a git worktree.
+  - In a worktree `.git` is a file that points to `D:/Dev/ALIAS/AliasBusinessSuite/.git/worktrees/m1-06`, which does not exist inside the container.
+  - gitleaks fails with "fatal: not a git repository … git ls-files failed".
+  - Both trivy gates fail because Docker cannot mount the tmpfs on `/src/.git` ("not a directory").
+  - sbom fails only because `artifacts/trivy-vuln.json` is missing.
+- **semgrep scan (registry packs):** `semgrep.dev` did not resolve from the container (`NameResolutionError`), so the registry baseline comparison could not run.
+- **Not verified on this branch:** gitleaks, Trivy and the registry Semgrep packs. Run them from a normal clone, or let GitHub Actions CI run them on the PR.
+
+CI also warned that **EX-03** (minimatch, ESLint tooling) expires on 2026-12-31, in 9 days.
+
+The lock-file refresh for 10.0.16 closes the earlier "restore --locked-mode fails until PR #15" note in §9 and §10.
