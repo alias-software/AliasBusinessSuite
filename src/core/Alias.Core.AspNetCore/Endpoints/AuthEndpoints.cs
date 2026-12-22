@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
@@ -9,10 +10,13 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace Alias.Core.AspNetCore.Endpoints;
 
@@ -43,6 +47,8 @@ public static class AuthEndpoints
 
     /// <summary>Largest accepted login body in bytes; larger bodies get 400 <c>validation-failed</c> (review T03-1).</summary>
     internal const int MaxLoginBodyBytes = 8 * 1024;
+
+    private static ReadOnlySpan<byte> Utf8ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
     public static IEndpointRouteBuilder MapAliasAuthEndpoints(this IEndpointRouteBuilder api)
     {
@@ -77,45 +83,14 @@ public static class AuthEndpoints
     {
         // The body is read here rather than bound by the framework: a non-JSON request (cross-site form or text/plain post)
         // must reach this anonymous handler and get 415, not the framework's 415 endpoint, which carries no anonymous
-        // marker and would be answered 401 by the fallback policy (review S-09).
-        if (!http.Request.HasJsonContentType())
+        // marker and would be answered 401 by the fallback policy (review S-09). JSON is UTF-8 (RFC 8259): no charset or
+        // utf-8 only, anything else is 415 (review L-1).
+        if (!http.Request.HasJsonContentType() || !IsUtf8OrNoCharset(http.Request.ContentType))
         {
             return Problems.UnsupportedMediaType();
         }
 
-        // Bounded body (review T03-1): a declared length over the limit is refused before reading; otherwise the server's
-        // limit is lowered where the feature allows it, so an undeclared (chunked) oversized body fails while being read.
-        if (http.Request.ContentLength > MaxLoginBodyBytes)
-        {
-            return Problems.LoginInvalid();
-        }
-
-        var sizeLimit = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
-        if (sizeLimit is { IsReadOnly: false })
-        {
-            sizeLimit.MaxRequestBodySize = MaxLoginBodyBytes;
-        }
-
-        LoginRequest? body;
-        try
-        {
-            body = await http.Request.ReadFromJsonAsync<LoginRequest>(http.RequestAborted).ConfigureAwait(false);
-        }
-        catch (JsonException)
-        {
-            body = null;
-        }
-        catch (InvalidOperationException)
-        {
-            // JSON media type with an unknown charset (e.g. "application/json; charset=bogus").
-            return Problems.UnsupportedMediaType();
-        }
-        catch (IOException)
-        {
-            // Body read errors, including BadHttpRequestException (an IOException) for a body over the size limit.
-            body = null;
-        }
-
+        var body = await ReadLoginBodyAsync(http.Request).ConfigureAwait(false);
         if (body is not { UserName: { Length: > 0 and <= MaxUserNameLength } userName, Password: { Length: > 0 and <= MaxPasswordLength } password })
         {
             return Problems.LoginInvalid();
@@ -179,6 +154,78 @@ public static class AuthEndpoints
                 cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.NoContent();
+    }
+
+    private static bool IsUtf8OrNoCharset(string? contentType)
+    {
+        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType))
+        {
+            return false;
+        }
+
+        var charset = mediaType.Charset;
+        return !charset.HasValue
+            || HeaderUtilities.RemoveQuotes(charset).Equals("utf-8", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Reads at most <see cref="MaxLoginBodyBytes"/> + 1 bytes into a pooled buffer, independent of the server's own body
+    /// limit (review T03-1 / L-2): a declared length over the limit is refused before reading, an undeclared (chunked) body
+    /// is refused as soon as it passes the limit. Null (answered 400 <c>validation-failed</c>) for an oversized body, a
+    /// body read error (<see cref="IOException"/>, including <see cref="BadHttpRequestException"/>) or invalid JSON. Any
+    /// other exception propagates to the exception handler (500, logged). The buffer holds the password: it is cleared
+    /// when returned to the pool.
+    /// </summary>
+    private static async Task<LoginRequest?> ReadLoginBodyAsync(HttpRequest request)
+    {
+        if (request.ContentLength > MaxLoginBodyBytes)
+        {
+            return null;
+        }
+
+        var buffer = ArrayPool<byte>.Shared.Rent(MaxLoginBodyBytes + 1);
+        try
+        {
+            var length = 0;
+            try
+            {
+                int read;
+                while (length <= MaxLoginBodyBytes
+                       && (read = await request.Body.ReadAsync(buffer.AsMemory(length, MaxLoginBodyBytes + 1 - length), request.HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
+                {
+                    length += read;
+                }
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+
+            if (length > MaxLoginBodyBytes)
+            {
+                return null;
+            }
+
+            var json = buffer.AsSpan(0, length);
+            if (json.StartsWith(Utf8ByteOrderMark))
+            {
+                json = json[Utf8ByteOrderMark.Length..];
+            }
+
+            var options = request.HttpContext.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+            try
+            {
+                return JsonSerializer.Deserialize<LoginRequest>(json, options);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
     }
 
     /// <summary>Server-side invalidation: the security stamp changes, so every copy of the cookie is rejected.</summary>

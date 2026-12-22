@@ -52,7 +52,7 @@ internal static class Problems
         Create(StatusCodes.Status400BadRequest, "antiforgery-invalid", "Missing or invalid antiforgery token.", "auth.antiforgery_invalid");
 
     public static IResult LoginInvalid() =>
-        Create(StatusCodes.Status400BadRequest, "validation-failed", "User name and password are required.", "auth.login.invalid_request");
+        Create(StatusCodes.Status400BadRequest, "validation-failed", "Invalid sign-in request.", "auth.login.invalid_request");
 
     public static IResult TooManyRequests() =>
         Create(StatusCodes.Status429TooManyRequests, "rate-limited", "Too many requests.", "rate_limit.exceeded");
