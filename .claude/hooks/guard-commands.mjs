@@ -69,7 +69,7 @@ if (RECURSIVE_DELETE.test(cmd)) {
 }
 
 const ask = [
-  [g(String.raw`push\b[^\n]*(?:\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)`), "force push"],
+  [g(String.raw`push\b[^\n]*(?:\s--force(?![-\w])|\s-f\b|\s--force-with-lease=|\s--force-if-includes\b|\s\+\S)`), "force push"],
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
@@ -96,6 +96,9 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 //   - after removing redirections (targets stop at shell metacharacters), every ;/&/|-separated segment that
 //     contains push or send-pack is exactly: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
 //     origin <branch>, with <branch> a plain name, not main/master/HEAD, not refs/... or heads/..., no "..".
+//     Bare --force-with-lease is allowed on such a branch (owner 2026-12-22: rebases of working branches need it;
+//     the lease refuses to overwrite commits the agent has not seen). --force, -f, --force-with-lease=<ref>,
+//     --force-if-includes and +refspec still ask; main/master are never silent.
 // False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
 const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
 if (MENTIONS_PUSH.test(cmd)) {
@@ -109,7 +112,7 @@ if (MENTIONS_PUSH.test(cmd)) {
     .replace(new RegExp(String.raw`\d*>>?\s*` + T, "g"), " ")
     .replace(new RegExp(String.raw`\d*<\s*` + T, "g"), " ");
   const SAFE_PUSH =
-    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s*$/;
+    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease))*\s*$/;
   for (const seg of stripped.split(/[;&|]/)) {
     if (!/\b(?:push|send-pack)\b/i.test(seg)) continue;
     const m = SAFE_PUSH.exec(seg);
