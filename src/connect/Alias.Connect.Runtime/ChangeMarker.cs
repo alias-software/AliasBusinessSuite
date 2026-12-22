@@ -18,7 +18,7 @@ internal static class ChangeMarker
     {
         var timestamp = cursor.ChangedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
         var id = cursor.ExternalId;
-        if (id is null || !IsPlainText(id))
+        if (id is null || !TextChecks.IsPlainText(id))
         {
             // A poison id must never make the watermark save fail: that would roll back the page on every run.
             return timestamp;
@@ -26,35 +26,6 @@ internal static class ChangeMarker
 
         var full = timestamp + "|" + id;
         return full.Length <= MaxLength ? full : timestamp;
-    }
-
-    /// <summary>No C0 control character, no DEL, no ill-formed UTF-16.</summary>
-    internal static bool IsPlainText(string value)
-    {
-        for (var i = 0; i < value.Length; i++)
-        {
-            var c = value[i];
-            if (c < ' ' || c == '\u007f')
-            {
-                return false;
-            }
-
-            if (char.IsHighSurrogate(c))
-            {
-                if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
-                {
-                    return false;
-                }
-
-                i++;
-            }
-            else if (char.IsLowSurrogate(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /// <exception cref="FormatException">The marker was not written by <see cref="Format"/>.</exception>

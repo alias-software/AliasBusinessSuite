@@ -660,13 +660,13 @@ public sealed class SyncRunner
         }
 
         // PostgreSQL rejects NUL in text/jsonb (22021/22P05): such a record would fail its page on every run (review M-1).
-        if (HasControlCharacter(record.ExternalId) || record.Fields.Any(f => HasControlCharacter(f.Key) || HasControlCharacter(f.Value)))
+        if (TextChecks.HasControlCharacter(record.ExternalId) || record.Fields.Any(f => TextChecks.HasControlCharacter(f.Key) || TextChecks.HasControlCharacter(f.Value)))
         {
             return "invalid:control-character";
         }
 
         // Npgsql cannot encode a lone UTF-16 surrogate (EncoderFallbackException, client side): review T06a-3.
-        if (!IsWellFormed(record.ExternalId) || record.Fields.Any(f => !IsWellFormed(f.Key) || !IsWellFormed(f.Value)))
+        if (!TextChecks.IsWellFormedUtf16(record.ExternalId) || record.Fields.Any(f => !TextChecks.IsWellFormedUtf16(f.Key) || !TextChecks.IsWellFormedUtf16(f.Value)))
         {
             return "invalid:encoding";
         }
@@ -678,56 +678,6 @@ public sealed class SyncRunner
 
         return record.ChangedAt > latestAccepted ? "invalid:changed-at:future" : null;
     }
-
-    /// <summary>C0 control characters other than tab, CR and LF (and DEL).</summary>
-    private static bool HasControlCharacter(string? value) =>
-        value is not null && value.Any(c => (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f');
-
-    /// <summary>No lone UTF-16 surrogate.</summary>
-    private static bool IsWellFormed(string? value)
-    {
-        if (value is null)
-        {
-            return true;
-        }
-
-        for (var i = 0; i < value.Length; i++)
-        {
-            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
-            {
-                i++;
-            }
-            else if (char.IsSurrogate(value[i]))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Replaces control characters (see <see cref="HasControlCharacter"/>) and lone surrogates (including one left by
-    /// truncation) with U+FFFD for dead-letter storage.
-    /// </summary>
-    private static string Clean(string value) =>
-        HasControlCharacter(value) || !IsWellFormed(value)
-            ? string.Create(value.Length, value, (span, source) =>
-            {
-                for (var i = 0; i < source.Length; i++)
-                {
-                    var c = source[i];
-                    if (char.IsHighSurrogate(c) && i + 1 < source.Length && char.IsLowSurrogate(source[i + 1]))
-                    {
-                        span[i] = c;
-                        span[++i] = source[i];
-                        continue;
-                    }
-
-                    span[i] = (c < ' ' && c is not '\t' and not '\r' and not '\n') || c == '\u007f' || char.IsSurrogate(c) ? '\uFFFD' : c;
-                }
-            })
-            : value;
 
     /// <summary>A database data or integrity error caused by one record's values (SQLSTATE classes 22 and 23).</summary>
     private static bool IsRecordDataError(Exception exception) =>
@@ -745,7 +695,7 @@ public sealed class SyncRunner
     {
         // Values are redacted before serialisation (JSON escaping would otherwise hide a credential from the redactor,
         // and jsonb would store it unescaped).
-        var externalId = Clean(run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength));
+        var externalId = TextChecks.Clean(run.Redactor.Redact(record.ExternalId, ExternalIdMaxLength));
         var payload = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["externalId"] = externalId,
@@ -807,14 +757,14 @@ public sealed class SyncRunner
         var fields = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var field in record.Fields)
         {
-            var cleanKey = Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength));
+            var cleanKey = TextChecks.Clean(run.Redactor.Redact(field.Key, PayloadValueMaxLength));
             var key = cleanKey;
             for (var n = 2; fields.ContainsKey(key); n++)
             {
                 key = cleanKey + "#" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 
-            fields.Add(key, field.Value is null ? null : Clean(run.Redactor.Redact(field.Value, PayloadValueMaxLength)));
+            fields.Add(key, field.Value is null ? null : TextChecks.Clean(run.Redactor.Redact(field.Value, PayloadValueMaxLength)));
         }
 
         payload["fields"] = fields;
