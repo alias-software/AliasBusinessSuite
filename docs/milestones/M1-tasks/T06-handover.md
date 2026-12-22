@@ -274,3 +274,54 @@ Not run: `scripts/ci.sh` / `scripts/ci.ps1` and a fresh-clone CI. `dotnet restor
 - A real group of records sharing one change timestamp that is larger than 2× `MaxRecordsPerRun` fails every run ("No progress possible") until the limit is raised. Nothing is skipped or lost, but the connection does not move until an administrator raises the limit.
 - The systemic SQLSTATE rule applies only to pages of 2+ records, and only when every record of the page reached the database (a page mixing validation rejects with a systemic error is dead-lettered record by record). A one-record page failing with a systemic error is dead-lettered as `database:<sqlstate>`; the next multi-record page then trips the rule.
 - No index serves the duplicate dead-letter check. It uses `ix_dead_letters_company_id_connection_id` and then filters the connection's dead letters, so each poison record costs a scan of that connection's dead letters. Not needed in M1 (mock data, a handful of rows). Needed before the first real adapter syncs real volumes, or as soon as a connection can keep more than a few thousand dead letters without purge (PP-05 retention): add `(company_id, connection_id, object_type, external_id)` in a migration owned by `database`.
+
+## 10. Review round 3 (range `86c21bf..3b85af4`) — fixes
+
+| Item | Fix | Commit | Tests |
+|---|---|---|---|
+| S-1 (Medium) | The watermark `\|external id` suffix is diagnostic only (resume reads the timestamp; the in-run cursor is in memory). It is now written only when the page's last watermark record was **applied to CRM** (created, updated or unchanged; that id is already in `external_links`) and the redactor does not flag it. A rejected or credential-bearing record gives a timestamp-only marker. An empty id gives a timestamp-only marker (no trailing `\|`). Resume is unchanged. | `90b489a` | `SyncRedactionTests`: credential as the id of the last record of page 1 (theory: raw, URL-encoded, Base64): the watermark after page 1 is `2026-11-02T08:04:00.0000000+00:00`, and no form appears in any company row (sync_watermarks, dead_letters, …) or the logs. Unit: the marker holds the timestamp only when the id is excluded, empty, contains a tab, or has a lone surrogate. |
+| S-2 (Low) | The dead-letter duplicate check runs only when the stored id **is** the raw id (cleaning, redaction and truncation changed nothing). It compares the **whole payload** as jsonb (`payload = CAST(@json AS jsonb)`, parameterised) instead of the change timestamp only. | `3fcfd1d` | `SyncDeadLetterDedupeTests`: `D\u0001` and `D\u0002` (both stored as `D\uFFFD`) get two dead letters; the same rejected record re-read by a second run is dead-lettered once; a changed payload with the same change timestamp gets a new row |
+| L-2 (Low) | The id parameter is `CAST(… AS text)`, so a null compares typed. | `3fcfd1d` | empty external id dead-lettered once across two runs (`external_id` null, `invalid:external-id`) |
+| S-4 (Info) | The summary separates new from known dead letters: "N record(s) failed: X sent to dead letters, Y already there." `records_failed` still counts every failed record. Page log 6003 says "failed". | `3fcfd1d` | the summary is asserted in the S-2 tests |
+| M-1 (Medium) | `AccountUpsertResult.DatabaseSqlState` (init) and `RejectedByDatabase(reason, sqlState)`. `CrmAccountUpsertPort` returns the SQLSTATE of the 23xxx it catches. The runner counts every rejection carrying a SQLSTATE in the systemic rule, whether the port caught it or the runner did. | `7d8567c` | `SyncSystemicConstraintTests`: test-only `CHECK (false) NOT VALID` on `crm.accounts` in its own database `alias_test_connect_systemic`, provisioned and migrated like `SeederTests`, in the serialised `SharedProvisioning` collection; no migration edited. Result: run `failed`, "same database error (23514)", no dead letters, accounts or watermark. Before the fix: `partial`. |
+| N-1 (Nit) | One internal `TextChecks` helper (control characters, well-formed UTF-16, plain text, `Clean`) for the runner and `ChangeMarker`. No behaviour change. | `18c8df6` | existing suite |
+| N-2 (Nit) | The raised-limit run of the stuck-stream test also asserts `RecordsRead` 12, `RecordsCreated` 2 and the final watermark `2026-11-02T08:12:00.0000000+00:00\|T011`. | `3fcfd1d` | `SyncStallTests` |
+| S-3 / L-1 (Low) | Documented, not implemented (see Known limits). | docs commit | — |
+| S-5 (Info) | Lead decision recorded: no change (see below). | docs commit | — |
+
+**TDD.** The 12 new test cases were written first and run against `3b85af4`. 8 integration tests failed for the reported reasons:
+- the credential appeared in the marker (3 cases);
+- the two cleaned ids collapsed into one dead letter;
+- the changed payload was deduped;
+- the summary was not split;
+- the constraint run ended `partial`;
+- the empty-id marker was `ts|`.
+
+Null-id dedupe itself already worked; it was untested. The unit tests do not compile against the old `Format` signature.
+
+**Behaviour change (S-2 rule).** A record whose stored id differs from its raw id (control character, lone surrogate, credential, longer than 200) gets a new dead letter on every read. Such a record is re-read only while it sits at the watermark timestamp (overlap) or is future-dated, so it adds one row per run. `SyncStallTests` "poison id last overall" now expects 2 dead letters after two runs, and the S-1 test expects 2 (`C0004[REDACTED]`).
+
+**Null-id records.** An empty ERP id is stored as `external_id` null. It counts as unchanged, so the duplicate check applies: null-id records merge only when reason and whole payload (change timestamp and fields) are equal, which means they are the same record.
+
+**Lead decision S-5.** External ids are logged as-is in 6005/6009 (`ConnectRecordDeadLettered`/`ConnectRecordDeadLetterKnown`) after redaction and cleaning. Tab, CR and LF are allowed in ids, so a CR/LF can split a line in a plain-text log sink. No change: logs are structured (`ExternalId` is a separate property). Revisit if a plain-text sink is added.
+
+**Correction to §9 Known limits.** The systemic SQLSTATE rule now also sees database rejections caught inside the CRM port (M-1). The rest of that bullet still holds: pages of 2+ records only, and only when every record of the page failed in the database.
+
+**Actual results** (worktree, Windows 11, Docker Desktop 29.9.3, .NET SDK 10.0.404, 2026-12-22, at `7d8567c`):
+
+| Command | Result |
+|---|---|
+| `dotnet format AliasBusinessSuite.slnx --verify-no-changes` | clean (exit 0) |
+| `dotnet build AliasBusinessSuite.slnx -c Release` | 0 warnings, 0 errors |
+| `dotnet test --project tests/Alias.Crm.IntegrationTests -c Release --no-build -- --filter-namespace Alias.Crm.IntegrationTests.Connect` | total 50, failed 0, succeeded 50 |
+| `dotnet test -c Release` (worktree root) | **total 226, failed 0, succeeded 226, skipped 0** (integration tests 3 m 21 s on real PostgreSQL 18.6) |
+
+The first attempt of the targeted run failed on every test with "Failed to connect to Docker endpoint" because Docker Desktop was down (confirmed by the lead). That was environmental; the run was repeated once the engine was up.
+
+Not run: `scripts/ci.sh` / `scripts/ci.ps1` and a fresh-clone CI. `dotnet restore --locked-mode` still fails until PR #15 merges. No package version or lock file changed.
+
+**Known limits (added)**
+- **S-3 / L-1: stall by a hostile page.** If an ERP returns a page of 2+ records that all fail with the same 22/23 SQLSTATE, the systemic rule fails and rolls back that page on every run, and the connection does not move. Nothing is lost and the failure is visible (`failed`, "same database error (…)").
+  - Not implemented. A fallback after N failed runs needs durable per-page failure state: there is no column for it, and migrations belong to `database`. Deriving it from `error_summary` text would be brittle. The fallback would also dead-letter whole pages during a genuine schema fault, which is the case the rule protects.
+  - **Gate: before the first real adapter.** Add a per-(connection, object type) consecutive-systemic-failure counter in a `database`-owned migration. After N runs (configurable, e.g. 3) failing systemically at the same watermark, fall back to per-record dead-lettering for that page and log a warning. Or the owner/architect decides that an administrator action is required instead.
+- **Dead-letter growth for altered ids** (S-2 rule, above). Bounded by one row per run per such record. PP-05 retention and reprocessing cover the purge.
