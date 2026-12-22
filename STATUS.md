@@ -76,6 +76,17 @@
 
 ## Handovers (newest first)
 
+### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
+- **Owner decisions (2026-12-22):**
+  - The usage guard is removed: the `usage-guard.mjs` PreToolUse entry was taken out of `.claude/settings.json` and the session-start notice updated. The script and its self-tests stay in the repository; the status-line usage display stays.
+  - Full autonomy reconfirmed ("allow everything, no need to ask about commits"). Broad tool allow rules are in the gitignored `.claude/settings.local.json`. CLAUDE.md hard limits are unchanged: the owner merges; no production access, real customer data, ERP writes or purchases.
+- **PR #15:** 8395aed bumps the five pinned ASP.NET Core / EF Core packages 10.0.15 → 10.0.16 (CVE-2026-133289 in Identity.Core). 10.0.16 was published 2026-12-08, so the 14-day rule is met.
+  - Local `ci.sh` before Docker was started: restore --locked-mode, format, build, and all web gates PASS. Not passed: `dotnet test` and the 7 Docker gates (Docker Desktop was stopped), and the toolchain gate (this machine now has Node 24.22.3; CI pins 24.14.0, so it is a local drift only). GitHub CI on 8395aed is the authoritative run.
+- **T06a:** the round-2 agent of 18 Dec left a local unpushed commit 7a4ffbe and two known test fixes. A fresh integration agent is finishing it (dead-letter duplicate check precision, stuck-stream test expectation, docs, full test run, push).
+- **T08:** QA browser re-check (18 Dec, evidence in scratchpad `qa-t08/r3`): axe on 141 screens, 0 serious/critical; long names OK at 1440/768/390 in fr and ar; crm unit 90/0; one console 404 on `fixtures/dev.html`. Fix round 3 (F-R2-1..3, N1–N3, problem-type alignment with T03, retry only on `antiforgery-invalid`, fake-server alignment, the 404) is with a fresh frontend agent.
+- **T03:** final fixes c4a965f and 1f381b6 (plus docs 196398d) are pushed. Independent code and security re-checks are running. T03-2 and T03-L3 delivery is being verified by those reviews.
+- **Demo:** a frozen copy of T08 at c6f2b0c is in worktree `.claude/worktrees/demo` (dev server on :5180, fake API, synthetic data) so agent edits cannot disturb it.
+
 ### 2026-12-18 late — paused at usage 84% (reset 16:31 Casablanca)
 - **PR #15 (`ci/cross-spawn-7.1.2`, head 24f6d8c, open):**
   - 62af25a: cross-spawn 7.0.6 → 7.1.2 (lockfile only).
