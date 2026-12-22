@@ -69,7 +69,7 @@ if (RECURSIVE_DELETE.test(cmd)) {
 }
 
 const ask = [
-  [g(String.raw`push\b[^\n]*(?:\s--force(?![-\w])|\s-f\b|\s--force-with-lease=|\s--force-if-includes\b|\s\+\S)`), "force push"],
+  [g(String.raw`push\b[^\n]*(?:\s--force(?![-\w])|\s-f\b|\s--force-with-lease=|\s\+\S)`), "force push"],
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
@@ -96,10 +96,13 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 //   - after removing redirections (targets stop at shell metacharacters), every ;/&/|-separated segment that
 //     contains push or send-pack is exactly: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
 //     origin <branch>, with <branch> a plain name, not main/master/HEAD, not refs/... or heads/..., no "..".
-//     Bare --force-with-lease is allowed on such a branch (owner 2026-12-22: rebases of working branches need it;
-//     the lease refuses to overwrite commits the agent has not seen). --force, -f, --force-with-lease=<ref>,
-//     --force-if-includes and +refspec still ask; main/master are never silent.
+//     A force push is silent only with BOTH --force-with-lease and --force-if-includes (a bare lease is no protection
+//     after a fetch, which moves the remote-tracking ref it compares against; --force-if-includes also requires the
+//     remote tip to be in the local branch's reflog) and only to an agent branch prefix (m1/, ci/, chore/, ...).
+//     Owner 2026-12-22: rebasing working branches onto main needs it. --force, -f, --force-with-lease=<ref>,
+//     +refspec, a lease alone and any force to main/master still ask.
 // False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
+const AGENT_BRANCH = /^(?:m\d+|ci|chore|fix|feat|docs|test)\/[A-Za-z0-9][\w.\/-]*$/;
 const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
 if (MENTIONS_PUSH.test(cmd)) {
   const ASK_PUSH = "push outside the allow-list; only an unquoted `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required";
@@ -112,13 +115,18 @@ if (MENTIONS_PUSH.test(cmd)) {
     .replace(new RegExp(String.raw`\d*>>?\s*` + T, "g"), " ")
     .replace(new RegExp(String.raw`\d*<\s*` + T, "g"), " ");
   const SAFE_PUSH =
-    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease))*\s*$/;
+    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s*$/;
   for (const seg of stripped.split(/[;&|]/)) {
     if (!/\b(?:push|send-pack)\b/i.test(seg)) continue;
     const m = SAFE_PUSH.exec(seg);
     const branch = m?.[1] ?? "";
     if (!m || /^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes(".."))
       out("ask", ASK_PUSH);
+    const lease = /\s--force-with-lease\b/.test(seg), includes = /\s--force-if-includes\b/.test(seg);
+    if (lease || includes) {
+      if (!(lease && includes)) out("ask", "force push needs both --force-with-lease and --force-if-includes to be silent — human confirmation required");
+      if (!AGENT_BRANCH.test(branch)) out("ask", "force push to a branch outside the agent prefixes (m1/, m2/, ci/, chore/, fix/, feat/, docs/, test/) — human confirmation required");
+    }
   }
 }
 
