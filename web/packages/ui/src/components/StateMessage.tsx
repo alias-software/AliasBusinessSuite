@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { cn } from "../cn";
 import { archShapeClassName } from "./arch";
 
-export type HeadingLevel = 2 | 3 | 4;
+/** Heading level of the state's title; 1 only when the state is the whole page (e.g. a crash screen). */
+export type HeadingLevel = 1 | 2 | 3 | 4;
 
 export interface StateMessageProps {
   readonly icon: LucideIcon;
@@ -23,7 +24,7 @@ const iconTone = {
   warning: "bg-warning-bg text-warning-fg",
 } as const;
 
-const headings = { 2: "h2", 3: "h3", 4: "h4" } as const;
+const headings = { 1: "h1", 2: "h2", 3: "h3", 4: "h4" } as const;
 
 /**
  * Shared layout of the empty, error and permission-denied states: icon in a Médina arch, heading, text,

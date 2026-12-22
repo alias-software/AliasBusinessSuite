@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import { Button, ErrorState, Logo } from "@alias/ui";
 import { RotateCw } from "lucide-react";
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
 
 interface AppErrorBoundaryProps {
   readonly children: ReactNode;
@@ -15,6 +15,9 @@ interface AppErrorBoundaryState {
 
 function CrashScreen({ onReload }: { readonly onReload: () => void }) {
   const { t } = useTranslation("crm");
+  useEffect(() => {
+    document.title = t("crash.documentTitle");
+  }, [t]);
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-fg">
       <div data-surface="ink" className="bg-surface px-4 py-4 text-fg">
@@ -22,7 +25,8 @@ function CrashScreen({ onReload }: { readonly onReload: () => void }) {
       </div>
       <main className="flex flex-1 items-start justify-center px-4 pt-16">
         <div className="flex w-full max-w-md flex-col items-center gap-4">
-          <ErrorState title={t("crash.title")} description={t("crash.text")} />
+          {/* The crash screen is the whole page: its title is the page heading (review N1). */}
+          <ErrorState title={t("crash.title")} description={t("crash.text")} headingLevel={1} />
           <Button onClick={onReload} icon={<RotateCw />}>
             {t("crash.reload")}
           </Button>

@@ -142,6 +142,7 @@
   "crash": {
     "title": "Une erreur inattendue s'est produite",
     "text": "ALIAS CRM n'a pas pu afficher cette page. Rechargez la page pour continuer ; vos données enregistrées ne sont pas perdues.",
-    "reload": "Recharger la page"
+    "reload": "Recharger la page",
+    "documentTitle": "Erreur inattendue | ALIAS CRM"
   }
 }

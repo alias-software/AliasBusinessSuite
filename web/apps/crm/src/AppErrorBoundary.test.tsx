@@ -19,11 +19,17 @@ afterEach(() => {
 
 describe("AppErrorBoundary", () => {
   it.each([
-    ["fr", "Une erreur inattendue s'est produite", "Recharger la page"],
-    ["ar", "حدث خطأ غير متوقع", "إعادة تحميل الصفحة"],
+    [
+      "fr",
+      "Une erreur inattendue s'est produite",
+      "Recharger la page",
+      "Erreur inattendue | ALIAS CRM",
+    ],
+    ["en", "Something unexpected went wrong", "Reload the page", "Unexpected error | ALIAS CRM"],
+    ["ar", "حدث خطأ غير متوقع", "إعادة تحميل الصفحة", "خطأ غير متوقع | ALIAS CRM"],
   ] as const)(
-    "shows a localized error with a reload action (%s)",
-    async (locale, title, reload) => {
+    "shows a localized error with a page heading, title and reload action (%s)",
+    async (locale, title, reload, documentTitle) => {
       vi.spyOn(console, "error").mockImplementation(() => undefined);
       const onReload = vi.fn();
       const i18n = createI18n({ locale, resources: [uiResources, crmResources] });
@@ -35,6 +41,8 @@ describe("AppErrorBoundary", () => {
         </I18nProvider>,
       );
       expect(screen.getByRole("alert").textContent).toContain(title);
+      expect(screen.getByRole("heading", { level: 1, name: title })).toBeTruthy();
+      expect(document.title).toBe(documentTitle);
       expect(screen.queryByText(/synthetic render failure/)).toBeNull();
       await userEvent.setup().click(screen.getByRole("button", { name: reload }));
       expect(onReload).toHaveBeenCalledTimes(1);

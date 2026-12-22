@@ -140,6 +140,7 @@
   "crash": {
     "title": "Something unexpected went wrong",
     "text": "ALIAS CRM could not display this page. Reload the page to continue; your saved data is not lost.",
-    "reload": "Reload the page"
+    "reload": "Reload the page",
+    "documentTitle": "Unexpected error | ALIAS CRM"
   }
 }
