@@ -119,7 +119,8 @@ internal sealed class ApiClient : IDisposable
     /// <summary>
     /// Sends a request with the jar's cookies. <paramref name="antiforgery"/> adds the stored token (if any);
     /// <paramref name="antiforgeryToken"/> sends that exact value instead; <paramref name="rawCompanyHeader"/> sends an
-    /// unvalidated header value.
+    /// unvalidated header value; <paramref name="headers"/> adds further request headers unvalidated (e.g.
+    /// <c>traceparent</c>, <c>X-Forwarded-For</c>).
     /// </summary>
     public async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
@@ -128,9 +129,15 @@ internal sealed class ApiClient : IDisposable
         Guid? company = null,
         bool antiforgery = true,
         string? antiforgeryToken = null,
-        string? rawCompanyHeader = null)
+        string? rawCompanyHeader = null,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
+        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        {
+            request.Headers.TryAddWithoutValidation(name, value);
+        }
+
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, body.GetType());
