@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse hook for Bash|PowerShell.
 // deny = never allowed for agents; ask = destructive, secret-touching or outward-facing: the human confirms each time.
+// Plain (non-force) `git push` is not asked: the owner authorized pushes on 2026-12-06 / 2026-12-22, and `main` is
+// protected server-side by the `protect-main` ruleset. Force push still asks.
 // Pattern-based defence in depth only — permissions, reviews and CI scanners remain the primary controls.
 const raw = await new Promise((resolve) => {
   let d = "";
@@ -68,7 +70,6 @@ if (RECURSIVE_DELETE.test(cmd)) {
 
 const ask = [
   [g(String.raw`push\b[^\n]*(?:\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)`), "force push"],
-  [g(String.raw`push\b`), "push to a remote (outward-facing)"],
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
