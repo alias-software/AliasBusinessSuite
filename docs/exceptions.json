@@ -25,18 +25,6 @@
         "file": "scripts/ci.sh",
         "pattern": "^SEMGREP_REGISTRY_PACKS="
       }
-    },
-    {
-      "id": "EX-03",
-      "title": "minimatch 10.x (CVE-2026-118764, Medium) in ESLint development tooling",
-      "approved": "2026-11-27",
-      "approver": "product owner (Control Room D-17)",
-      "expires": "2026-12-31",
-      "stillPresent": {
-        "type": "file-contains",
-        "file": "pnpm-lock.yaml",
-        "pattern": "^  minimatch@10\\."
-      }
     }
   ]
 }
