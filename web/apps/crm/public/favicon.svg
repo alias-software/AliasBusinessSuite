@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- ALIAS Médina mark (placeholder until the owner's logo, D-14): sky arch holding an ink diamond on the
+       ink band. Colours: --alias-ink-900 #13294b, --alias-sky-400 #38bdf8 (a static asset cannot read CSS tokens). -->
+  <rect width="32" height="32" rx="7" fill="#13294b"/>
+  <path d="M7 26.5V14.5a9 9 0 0 1 18 0v12z" fill="#38bdf8"/>
+  <path d="M16 13.5l3.5 3.5-3.5 3.5-3.5-3.5z" fill="#13294b"/>
+</svg>
