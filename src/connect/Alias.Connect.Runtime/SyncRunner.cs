@@ -765,15 +765,17 @@ public sealed class SyncRunner
         var storedId = externalId.Length == 0 ? null : externalId;
 
         // The same record with the same reason and change timestamp is already dead-lettered (overlap re-read, or a
-        // future-dated record seen on every run): no new row (review T06a-L3).
-        var changedAt = record.ChangedAt.ToUniversalTime();
+        // future-dated record seen on every run): no new row (review T06a-L3). The timestamp is compared as the JSON
+        // value written to the payload, not as a timestamptz: PostgreSQL rounds a 100 ns .NET timestamp to microseconds
+        // when it parses the text, while Npgsql truncates the parameter, so a cast comparison would never match.
+        var changedAtJson = JsonSerializer.Serialize(payload["changedAt"]);
         var exists = await db.Database.SqlQuery<bool>(
                 $"""
                 SELECT EXISTS (
                     SELECT 1 FROM connect.dead_letters
                     WHERE company_id = {run.Connection.CompanyId} AND connection_id = {run.Connection.Id} AND object_type = {run.ObjectType}
                       AND external_id IS NOT DISTINCT FROM {storedId} AND reason = {safeReason}
-                      AND (payload ->> 'changedAt')::timestamptz = {changedAt}) AS "Value"
+                      AND payload -> 'changedAt' = CAST({changedAtJson} AS jsonb)) AS "Value"
                 """)
             .SingleAsync(cancellationToken)
             .ConfigureAwait(false);
