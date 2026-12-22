@@ -38,8 +38,8 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <item><b>Audit read API</b> <see cref="AuditEvents"/>: policy <see cref="AuditReadPermission"/> in the active company
 /// (otherwise 403 <see cref="T03Contract.Problems.Forbidden"/> + one <c>core.authorization.denied</c> row with
 /// <c>object_id</c> = the missing permission); query <c>objectId</c> (optional, ≤ <see cref="ObjectIdMax"/> chars),
-/// <c>page</c> (≥ 1, default 1), <c>pageSize</c> (<see cref="PageSizeMin"/>–<see cref="PageSizeMax"/>; default chosen by the
-/// backend and echoed). Response 200 <c>{ items, page, pageSize, totalCount }</c>, each item exactly
+/// <c>page</c> (≥ 1, default 1), <c>pageSize</c> (<see cref="PageSizeMin"/>–<see cref="PageSizeMax"/>; default
+/// <see cref="DefaultPageSize"/>, echoed). Response 200 <c>{ items, page, pageSize, totalCount }</c>, each item exactly
 /// <see cref="AuditItemFields"/> (no <c>clientIp</c>, no <c>companyId</c>), <c>changes</c> a JSON object or null, order
 /// <c>occurred_at desc, id desc</c>; only the active company's events (no tenant-level events in M1). Each read writes one
 /// <see cref="AuditReadAction"/> success row (actor, company, <c>object_id</c> = the <c>objectId</c> filter or NULL). The
@@ -87,6 +87,12 @@ internal static class T04Contract
     public const int PageSizeMin = 1;
 
     public const int PageSizeMax = 100;
+
+    /// <summary>
+    /// Page size when <c>pageSize</c> is absent (ADR-0008 sets only the maximum; lead decision on QA's open point 7, pinned
+    /// by the backend in T04).
+    /// </summary>
+    public const int DefaultPageSize = 50;
 
     public const int ObjectIdMax = 100;
 
