@@ -153,6 +153,82 @@ public sealed class LoginBodyHandlingTests
         }
     }
 
+    // T03 review round 3 follow-up R3-2 (implemented in T04): text that is not valid Unicode inside a JSON string must be a
+    // validation failure, not a server error.
+    [Theory(DisplayName = "AT-M1-01 R3-2 login JSON with invalid UTF-8 or an unpaired surrogate escape inside a string is rejected with 400 validation-failed and sets no cookie")]
+    [InlineData("password", "invalid-utf8")]
+    [InlineData("userName", "invalid-utf8")]
+    [InlineData("password", "lone-surrogate")]
+    [InlineData("userName", "lone-surrogate")]
+    [InlineData("none", "control")]
+    public async Task InvalidUnicodeInsideAStringIsRejected(string field, string kind)
+    {
+        var (host, user) = await HostWithUserAsync();
+        await using (host)
+        {
+            using var http = NewHttp(host);
+            var bad = kind == "invalid-utf8" ? new byte[] { 0x61, 0xC3, 0x28, 0xFF, 0x62 } : Encoding.ASCII.GetBytes("a\\ud800b");
+            var userName = field == "userName" ? bad : Encoding.UTF8.GetBytes(JsonEncodedText.Encode(user.UserName).ToString());
+            var password = field == "password" ? bad : Encoding.UTF8.GetBytes(JsonEncodedText.Encode(user.Password).ToString());
+            var body = Encoding.UTF8.GetBytes("{\"userName\":\"")
+                .Concat(userName)
+                .Concat(Encoding.UTF8.GetBytes("\",\"password\":\""))
+                .Concat(password)
+                .Concat(Encoding.UTF8.GetBytes("\"}"))
+                .ToArray();
+            using var content = new ByteArrayContent(body);
+            content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
+
+            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+
+            if (kind == "control")
+            {
+                // The body built the same way but without the bad bytes logs in: the 400s above are about the bad text.
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                return;
+            }
+
+            Assert.Empty(ApiClient.SetCookieHeaders(response));
+            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+        }
+    }
+
+    // T03 review round 3 follow-up N-2: the 8 KB limit is inclusive — exactly 8192 bytes (chunked) are read as a body.
+    [Theory(DisplayName = "AT-M1-01 N-2 a chunked login body of exactly 8192 bytes is accepted as a body and 8193 bytes is rejected with 400 validation-failed")]
+    [InlineData(8192, true)]
+    [InlineData(8193, false)]
+    public async Task ChunkedBodyLimitIsInclusive(int size, bool accepted)
+    {
+        var seen = new RequestShapeCapture(T03Contract.Login);
+        var (host, user) = await HostWithUserAsync(services => services.AddSingleton<IStartupFilter>(seen));
+        await using (host)
+        {
+            using var http = NewHttp(host);
+            var unpadded = Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password, padding = string.Empty }));
+            var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password, padding = new string('a', size - unpadded) }));
+            Assert.Equal(size, json.Length);
+            using var content = new StreamContent(new NonSeekableStream(json));
+            content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T03Contract.Login, UriKind.Relative)) { Content = content };
+            request.Headers.TransferEncodingChunked = true;
+
+            using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
+
+            Assert.True(seen.Captured, "the login request did not reach the host");
+            Assert.Null(seen.ContentLength);
+            if (accepted)
+            {
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                Assert.NotEmpty(ApiClient.SetCookieHeaders(response));
+            }
+            else
+            {
+                Assert.Empty(ApiClient.SetCookieHeaders(response));
+                using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+            }
+        }
+    }
+
     // TestServer cannot deliver a body that fails while being read (a failing client stream surfaces as an exception in the
     // client, not on the server), so the read-error paths call the handler directly with a failing request body.
     [Theory(DisplayName = "AT-M1-01 login whose body read fails with an I/O error is rejected with 400 validation-failed and sets no cookie")]

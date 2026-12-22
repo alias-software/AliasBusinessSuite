@@ -129,6 +129,33 @@ public sealed class HostStartupSafetyExtendedTests
         }
     }
 
+    // T03 review round 3 follow-up R3-1 (implemented in T04): SET or ALTER SYSTEM on session_replication_role would let
+    // the runtime role switch the audit and company-id triggers off (replica mode). Parameter privileges are cluster-wide
+    // (pg_parameter_acl), hence this non-parallel collection; revoked in finally.
+    [Theory(DisplayName = "AT-M1-18 R3-1 host refuses to start when alias_app may SET or ALTER SYSTEM the parameter session_replication_role")]
+    [InlineData("SET")]
+    [InlineData("ALTER SYSTEM")]
+    public async Task HostRefusesSessionReplicationRoleParameterPrivilege(string privilege)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), ParameterGrant(privilege, grant: true));
+        try
+        {
+            Assert.True(
+                await Sql.ScalarAsync<bool>(
+                    _db.Admin(Db),
+                    "SELECT has_parameter_privilege('alias_app', 'session_replication_role', @privilege)",
+                    ("privilege", privilege)),
+                "the grant did not take effect");
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "session_replication_role");
+            Assert.Contains(privilege, messages, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), ParameterGrant(privilege, grant: false));
+        }
+    }
+
     [Fact(DisplayName = "AT-M1-18 host refuses to start when an app setting is preset at role level")]
     public async Task HostRefusesRoleLevelCustomSetting()
     {
@@ -194,6 +221,15 @@ public sealed class HostStartupSafetyExtendedTests
         ("TEMPORARY", true) => $"GRANT TEMPORARY ON DATABASE {Db} TO alias_app",
         ("TEMPORARY", false) => $"REVOKE TEMPORARY ON DATABASE {Db} FROM alias_app",
         _ => throw new ArgumentOutOfRangeException(nameof(privilege), privilege, "Unknown database privilege."),
+    };
+
+    private static string ParameterGrant(string privilege, bool grant) => (privilege, grant) switch
+    {
+        ("SET", true) => "GRANT SET ON PARAMETER session_replication_role TO alias_app",
+        ("SET", false) => "REVOKE SET ON PARAMETER session_replication_role FROM alias_app",
+        ("ALTER SYSTEM", true) => "GRANT ALTER SYSTEM ON PARAMETER session_replication_role TO alias_app",
+        ("ALTER SYSTEM", false) => "REVOKE ALTER SYSTEM ON PARAMETER session_replication_role FROM alias_app",
+        _ => throw new ArgumentOutOfRangeException(nameof(privilege), privilege, "Unknown parameter privilege."),
     };
 
     private async Task<string> AssertRefusesToStartAsync(string appConnectionString, string token)
