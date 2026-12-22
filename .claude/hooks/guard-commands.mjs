@@ -2,7 +2,7 @@
 // PreToolUse hook for Bash|PowerShell.
 // deny = never allowed for agents; ask = destructive, secret-touching or outward-facing: the human confirms each time.
 // Plain (non-force) `git push` is not asked: the owner authorized pushes on 2026-12-06 / 2026-12-22, and `main` is
-// protected server-side by the `protect-main` ruleset. Force push still asks.
+// protected server-side by the `protect-main` ruleset. See the push allow-list below: anything else still asks.
 // Pattern-based defence in depth only — permissions, reviews and CI scanners remain the primary controls.
 const raw = await new Promise((resolve) => {
   let d = "";
@@ -73,7 +73,7 @@ const ask = [
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
-  [g(String.raw`remote\s+(?:add|set-url)\b`), "changes git remotes"],
+  [g(String.raw`(?:remote\s+(?:add|set-url|rename)\b|config\b[^\n]*\b(?:remote\.[\w.-]+\.(?:url|pushurl)|url\.[^\s]+\.(?:insteadOf|pushInsteadOf))\b)`), "changes git remotes"],
   [/\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\b/i, "destructive SQL"],
   [/\bdotnet\s+ef\s+database\s+drop\b/i, "drops a database"],
   [/\b(?:npm|pnpm|yarn)\s+(?:publish|login|adduser)\b|\bdotnet\s+nuget\s+push\b/i, "publishing a package (outward-facing)"],
@@ -85,6 +85,29 @@ const ask = [
   [/\b(?:setx|\[Environment\]::SetEnvironmentVariable)\b|\bSet-ItemProperty\b[^\n]*HK(?:LM|CU):/i, "changes machine/user environment or registry"],
 ];
 for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — human confirmation required`);
+
+// Push allow-list. Only `git [-C <dir>] push [-q|--quiet|-u|--set-upstream|-v] origin <branch>` passes silently,
+// where <branch> is a plain name other than main/master/HEAD. Everything else asks: bare push (target depends on
+// local state), raw URL / scp-style / path destinations, refspecs with ':' or '+', --mirror/--all/--delete/--prune,
+// clustered short flags, quoting, and `-c`/`--config-env` before push (remote.*.url, url.*.insteadOf, core.sshCommand).
+const PUSH = new RegExp(String.raw`\bgit((?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*)\s+push\b([^\n;&|]*)`, "gi");
+const PUSH_OPTS = new Set(["-q", "--quiet", "-u", "--set-upstream", "-v", "--verbose"]);
+const PROTECTED_BRANCH = /^(?:main|master|HEAD)$/i;
+for (const m of cmd.matchAll(PUSH)) {
+  const globals = m[1] ?? "";
+  const tokens = (m[2] ?? "").trim().split(/\s+/).filter((t) => t && !/^\d*>/.test(t));
+  const why = (r) => out("ask", `push outside the allow-list (${r}); only \`git push [-q|-u] origin <branch>\` for a non-main branch is silent — human confirmation required`);
+  if (/(?:^|\s)(?:-c|--config-env)\b/.test(globals)) why("git -c / --config-env before push");
+  if (/["'`\\$]/.test(m[2] ?? "")) why("quoted or expanded arguments");
+  const positional = [];
+  for (const t of tokens) {
+    if (t.startsWith("-")) { if (!PUSH_OPTS.has(t)) why(`option ${t}`); continue; }
+    positional.push(t);
+  }
+  if (positional.length !== 2) why(positional.length === 0 ? "no explicit remote and branch" : "unexpected arguments");
+  if (positional[0] !== "origin") why("remote other than origin");
+  if (!/^[A-Za-z0-9][\w.\/-]*$/.test(positional[1]) || PROTECTED_BRANCH.test(positional[1])) why("refspec is not a plain non-main branch name");
+}
 
 if (UPLOAD_TOOL.test(cmd)) out("ask", "file transfer tool (outward-facing) — human confirmation required");
 if (UPLOAD_FLAGS.test(cmd) && NON_LOCAL_URL.test(cmd)) out("ask", "sends data to a non-local URL — human confirmation required");
