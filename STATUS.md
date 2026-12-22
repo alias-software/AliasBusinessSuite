@@ -159,6 +159,12 @@
   - The lead will rewrite the two earlier commits before re-pushing. #20 CI was re-run.
 - **#21 locked restore failed after #17 merged** (Npgsql/Testcontainers/xunit bumps). T06a was rebased onto main, and only the `Alias.Connect.Tests` lock file was refreshed (caf0d52). Locked restore OK, build 0/0, `dotnet test -c Release` **230/0/0**. Pushed with lease and if-includes.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
+- **#20 re-run (attempt 3, run 51160393799):** gitleaks now passes. Only the Semgrep registry gate failed, with 0 findings and 0 missing rules but "2 files with errors: PartialParsing" under `--strict`. A local `p/csharp` run with the cached image located the errors:
+  - class primary constructors in `LoginBodyHandlingTests.cs` (NonSeekableStream, FailingStream, RequestShapeCapture);
+  - a trailing comma after a collection expression in an object initializer, in `AppConnectionSafetyTests.cs:220`.
+  - **Fix 2712b2c:** plain fields and constructors, comma removed; test behaviour unchanged. The gate was not relaxed.
+  - Results: local Semgrep 0 results / 0 errors; format clean; build 0/0; `dotnet test -c Release` **288/0**. Pushed (plain push); CI run 51173992034.
+  - The T04 backend agent has the same rule (no class primary constructors; no trailing comma after a collection expression in an initializer).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
