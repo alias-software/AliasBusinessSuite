@@ -187,15 +187,19 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
         return values;
     }
 
-    /// <summary>M1 §3 (D-10) account rules; returns a value-free reason code or null.</summary>
+    /// <summary>
+    /// M1 §3 (D-10) account rules; returns a value-free reason code or null. Lengths are counted as PostgreSQL counts
+    /// them (<c>char_length</c>, <c>varchar(n)</c>: code points), not in UTF-16 units, so a character outside the Basic
+    /// Multilingual Plane can never pass here and then fail a database check (review round 4, L-B).
+    /// </summary>
     private static string? Validate(Account account)
     {
-        if (account.Name.Length is < 2 or > 200)
+        if (TextLength(account.Name) is var nameLength and (< 2 or > 200))
         {
-            return account.Name.Length == 0 ? "invalid:name:required" : "invalid:name:length";
+            return nameLength == 0 ? "invalid:name:required" : "invalid:name:length";
         }
 
-        if (account.Code is { Length: > 30 })
+        if (account.Code is not null && TextLength(account.Code) > 30)
         {
             return "invalid:code:length";
         }
@@ -205,22 +209,34 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
             return "invalid:ice:format";
         }
 
-        if (account.Email is not null && (account.Email.Length > 254 || !EmailPattern().IsMatch(account.Email)))
+        if (account.Email is not null && (TextLength(account.Email) > 254 || !EmailPattern().IsMatch(account.Email)))
         {
             return "invalid:email:format";
         }
 
-        if (account.Phone is { Length: > 30 })
+        if (account.Phone is not null && TextLength(account.Phone) > 30)
         {
             return "invalid:phone:length";
         }
 
-        if (account.City is { Length: > 100 })
+        if (account.City is not null && TextLength(account.City) > 100)
         {
             return "invalid:city:length";
         }
 
         return CountryPattern().IsMatch(account.CountryCode) ? null : "invalid:country_code:format";
+    }
+
+    /// <summary>The number of Unicode scalar values (an unpaired surrogate counts as one), as PostgreSQL counts characters.</summary>
+    private static int TextLength(string value)
+    {
+        var count = 0;
+        foreach (var _ in value.EnumerateRunes())
+        {
+            count++;
+        }
+
+        return count;
     }
 
     private static string? Get(Account account, AccountField field) => field switch
