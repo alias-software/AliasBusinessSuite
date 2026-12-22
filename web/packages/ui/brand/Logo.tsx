@@ -10,13 +10,15 @@ export const brandName = "ALIAS";
 
 export interface LogoProps {
   readonly className?: string;
+  /** Classes of the wordmark text, e.g. `hidden sm:inline` to keep only the mark on a phone (AppShell). */
+  readonly wordmarkClassName?: string;
 }
 
 /**
  * Text wordmark "ALIAS" with the Médina mark: a sky arch holding an ink diamond (decorative; the text carries
  * the name). Designed for the ink header band; the arch is symmetric, so it does not mirror.
  */
-export function Logo({ className }: LogoProps) {
+export function Logo({ className, wordmarkClassName }: LogoProps) {
   return (
     <span
       className={cn(
@@ -33,7 +35,7 @@ export function Logo({ className }: LogoProps) {
       >
         <span className="size-2.5 rotate-45 bg-ink" />
       </span>
-      <span>ALIAS</span>
+      <span className={wordmarkClassName}>{brandName}</span>
     </span>
   );
 }

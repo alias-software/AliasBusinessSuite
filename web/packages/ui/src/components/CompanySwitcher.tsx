@@ -4,6 +4,7 @@ import { Building2, Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "./Button";
 import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import { Monogram } from "./Monogram";
 
 export interface CompanyOption {
   readonly id: string;
@@ -25,6 +26,11 @@ export interface CompanySwitcherProps {
 /**
  * View component for the company switcher (ADR-0004: the active company scopes every request). Props
  * only: the data and the switch request are wired to the API in T07b. One company: shown without a menu.
+ *
+ * Responsive (QA round 4 H1/L1): below 640 px the active company is its arch monogram in a 44 px target, so
+ * the language switcher and the user menu always fit in the header; from 640 px the icon and the name
+ * (capped by `--alias-company-switcher-name-max-width`, truncated). The full name is always in the
+ * accessible name, the `title` and the menu.
  */
 export function CompanySwitcher(props: CompanySwitcherProps) {
   const { t } = useTranslation("ui");
@@ -77,13 +83,16 @@ function CompanySwitcherView({
 
   if (companies.length === 1 && current) {
     return (
-      <span className={cn(staticClass, "text-fg")}>
-        <Building2 aria-hidden="true" className="size-4 shrink-0" />
+      <span
+        title={current.name}
+        className={cn(staticClass, "h-(--alias-shell-header-control-size) px-0 text-fg sm:px-2")}
+      >
+        <Building2 aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
+        <Monogram name={current.name} shape="arch" size="md" className="sm:hidden" />
         <span className="sr-only">{t("company.current", { company: current.name })}</span>
         <span
           aria-hidden="true"
-          title={current.name}
-          className="max-w-(--alias-company-switcher-name-max-width-wide) truncate"
+          className="hidden max-w-(--alias-company-switcher-name-max-width) truncate sm:inline"
         >
           {current.name}
         </span>
@@ -101,18 +110,27 @@ function CompanySwitcherView({
         <Button
           variant="secondary"
           size="md"
-          className={cn("min-w-0 px-3", className)}
-          aria-label={t("company.change", { company: currentName })}
-          icon={<Building2 aria-hidden="true" />}
+          className={cn(
+            "h-(--alias-shell-header-control-size) w-(--alias-shell-header-control-size) px-0 sm:w-auto sm:px-3",
+            className,
+          )}
+          title={currentName}
         >
-          {/* Visible at every width (QA F4): on a phone the active company is truncated, never hidden. */}
+          {/* Phone: the company monogram (initials, decorative like the user menu's); from 640 px: icon,
+              name, chevron. The name comes from the content, not aria-label (browser axe
+              label-content-name-mismatch on the visible initials): the hidden text carries the full
+              label and the visible name is part of it (WCAG 2.5.3). */}
+          <Monogram name={currentName} shape="arch" size="md" className="sm:hidden" />
+          <Building2 aria-hidden="true" className="max-sm:hidden" />
+          <span className="sr-only">{t("company.change", { company: currentName })}</span>
           <span
+            aria-hidden="true"
             title={currentName}
-            className="max-w-(--alias-company-switcher-name-max-width) truncate sm:max-w-(--alias-company-switcher-name-max-width-wide)"
+            className="hidden max-w-(--alias-company-switcher-name-max-width) truncate sm:inline"
           >
             {currentName}
           </span>
-          <ChevronsUpDown aria-hidden="true" className="text-fg-muted" />
+          <ChevronsUpDown aria-hidden="true" className="text-fg-muted max-sm:hidden" />
         </Button>
       </Menu.Trigger>
       <Menu.Portal>

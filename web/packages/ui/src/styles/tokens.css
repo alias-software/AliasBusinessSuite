@@ -242,6 +242,9 @@
 
   /* Application shell */
   --alias-shell-header-height: 4rem;
+  /* Header controls (menu button, company switcher, language switcher, user menu): 44 x 44 px targets at
+     every width and density (QA round 4 H1; touch target of docs/UI-UX.md, WCAG 2.5.5 enhanced size). */
+  --alias-shell-header-control-size: 2.75rem;
   /* Space taken by the sticky header (scroll padding, navigation offset). AppShell overrides it on <html>
      with the measured height, which includes the offline banner when it is shown. */
   --alias-shell-header-offset: var(--alias-shell-header-height);
@@ -262,10 +265,9 @@
   --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
 
-  /* Company switcher: cap of the active company name, truncated with the full name in `title` (QA F4).
-     Phone width (below 640px), then wider screens and the single-company label. */
-  --alias-company-switcher-name-max-width: 5.5rem;
-  --alias-company-switcher-name-max-width-wide: 12rem;
+  /* Company switcher: cap of the active company name from 640px, truncated with the full name in `title`.
+     Below 640px the switcher shows the company monogram only (QA round 4 H1/L1). */
+  --alias-company-switcher-name-max-width: 12rem;
 
   /* Data table and mobile cards (Médina comfortable rows: 52px) */
   --alias-table-row-height: 3.25rem;

@@ -208,8 +208,8 @@ describe("header menus are not modal (QA F3: aria-hidden-focus)", () => {
   );
 });
 
-describe("CompanySwitcher — active company visible on a phone (QA F4)", () => {
-  it("never hides the current company name, only truncates it", () => {
+describe("CompanySwitcher — active company visible on a phone (QA F4, revised in round 4 H1)", () => {
+  it("shows the company monogram on a phone and the truncated name from 640 px, full name in title", () => {
     renderWithI18n(
       <CompanySwitcher
         companies={[
@@ -221,10 +221,14 @@ describe("CompanySwitcher — active company visible on a phone (QA F4)", () => 
       />,
     );
     const trigger = screen.getByRole("button", { name: /Changer de société/ });
+    // Round 4 H1: the name no longer squeezes the language switcher and user menu out of a phone header;
+    // the visible short form below 640 px is the company monogram.
+    expect(within(trigger).getByText("AD").className).toMatch(/\bsm:hidden\b/);
     const name = within(trigger).getByText("Atlas Démo SARL");
-    expect(name.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    expect(name.className).toMatch(/(^|\s)hidden\s.*\bsm:inline\b/);
     expect(name.className).toMatch(/\btruncate\b/);
     expect(name.getAttribute("title")).toBe("Atlas Démo SARL");
+    expect(trigger.getAttribute("title")).toBe("Atlas Démo SARL");
   });
 });
 

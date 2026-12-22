@@ -42,7 +42,12 @@ export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
         className={buttonClassName(
           "ghost",
           "md",
-          cn(user ? "min-h-11 gap-2.5 px-1.5" : "w-(--alias-control-height-md) px-0", className),
+          // 44 px target at every width and density (QA round 4 H1); the name is shown from 1024 px.
+          cn(
+            "h-(--alias-shell-header-control-size) min-w-(--alias-shell-header-control-size)",
+            user ? "gap-2.5 px-1.5" : "px-0",
+            className,
+          ),
         )}
         {...(user
           ? {}

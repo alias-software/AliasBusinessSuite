@@ -7,6 +7,7 @@ import {
 } from "@alias/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Check, Languages } from "lucide-react";
+import { cn } from "../cn";
 import { Button } from "./Button";
 import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
 
@@ -32,11 +33,15 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
         <Button
           variant="ghost"
           size="sm"
-          className={className}
+          // 44 px target at every width (QA round 4 H1); icon only below 768 px, so the header fits.
+          className={cn(
+            "h-(--alias-shell-header-control-size) min-w-(--alias-shell-header-control-size) px-0 md:px-3",
+            className,
+          )}
           aria-label={t("ui:language.change", { language: current })}
           icon={<Languages aria-hidden="true" />}
         >
-          <span lang={locale} className="hidden sm:inline">
+          <span lang={locale} className="hidden md:inline">
             {current}
           </span>
         </Button>

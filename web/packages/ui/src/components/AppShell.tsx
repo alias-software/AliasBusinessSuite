@@ -160,7 +160,10 @@ export function AppShell({
         </a>
 
         <header ref={headerRef} data-surface="ink" className="sticky top-0 z-30 bg-surface text-fg">
-          <div className="relative flex h-(--alias-shell-header-height) items-center gap-2 overflow-hidden px-3 md:px-4">
+          {/* Never overflow-hidden (QA round 4 H1): the end-side controls keep their size and the brand is
+              the only item that shrinks, so nothing interactive is ever clipped at 320 px or in RTL. The
+              lattice is an <svg> sized inside the row (max 60 %), so it needs no clipping either. */}
+          <div className="relative flex h-(--alias-shell-header-height) items-center gap-2 px-3 md:px-4">
             <ZelligeLattice className="absolute inset-y-0 end-0 h-full w-(--alias-zellige-band-width) max-w-[60%]" />
             {hasNavigation ? (
               <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
@@ -168,7 +171,7 @@ export function AppShell({
                   <IconButton
                     label={t("shell.openNavigation")}
                     icon={<MenuIcon />}
-                    className="lg:hidden"
+                    className="h-(--alias-shell-header-control-size) w-(--alias-shell-header-control-size) lg:hidden"
                   />
                 </DrawerTrigger>
                 {/* Dialog named "Menu"; the navigation landmark inside keeps its own name. */}
@@ -184,18 +187,23 @@ export function AppShell({
               aria-label={
                 productName ? t("brand.homeProduct", { product: productName }) : t("brand.home")
               }
-              className="relative inline-flex h-(--alias-control-height-md) shrink-0 items-center gap-2.5 rounded-control px-2"
+              className="relative inline-flex h-(--alias-shell-header-control-size) min-w-0 items-center gap-2.5 overflow-x-clip rounded-control px-2"
             >
-              <Logo />
+              {/* Below 640 px: the mark and the product name ("CRM"), so the header controls fit at 320 px
+                  (QA round 4 H1); the link's name stays "ALIAS CRM — accueil", which contains the visible
+                  text (WCAG 2.5.3). Without a product name the wordmark stays at every width. */}
+              <Logo {...(productName ? { wordmarkClassName: "hidden sm:inline" } : {})} />
               {/* The space keeps the visible text "ALIAS CRM" a prefix of the label (WCAG 2.5.3, review F1). */}
               {productName ? (
                 <>
                   {" "}
-                  <span className="text-base font-medium text-fg-muted">{productName}</span>
+                  <span className="truncate text-base font-medium text-fg-muted">
+                    {productName}
+                  </span>
                 </>
               ) : null}
             </a>
-            <div className="relative ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
+            <div className="relative ms-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               {headerEnd}
             </div>
           </div>
