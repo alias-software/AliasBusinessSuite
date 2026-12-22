@@ -109,11 +109,7 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
   - a malformed company header gives 400;
   - a permission endpoint called without the company header gives 403.
 - Every error is `application/problem+json`. The API **never redirects**; a 3xx is a client error.
-- **Antiforgery rejection (review F1, `1d9f2f2`):** T03 does not fix the problem type of a rejected antiforgery token; ASP.NET's default 400 has type `https://tools.ietf.org/html/rfc9110#section-15.5.1`. The client fetches a new token and retries the same request once (same body and `Idempotency-Key`) in two cases:
-  - the 400 has type `…/antiforgery-invalid`;
-  - the 400 answers a state-changing request (POST/PUT/PATCH/DELETE) and has no field errors and no known problem type.
-
-  If the retry also gets a 400, that error goes to the caller with no second retry. A 400 with field errors or a known type, or a 400 on a GET, is never retried. Still recommended for T03: send `type …/antiforgery-invalid`.
+- **Antiforgery rejection (round 3; replaces the review F1 fallback of `1d9f2f2`):** T03 now pins `type /problems/antiforgery-invalid` (`auth.antiforgery_invalid`). The client fetches a new token and retries the same request once (same body and `Idempotency-Key`) **only** for that slug. Any other 400 (validation-failed, company-header-invalid, bad-request, ASP.NET's generic RFC 9110 type, no type, an unknown slug) goes to the caller with no retry and the cached token kept. A second `antiforgery-invalid` goes to the caller with no second retry.
 - The session lasts 8 h sliding and 12 h absolute (server side). A 401 from any call after start-up returns to login with the session-expired message and keeps the current path.
 - The web app has no lockout message key. The brief's "lockout message key" was dropped on purpose because of the T03 rule.
 
@@ -141,10 +137,10 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
 
 ### 2.3 Problem details (RFC 9457, ADR-0008)
 
-- `type`: only the **last path segment** is used, so the host name does not matter. Slugs:
-  - `validation-failed`, `invalid-credentials`, `unauthenticated`, `forbidden`, `not-found`;
-  - `duplicate-code`, `idempotency-key-reused`, `idempotency-request-in-flight`;
-  - `antiforgery-invalid`, `rate-limited`.
+- `type`: only the **last path segment** is used, so the host name does not matter (T03 sends `/problems/<slug>`). The client maps problems **by slug only**; the server's top-level `messageKey` (dotted snake_case, canonical on the server, lead decision) is never branched on or shown. Slugs (each has a user message in fr/en/ar under `crm:problems.<name>`, round 3):
+  - T03 host: `invalid-credentials`, `validation-failed`, `unsupported-media-type`, `unauthenticated`, `forbidden`, `company-header-invalid`, `antiforgery-invalid`, `rate-limited`, `not-found`;
+  - framework problems: `bad-request`, `unauthenticated`, `forbidden`, `not-found`, `method-not-allowed`, `conflict`, `unsupported-media-type`, `rate-limited`, `internal-error`;
+  - T05 assumptions: `duplicate-code`, `idempotency-key-reused`, `idempotency-request-in-flight`.
 - `traceId` (or else `correlationId`, review F2) is shown to the user as the support reference. `title` and `detail` are never shown (they are not localised).
 - `errors` can take either form:
   - the list form `[{"field":"ice","messageKey":"validation.ice","params":{"max":30}}]`;
@@ -164,7 +160,7 @@ All paths are under `/api/v1`, on the same origin as the SPA. The session is a c
 | Command | Exit | Output |
 |---|---|---|
 | `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
-| `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 91 keys, ui 47, common 11, fixture 52 × fr/en/ar |
+| `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 95 keys (corrected in round 3: this run reported 95, not 91), ui 47, common 11, fixture 52 × fr/en/ar |
 | `pnpm typecheck` | 0 | `tsc` clean in all packages |
 | `pnpm -r --no-bail test` | 0 | **549 passed, 0 failed** |
 | `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)" |
@@ -262,3 +258,39 @@ The CLI cannot interact, so open menus, error states and hover were not captured
   - L2 `0c759cf`: stronger tests (expiry on `?page=2` and on a record returns there; a shell company switch closes an open record; a 400 on login is not retried; a 403 in the record). F6 `d598dc5`: the state tests carry "AT-M1-13" in their names.
 
   Re-review requested. Dev server for QA: `http://localhost:5191/fixtures/dev.html?as=sales.rep` (worktree m1-08).
+
+## 5. Review round 3 (2026-12-22, code re-review of `ae9f7a2..c6f2b0c`, verdict CHANGES REQUIRED)
+
+### 5.1 Fixes
+
+| Finding | Fix | Commit | Tests |
+|---|---|---|---|
+| F-R2-1 (Medium) focus fell to `<body>` when the create drawer closed | `DrawerContent` gains `initialFocusRef`: `onOpenAutoFocus` records the opener, prevents the default and focuses the ref. The create sheet uses it instead of `autoFocus` on the name field (with `autoFocus`, Radix never fired `onOpenAutoFocus`). | `3c28b2a` | ui `t08.test.tsx` "initial focus (review F-R2-1)"; crm `accounts.test.tsx`: focus "Nouveau compte", Enter, then Escape / Annuler / a successful create → `document.activeElement` is the link (3 tests, all three fail with the old `autoFocus`, checked). Record drawer and mobile menu focus-return tests still pass. |
+| F-R2-2 (Low) raw `validation.minLength` for a length error without a numeric bound | `toFieldError` converts a finite numeric string bound to a number; a missing, other-bound-only or non-numeric bound maps to `validation.invalid`; only the bound is interpolated. | `99f0f84` | new `messages.test.ts` (12): `{"min":"2"}`, `" 100 "`, missing params, `{}`, other bound only, `"two"`, `""`, `"Infinity"`, and rendering in fr/en/ar never shows `validation.` |
+| F-R2-3 (Low) tokens | `--alias-switcher-name-max-width` → `--alias-company-switcher-name-max-width` in its own commented group; `max-w-48` / `sm:max-w-48` → `--alias-company-switcher-name-max-width-wide` (12rem). TOKENS.md lists both and `--alias-table-name-max-width`. | `23d66cb` | `tokens.test.ts`: the switcher uses only defined tokens, no raw `max-w-<n>`, no old name |
+| N1 crash screen without `<h1>` or title | `StateMessage`/`ErrorState` accept `headingLevel={1}`; the crash screen uses it and sets `document.title` (`crash.documentTitle`, fr/en/ar). | `030e46d` | `AppErrorBoundary.test.tsx` fr/en/ar: h1 and title |
+| N2 key count | §3 corrected (95 keys at round 2). | this commit | lint output below (112 now) |
+| N3 closed in-flight create dropped a new draft | The sheet passes `{ closed }` (an instance flag set on unmount) to `onCreated`; the page navigates only if that sheet is still open. | `3c28b2a` | `accounts.test.tsx` "keeps a new create sheet open when an earlier, closed create completes (review N3)" plus the round-2 nit test |
+| N4 | accepted, no change | — | — |
+| T03 slugs | `problemTypes` gains `company-header-invalid`, `unsupported-media-type`, `bad-request`, `method-not-allowed`, `conflict`, `internal-error`; `problemTypeName(slug)`. | `1fcc592`, `845d692` | `client.test.ts` "problem type slugs" (13 slugs + unknown) |
+| Localised slug messages | `problemMessageKey(error)` → `crm:problems.<name>` for all 16 slugs (fr/en/ar). Shown where the UI otherwise had generic text: list and record error states (description), the create sheet's "not created" alert and the sign-in "did not complete" alert (second line). | `6bb9b9c`, `0dbf2b2` | `problems.test.ts` (20): every slug, every locale, distinct texts; list 400 `company-header-invalid`; create 500 `internal-error` with reference; sign-in 415 `unsupported-media-type` |
+| Antiforgery retry only on `antiforgery-invalid` | The F1 fallback is removed. | `1fcc592` | `client.test.ts`: six other 400 shapes on a POST are not retried and keep the token; second `antiforgery-invalid` not retried; login and GET 400 not retried |
+| Fake API = T03 host | Bad sign-in 401 `invalid-credentials` (`auth.login.failed`); body without user name/password 400 `validation-failed` (`auth.login.invalid_request`); T03 order 401 → company header on every authenticated request that carries it (400 `company-header-invalid` for malformed/empty GUID or several values; 403 `company.access_denied` for a non-member) → endpoint permission (403 `auth.forbidden`, also with no company) → antiforgery (400) → endpoint; top-level `messageKey` and `traceId` on every problem. The create sheet maps a type-only duplicate by slug only. | `6fced23`, `1dd3669` | `fake-server.test.ts` "T03 problem contract" (10 tests, 19 cases) |
+| QA: console 404 on `fixtures/dev.html` | It was the browser's implicit `/favicon.ico` (CDP network capture). `public/favicon.svg` (current Médina mark, placeholder until D-14) is linked from `index.html`, `dev.html` and `medina.html`. | `72f6442` | CDP capture after the fix: no 4xx on `dev.html?as=sales.rep`, `dev.html?lang=ar`, `medina.html` |
+
+### 5.2 Actual results (worktree root, at the last round-3 commit)
+
+| Command | Exit | Output |
+|---|---|---|
+| `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
+| `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 112 keys (95 + 16 `problems.*` + `crash.documentTitle`), ui 47, common 11, fixture 52 × fr/en/ar |
+| `pnpm typecheck` | 0 | `tsc` clean in all packages |
+| `pnpm -r --no-bail test` | 0 | **624 passed, 0 failed**: api-client 4 files / 129, eslint-plugin 2 / 116, i18n 4 / 36, ui 15 / 213, crm 7 / 130 (`App` 24, `accounts` 52, `problems` 20, `routes` 16, `messages` 12, `AppErrorBoundary` 4, Médina fixture 2) |
+| `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)"; `dist/favicon.svg` present |
+
+### 5.3 Limits
+
+- Still **not run against a backend**; the fake now mirrors the T03 problem contract, but it is not evidence that the host behaves this way. The T03 problem shapes were read from `origin/m1/03-auth` (`T03Contract.cs`, `Problems.cs`, `CompanyContextMiddleware.cs`, `AliasWebHostExtensions.cs`).
+- **Field-level message keys** (`validation.minLength`, `validation.countryCode`, `crm.accounts.codeDuplicate`, …) are unchanged camelCase T05 assumptions. If the lead's "dotted snake_case is canonical" decision also covers field keys, T05 and `serverMessageKeys` must change together (e.g. `validation.min_length`); the CRM top-level keys used by the fake (`request.validation_failed`, `crm.accounts.code_duplicate`, `idempotency.key_reused`) are assumptions too.
+- No new browser run: axe, keyboard and the three widths were not re-run in a browser for round 3 (jsdom axe only). T09 covers the browser run; QA may re-check the focus return and the favicon.
+- The favicon reuses the placeholder Médina mark with two hard-coded hex values (a static SVG cannot read CSS tokens); replace it with the owner's logo (D-14).
