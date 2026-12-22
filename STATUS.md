@@ -122,7 +122,13 @@
   - New gates before the first real adapter:
     - R3-L1 Low: dead-letter growth has no cap. A stalled stream can add about 20k rows per run. Needs a per-run cap on new dead letters or a per-connection pause, plus the dead-letter index and PP-05 retention; the handover wording should give the per-run bound.
     - R3-I1 Info: the redactor misses lowercase percent-encoding, form encoding, Base64url and unpadded Base64.
-  - Code re-review still running.
+  - **Code re-review: APPROVE WITH NITS.** Reviewer runs: build 0/0, format clean, `dotnet test -c Release` 226 passed.
+    - L-A Low: same as R3-L1; the handover overstated "bounded".
+    - L-B Low: name validation counts UTF-16 units while the database counts code points, so one emoji name fails with 23514. With M-1, a page of two or more such names stalls the connection.
+    - L-C Low: no test for a single port-caught constraint failure on a multi-record page.
+    - Nit: the test database `alias_test_connect_systemic` is never dropped.
+  - **T06a rebased onto main** (head 58da5dc, force-pushed). Locked restore fails with NU1004: the `Alias.Connect.Tests` lock file was created with 10.0.15.
+  - **Small round 4 dispatched:** lock-file refresh, L-B fix with tests, L-C test, handover wording for L-A/R3-L1/R3-I1 as gates, the nit, and a local `ci.sh` run. Then the PR.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
