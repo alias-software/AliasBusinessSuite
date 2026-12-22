@@ -1,7 +1,7 @@
 # M1 · T07b + T08 handover — API client, login, company switcher, accounts screens
 
-- Branch `m1/08-accounts-ui` (worktree `.claude/worktrees/m1-08`), based on `212da51` (T07a merged). Brief: [T08-accounts-ui.md](T08-accounts-ui.md).
-- Agent: `frontend-ui`. Date: 2026-12-07. Not reviewed yet: code-reviewer, security-reviewer and QA must review before the PR.
+- Branch `m1/08-accounts-ui` (worktree `.claude/worktrees/m1-08`), started on `212da51` (T07a merged), rebased by the lead onto `main` `f77d42e` before round 4. Brief: [T08-accounts-ui.md](T08-accounts-ui.md).
+- Agent: `frontend-ui`. Started 2026-12-07; last update 2026-12-22 (review round 4, §6). Reviewed so far: code review (rounds 1–3), security review and QA browser checks (rounds 2 and 4); round 4 fixes are **not re-reviewed yet** — QA browser re-check and code re-review are requested before the PR.
 - The backend does not exist yet: T03 (auth) is in progress and T05 (accounts API) has not started. Every screen runs against the contract below through an in-memory fake API, in tests and in a dev-only entry. **Nothing here has run against the real API.**
 
 ## 1. What was built
@@ -294,3 +294,46 @@ The CLI cannot interact, so open menus, error states and hover were not captured
 - **Field-level message keys** (`validation.minLength`, `validation.countryCode`, `crm.accounts.codeDuplicate`, …) are unchanged camelCase T05 assumptions. If the lead's "dotted snake_case is canonical" decision also covers field keys, T05 and `serverMessageKeys` must change together (e.g. `validation.min_length`); the CRM top-level keys used by the fake (`request.validation_failed`, `crm.accounts.code_duplicate`, `idempotency.key_reused`) are assumptions too.
 - No new browser run: axe, keyboard and the three widths were not re-run in a browser for round 3 (jsdom axe only). T09 covers the browser run; QA may re-check the focus return and the favicon.
 - The favicon reuses the placeholder Médina mark with two hard-coded hex values (a static SVG cannot read CSS tokens); replace it with the owner's logo (D-14).
+
+## 6. Review round 4 (2026-12-22, QA browser re-check and code review of round 3)
+
+### 6.1 Fixes
+
+| Finding | Fix | Commit | Tests |
+|---|---|---|---|
+| H1 (High) at 390 px a multi-company user lost the language switcher and the user menu (sign-out), clipped by the `overflow-hidden` header row (fr: pushed off the end; ar: at x < 0) | Design-system pattern (TOKENS.md "Header band"): the row is never `overflow-hidden`; the end-side group (`shrink-0`) never shrinks, the brand link is the only item that shrinks (`min-w-0`, `overflow-x-clip`). Every header control is a 44 × 44 px target (new token `--alias-shell-header-control-size` 2.75rem: menu button, company switcher, language switcher, user menu). Below 640 px the brand shows the arch mark + "CRM" (`Logo wordmarkClassName`; link name stays "ALIAS CRM — accueil") and the company switcher shows the company's **arch monogram** (initials, like the user menu's round monogram): full name in the accessible name, the `title` and the menu (radio items, active one checked). Icon, name (`--alias-company-switcher-name-max-width` 12rem) and chevron from 640 px; language name from 768 px. The switcher is named by its content (hidden full label + aria-hidden visible name), not `aria-label`, because browser axe 4.14 flagged `label-content-name-mismatch` (serious) for the visible initials. | `e140566` | ui `review4.test.tsx` (14): fr and ar, no header control is `hidden` or inside an `overflow-hidden` ancestor; each has the 44 px token; no element in the band has `overflow-hidden`; end group `shrink-0`, brand `min-w-0`; wordmark `hidden sm:inline` only with a product name; language name `hidden md:inline`; user menu with/without user; switcher monogram `sm:hidden`, name `hidden sm:inline` + token, no `aria-label`, menu lists both companies with the active one checked; `tokens.test.ts`: token ≥ 44 px, not density-dependent, ≤ header height, used by the four components, no `min-h-11`, old `-wide` token gone. `t08.test.tsx` F4 test revised to the monogram behaviour. |
+| H1, found in the browser run: "Aucune société disponible" (user without a company) pushed the controls out at 320–390 px; the loading bar was 96 px | Below 640 px: icon only, the text kept for assistive technology (`sr-only sm:not-sr-only`) and in `title`; loading bar from 640 px. | `9a2c40c` | `review4.test.tsx` (2) |
+| Found in the browser run: French pagination ("Page précédente" + "Page suivante") made the page scroll horizontally at 320 px | The button group wraps (`flex-wrap`). | `e140566` | `review4.test.tsx` (1); browser `scrollWidth` 320 at 320 px |
+| L1 (Low) single company squeezed to "A…" (~15 px) at 390 px | Same pattern: arch monogram below 640 px (static, `title` = name, sr-only "Société : …"), name capped by the token from 640 px. | `e140566` | `review4.test.tsx` L1 fr/ar |
+| L2 (Low, axe moderate `page-has-heading-one`) not-found and no-company pages had no h1; no-company title was "ALIAS CRM" | `NotFound` renders `EmptyState headingLevel={1}`; new `NoCompany` renders `PermissionDenied headingLevel={1}` and sets `document.title` from `company.noneDocumentTitle` (new key, fr/en/ar). | `70dcab6` | `App.test.tsx` (6): fr/en/ar h1 + title for both pages, jsdom axe |
+| N-1 antiforgery refresh+retry for any request | `sendsAntiforgery(request)` (state-changing and not sign-in) decides both sending the token and the single refresh+retry. | `fde7c6b` | `client.test.ts` (3): sign-in and GET answered `antiforgery-invalid` → one call, no token fetch; sign-out still refreshes and retries once with the new token |
+| N-2 fake compared company ids inconsistently | The header is matched to a membership case-insensitively once; the membership's id is the company of every lookup (list, detail, create, duplicate codes, idempotency scope). | `7977691` | `fake-server.test.ts`: upper-case header lists the same accounts, reads a detail, creates; lower-case replay is `Idempotent-Replayed`; duplicate code detected across cases |
+| N-3 `finiteNumber` accepted "0x10", "1e2", negatives, fractions | `lengthBoundValue`: a non-negative safe integer or a `/^\s*\d+\s*$/` string. | `2b71dc3` | `messages.test.ts` (+10): hex, exponent, negative number/string, fraction number/string, binary, "+2", 2^53 → generic message; 0 / "0" accepted |
+| N-4 fake 404 for a known path with another method | `allowedMethods(path)`: 405 `method-not-allowed` (`error.method_not_allowed`, `Allow` header, `traceId`) after authentication and the company check, before permission and antiforgery (the framework's 405 endpoint has neither); unknown paths stay 404. | `7977691` | `fake-server.test.ts`: DELETE/PUT on accounts, POST `/auth/me`, GET `/auth/logout`, DELETE `/auth/antiforgery` → 405; `Allow: GET, POST`; DELETE `/crm/unknown` → 404 |
+| N-5 stale handover header | Header updated (base, dates, review state). | this commit | — |
+| Field-level wire keys | Unchanged on purpose (lead decision D-34: they move to dotted snake_case in the T05 PR with the server). | — | — |
+
+### 6.2 Actual results (worktree root, at `2b71dc3`, before this docs commit)
+
+| Command | Exit | Output |
+|---|---|---|
+| `pnpm run format:check` | 0 | "All matched files use Prettier code style!" |
+| `pnpm lint` | 0 | ESLint `--max-warnings 0` in all packages; "i18n completeness: PASS (4 bundle(s), locales fr, en, ar)" — crm 113 keys (+ `company.noneDocumentTitle`), ui 47, common 11, fixture 52 × fr/en/ar |
+| `pnpm typecheck` | 0 | `tsc` clean in all packages |
+| `pnpm -r --no-bail test` | 0 | **660 passed, 0 failed**: api-client 4 files / 134, eslint-plugin 2 / 116, i18n 4 / 36, ui 16 / 228, crm 7 / 146 |
+| `pnpm build` | 0 | Vite build, then "check-dist: PASS (no fixture code or files in dist)" |
+
+### 6.3 Browser evidence (Chromium headless shell from the local Playwright 1.64.1 install, scripted, dev server on port 5191; not committed Playwright tests)
+
+- **Header geometry**, `multi.company`, `sales.rep`, `no.company` × fr, ar × 320, 390, 640, 768, 1440 px (30 runs): every header control (menu, home, company, language, user) is inside the viewport, hit-testable at its centre (`elementFromPoint`) and at least 44 × 44 px; page `scrollWidth` equals the viewport width in all 30. Before the fix at 390 px: fr language x = 395–435 and user menu x = 439–485 (viewport 390), ar x = −42 and −92.
+- **Keyboard** at 320 and 390 px, fr and ar: Tab goes skip link → menu → home → company → language → user menu with the header row never scrolled (`scrollLeft` 0); Enter opens the user menu and "Se déconnecter" / "تسجيل الخروج" is fully in view; the company menu lists both companies with the active one checked, fully in view.
+- **axe-core 4.14** (all default rules) on the accounts page, `multi.company` and `sales.rep` × fr, en, ar × 320, 390, 768, 1440 (24 runs), not-found and no-company × fr, en, ar × 390, 1440 (12 runs): **0 violations of any impact**, one h1 each, localized titles. With a header menu open: only moderate `region` (the portalled menu sits outside the landmarks; best practice, pre-existing). Sign-in page: moderate `region` ×4 (brand panel text outside a landmark; pre-existing, unchanged here); the language switcher there is 44 × 44 at 320/390 px.
+- Screenshots and logs are in the agent scratchpad (not in the repo): `header-<user>-<fr|ar>-<320|390|640|768|1440>.png`, `usermenu-*`, `companymenu-*`, `login-*`, `state-*`, `header-measure.json`, `axe-sweep.txt`, `keyboard-menus.txt`.
+
+### 6.4 Limits
+
+- Still **not run against a backend**; the 405 order of the fake (after authentication and the company check) is an assumption about the ASP.NET pipeline, not observed on the T03 host.
+- Below 640 px the active company is shown as its initials, not its name; two companies with the same initials look alike in the header until the menu is opened (the menu shows full names and the role). Owner approval of this representative pattern is pending with the other M1 screens.
+- The 44 px header targets apply at every density (by design); the rest of the compact density is unchanged.
+- The sign-in page's moderate axe `region` finding and the portalled-menu `region` finding are not fixed (best practice, pre-existing; candidates for T09).
+- The browser checks are scripted runs, not committed Playwright tests; T09 owns the Playwright suite.
