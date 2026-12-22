@@ -106,6 +106,23 @@
   - **Owner questions from the brief, interim rules applied until answered:**
     - (1) personal data in audit `changes`: email and phone stored as `{changed:true}`; name, code, ICE, city, country and source in clear;
     - (2) client IP: IPv4 /24, IPv6 /48, null for `system:connect`; not returned by the API in M1.
+- **Owner merged PR #15 (squash, f77d42e, 2026-12-22 20:17 UTC).** Main now has 2 moderate Dependabot alerts (minimatch), which #19 closes.
+  - #19 was rebased onto main (7de74c9, 3c6fdcc; force-push with lease).
+  - **T03 rebased onto main** (head 2d1ae86): `dotnet restore --locked-mode` OK, Release build 0/0. **PR #20 opened.**
+  - **T08 rebased onto main** (head 6c555a7): `pnpm install --frozen-lockfile` OK.
+  - Dependabot: #16 (setup-node 7.2.0, published 2026-12-02) rebase requested. #17 (Npgsql EF 10.0.4 2026-11-20, Testcontainers.PostgreSql 4.17.0 2026-11-16, xunit.v3 4.0.4 2026-12-04, all past the 14-day rule) is being rebased by Dependabot. #18 should not be merged: TypeScript 7 and jsdom 31 majors, and it overlaps #19. Recommend closing it after #19 merges.
+- **T08 QA browser re-check (Playwright Chromium, fake API): 5 of 6 PASS.**
+  - Focus return 9/9. Load: 0 console errors, 0 4xx. axe: 30 runs, 0 serious/critical. Problem-type UI: 72 cases localized. Antiforgery retry: 9/9.
+  - **FAIL H1 (High, regression from QA F4 55b7a9d):** at 390 px a multi-company user loses the language switcher and the user menu (sign-out). The header row has `overflow-hidden` (AppShell.tsx:163) and the switcher name is about 162 px.
+  - L1: a single-company user's name shows one letter at 390 px.
+  - L2: no h1 on the not-found and no-company pages.
+  - **T08 fix round 4 dispatched** (H1, L1, L2, review nits N-1…N-5; field keys stay for T05 per D-34).
+- **T06a round 3 pushed** (3b85af4..82cde8f). Implementer: format clean, Release build 0/0, full `dotnet test -c Release` **226/0/0**; 8 new integration tests failed against the old code.
+  - **Security re-check: APPROVE.** S-1, S-2, S-4 closed; S-3 accepted as a gate; S-5 unchanged. Reviewer's Connect run: 50/0.
+  - New gates before the first real adapter:
+    - R3-L1 Low: dead-letter growth has no cap. A stalled stream can add about 20k rows per run. Needs a per-run cap on new dead letters or a per-connection pause, plus the dead-letter index and PP-05 retention; the handover wording should give the per-run bound.
+    - R3-I1 Info: the redactor misses lowercase percent-encoding, form encoding, Base64url and unpadded Base64.
+  - Code re-review still running.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
