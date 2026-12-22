@@ -596,7 +596,7 @@ describe("create drawer (M1 §3)", () => {
     const alert = await within(dialog).findByText(
       "Le compte n'a pas été créé. Réessayez dans quelques instants.",
     );
-    const box = alert.parentElement as HTMLElement;
+    const box = only(alert.parentElement ?? undefined);
     expect(within(box).getByText(/Le serveur a rencontré une erreur/)).toBeTruthy();
     expect(within(box).getByText(/00-t-500/)).toBeTruthy();
   });
