@@ -374,7 +374,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const failed = failures.get(email) ?? 0;
       const user = users.find((candidate) => candidate.email === email);
       // T03: unknown user, wrong password and locked out (after 5 failures) get the same generic 401.
-      if (!user || login.password !== user.password || failed >= lockoutThreshold) {
+      // An unknown user has no password, so a non-empty password never matches it.
+      if (login.password !== user?.password || failed >= lockoutThreshold) {
         failures.set(email, failed + 1);
         return problem(401, problemTypes.invalidCredentials, keys.loginFailed);
       }
