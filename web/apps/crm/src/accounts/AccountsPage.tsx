@@ -17,6 +17,7 @@ import {
 import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useResource } from "../data/useResource";
+import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
 import { paths, useRouter } from "../routes";
 import { useSession } from "../session/session-context";
@@ -99,6 +100,7 @@ function Denied({
 
 function AccountsList() {
   const { t } = useTranslation(["crm", "ui"]);
+  const errorDescription = useErrorDescription();
   const format = useFormatters();
   const country = useCountryName();
   const toast = useToast();
@@ -244,7 +246,7 @@ function AccountsList() {
         <ErrorState
           title={t("accounts.error.title")}
           onRetry={reload}
-          {...(error.kind === "network" ? { description: t("errors.network") } : {})}
+          {...errorDescription(error)}
           {...(error.traceId ? { reference: error.traceId } : {})}
         />
       );

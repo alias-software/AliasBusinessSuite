@@ -137,6 +137,28 @@ describe("sign-in (T03 contract)", () => {
     });
   });
 
+  it("explains an unexpected sign-in failure by its problem type (415 unsupported-media-type)", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { path: "/auth/login" },
+      {
+        status: 415,
+        problem: {
+          type: "/problems/unsupported-media-type",
+          messageKey: "request.unsupported_media_type",
+        },
+      },
+    );
+    const { user } = renderApp({ fake });
+    await signInWithKeyboard(user, demoUsers.rep.email, demoPassphrase);
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe(
+        "La connexion n'a pas abouti. Réessayez dans quelques instants." +
+          "Le serveur n'accepte pas le format de la demande. Rechargez la page, puis réessayez.",
+      );
+    });
+  });
+
   it("keeps the button focusable and busy while signing in", async () => {
     const fake = createFakeApi();
     const held = fake.hold({ path: "/auth/login" });

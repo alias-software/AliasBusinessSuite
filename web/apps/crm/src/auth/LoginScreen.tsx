@@ -15,6 +15,7 @@ import {
 } from "@alias/ui";
 import { CircleAlert, Clock, Eye, EyeOff, LogIn } from "lucide-react";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
+import { problemMessageKey } from "../problems";
 import { useSession } from "../session/session-context";
 
 type LoginProblem = "invalidCredentials" | "tooManyAttempts" | "unreachable" | "unexpected";
@@ -50,6 +51,8 @@ export function LoginScreen({ reason }: LoginScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<LoginProblem | undefined>();
+  // Translation key of the problem type's message (by slug), shown under an unexpected failure.
+  const [detail, setDetail] = useState<string | undefined>();
   const [errors, setErrors] = useState<{ email?: FieldError; password?: FieldError }>({});
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -68,6 +71,7 @@ export function LoginScreen({ reason }: LoginScreenProps) {
     };
     setErrors(missing);
     setProblem(undefined);
+    setDetail(undefined);
     if (missing.email) {
       emailRef.current?.focus();
       return;
@@ -80,7 +84,9 @@ export function LoginScreen({ reason }: LoginScreenProps) {
     try {
       await signIn(email.trim(), password);
     } catch (error) {
-      setProblem(problemOf(isApiError(error) ? error.kind : undefined));
+      const next = problemOf(isApiError(error) ? error.kind : undefined);
+      setProblem(next);
+      setDetail(next === "unexpected" && isApiError(error) ? problemMessageKey(error) : undefined);
       setPassword("");
       setBusy(false);
       passwordRef.current?.focus();
@@ -137,10 +143,13 @@ export function LoginScreen({ reason }: LoginScreenProps) {
             ) : null}
             <div role="alert" className="empty:hidden">
               {problem ? (
-                <p className="mt-5 flex items-start gap-2.5 rounded-control border border-danger-border bg-danger-bg px-3 py-2.5 text-sm font-medium text-danger-fg">
+                <div className="mt-5 flex items-start gap-2.5 rounded-control border border-danger-border bg-danger-bg px-3 py-2.5 text-sm text-danger-fg">
                   <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  {t(`login.errors.${problem}`)}
-                </p>
+                  <div className="flex flex-col gap-1">
+                    <p className="font-medium">{t(`login.errors.${problem}`)}</p>
+                    {detail ? <p>{t(detail)}</p> : null}
+                  </div>
+                </div>
               ) : null}
             </div>
 

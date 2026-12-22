@@ -12,6 +12,7 @@ import {
 import { SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 import { useResource } from "../data/useResource";
+import { useErrorDescription } from "../problems";
 import { useSession } from "../session/session-context";
 import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { useCountryName } from "./country";
@@ -104,6 +105,7 @@ export interface AccountDetailDrawerProps {
  */
 export function AccountDetailDrawer({ id, onClose }: AccountDetailDrawerProps) {
   const { t } = useTranslation("crm");
+  const errorDescription = useErrorDescription();
   const { api } = useSession();
   const country = useCountryName();
   const { state, reload } = useResource(`account:${id}`, (signal) =>
@@ -141,7 +143,7 @@ export function AccountDetailDrawer({ id, onClose }: AccountDetailDrawerProps) {
         <ErrorState
           headingLevel={3}
           onRetry={reload}
-          {...(error.kind === "network" ? { description: t("errors.network") } : {})}
+          {...errorDescription(error)}
           {...(error.traceId ? { reference: error.traceId } : {})}
         />
       );

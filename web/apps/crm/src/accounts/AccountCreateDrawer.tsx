@@ -10,6 +10,7 @@ import {
   type Account,
   type AccountDraft,
   type AccountField,
+  type ApiError,
   type ProblemFieldError,
 } from "@alias/api-client";
 import { useTranslation } from "@alias/i18n";
@@ -26,6 +27,7 @@ import {
 import { CircleAlert, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { toFieldError } from "../messages";
+import { problemMessageKey } from "../problems";
 import { useSession } from "../session/session-context";
 import { useCountryOptions } from "./country";
 
@@ -40,6 +42,15 @@ function fieldErrorsFrom(errors: readonly ProblemFieldError[]): FieldErrors {
     if (field && !result[field]) result[field] = toFieldError(error);
   }
   return result;
+}
+
+function unexpected(error: ApiError): { kind: FormProblem; detail?: string; reference?: string } {
+  const detail = problemMessageKey(error);
+  return {
+    kind: "unexpected",
+    ...(detail ? { detail } : {}),
+    ...(error.traceId ? { reference: error.traceId } : {}),
+  };
 }
 
 export interface AccountCreateDrawerProps {
@@ -64,7 +75,12 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
   const formId = useId();
   const [draft, setDraft] = useState<AccountDraft>(emptyAccountDraft);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [problem, setProblem] = useState<{ kind: FormProblem; reference?: string }>();
+  // `detail`: translation key of the problem type's message (mapped by slug), shown under the generic text.
+  const [problem, setProblem] = useState<{
+    kind: FormProblem;
+    detail?: string;
+    reference?: string;
+  }>();
   const [busy, setBusy] = useState(false);
   const [attempt] = useState(() => createIdempotentAttempt());
   const controls = useRef<Partial<Record<AccountField, HTMLInputElement | HTMLSelectElement>>>({});
@@ -130,11 +146,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
             });
           }
           if (Object.keys(fromServer).length > 0) showFieldErrors(fromServer);
-          else
-            setProblem({
-              kind: "unexpected",
-              ...(error.traceId ? { reference: error.traceId } : {}),
-            });
+          else setProblem(unexpected(error));
           break;
         }
         case "network":
@@ -154,10 +166,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
           // The session-expired flow takes over (sign-in screen).
           break;
         default:
-          setProblem({
-            kind: "unexpected",
-            ...(error.traceId ? { reference: error.traceId } : {}),
-          });
+          setProblem(unexpected(error));
       }
     }
   };
@@ -234,6 +243,7 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
                 <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                 <div className="flex flex-col gap-1">
                   <p className="font-medium">{t(`accounts.create.errors.${problem.kind}`)}</p>
+                  {problem.detail ? <p>{t(problem.detail)}</p> : null}
                   {problem.reference ? (
                     <p className="text-xs">
                       {t("accounts.create.reference", { reference: problem.reference })}

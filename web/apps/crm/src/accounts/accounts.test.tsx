@@ -159,6 +159,26 @@ describe("accounts list", () => {
     await findAccountsTable();
   });
 
+  it("AT-M1-13 error: explains a known problem type (company-header-invalid) by its slug", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { path: "/crm/accounts" },
+      {
+        status: 400,
+        problem: {
+          type: "/problems/company-header-invalid",
+          messageKey: "company.header_invalid",
+          title: "Invalid company header.",
+          traceId: "00-trace-43",
+        },
+      },
+    );
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/La société active n'a pas été reconnue/)).toBeTruthy();
+    expect(within(alert).queryByText(/Invalid company header|company\.header_invalid/)).toBeNull();
+  });
+
   it("AT-M1-13 error (network): says when the server cannot be reached", async () => {
     const fake = createFakeApi();
     fake.failNext({ path: "/crm/accounts" }, "network");
@@ -554,6 +574,31 @@ describe("create drawer (M1 §3)", () => {
     await user.click(screen.getByRole("button", { name: "Créer le compte" }));
     expect(await within(dialog).findByText(message)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("explains an unexpected server problem by its type, with the reference (internal-error)", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { method: "POST", path: "/crm/accounts" },
+      {
+        status: 500,
+        problem: {
+          type: "/problems/internal-error",
+          messageKey: "error.internal_error",
+          traceId: "00-t-500",
+        },
+      },
+    );
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Serveur Erreur SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    const alert = await within(dialog).findByText(
+      "Le compte n'a pas été créé. Réessayez dans quelques instants.",
+    );
+    const box = alert.parentElement as HTMLElement;
+    expect(within(box).getByText(/Le serveur a rencontré une erreur/)).toBeTruthy();
+    expect(within(box).getByText(/00-t-500/)).toBeTruthy();
   });
 
   it("works in Arabic, right-to-left, with no serious axe violation", async () => {

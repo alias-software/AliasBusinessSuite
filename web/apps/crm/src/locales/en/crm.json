@@ -21,6 +21,24 @@
   "errors": {
     "network": "The server cannot be reached. Check your internet connection, then try again."
   },
+  "problems": {
+    "validation": "Some of the values sent are not valid.",
+    "invalidCredentials": "Incorrect email address or password, or the account is temporarily unavailable.",
+    "unauthenticated": "Your session has expired. Sign in again to continue.",
+    "forbidden": "You do not have permission to do this in the active company.",
+    "notFound": "The requested item could not be found.",
+    "duplicateCode": "This code is already used by another account of the company.",
+    "idempotencyKeyReused": "This request was already sent with different values. Check the list before starting again.",
+    "idempotencyInFlight": "The same request is still being processed. Wait a few seconds, then try again.",
+    "antiforgery": "The security check of the request failed. Reload the page, then try again.",
+    "rateLimited": "Too many requests in a short time. Wait a moment, then try again.",
+    "companyHeaderInvalid": "The active company was not recognised. Choose your company again, then try again.",
+    "unsupportedMediaType": "The server does not accept the format of the request. Reload the page, then try again.",
+    "badRequest": "The server could not process the request. Reload the page, then try again.",
+    "methodNotAllowed": "This action is not available here. Reload the page; if the problem continues, contact support.",
+    "conflict": "The data changed in the meantime. Refresh the page, then try again.",
+    "internalError": "The server ran into an error. Try again in a moment; if the problem continues, give the reference to support."
+  },
   "company": {
     "switched": "Active company: {{company}}",
     "noneTitle": "No company assigned",

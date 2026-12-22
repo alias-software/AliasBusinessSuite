@@ -21,6 +21,24 @@
   "errors": {
     "network": "Le serveur est injoignable. Vérifiez votre connexion internet, puis réessayez."
   },
+  "problems": {
+    "validation": "Certaines valeurs envoyées ne sont pas valides.",
+    "invalidCredentials": "Adresse e-mail ou mot de passe incorrect, ou compte momentanément indisponible.",
+    "unauthenticated": "Votre session a expiré. Reconnectez-vous pour continuer.",
+    "forbidden": "Vous n'avez pas l'autorisation d'effectuer cette action dans la société active.",
+    "notFound": "L'élément demandé est introuvable.",
+    "duplicateCode": "Ce code est déjà utilisé par un autre compte de la société.",
+    "idempotencyKeyReused": "Cette demande a déjà été envoyée avec d'autres valeurs. Vérifiez la liste avant de recommencer.",
+    "idempotencyInFlight": "La même demande est encore en cours de traitement. Patientez quelques secondes, puis réessayez.",
+    "antiforgery": "La vérification de sécurité de la demande a échoué. Rechargez la page, puis réessayez.",
+    "rateLimited": "Trop de demandes en peu de temps. Patientez un instant, puis réessayez.",
+    "companyHeaderInvalid": "La société active n'a pas été reconnue. Choisissez de nouveau votre société, puis réessayez.",
+    "unsupportedMediaType": "Le serveur n'accepte pas le format de la demande. Rechargez la page, puis réessayez.",
+    "badRequest": "Le serveur n'a pas pu traiter la demande. Rechargez la page, puis réessayez.",
+    "methodNotAllowed": "Cette action n'est pas disponible ici. Rechargez la page ; si le problème persiste, contactez le support.",
+    "conflict": "Les données ont changé entre-temps. Actualisez la page, puis réessayez.",
+    "internalError": "Le serveur a rencontré une erreur. Réessayez dans quelques instants ; si le problème persiste, communiquez la référence au support."
+  },
   "company": {
     "switched": "Société active : {{company}}",
     "noneTitle": "Aucune société associée",
