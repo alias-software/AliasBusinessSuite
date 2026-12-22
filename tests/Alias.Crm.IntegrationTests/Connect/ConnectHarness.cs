@@ -25,18 +25,22 @@ internal sealed class ConnectHarness : IAsyncDisposable
 
     private readonly NpgsqlDataSource _dataSource;
 
-    private ConnectHarness(PostgresFixture db, Guid companyId)
+    private ConnectHarness(PostgresFixture db, string database, Guid companyId)
     {
         Db = db;
+        Database = database;
         CompanyId = companyId;
         // Base64 of random bytes: contains '+', '/' or '=' often enough that URL-encoded forms differ from the raw value.
         Credential = "mock-" + Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
         Erp = MockErp.SyntheticV1();
         Erp.ExpectedCredential = Credential;
-        _dataSource = NpgsqlDataSource.Create(db.App());
+        _dataSource = NpgsqlDataSource.Create(db.App(database));
     }
 
     public PostgresFixture Db { get; }
+
+    /// <summary>The database of the container this harness uses (the shared one unless a test provisions its own).</summary>
+    public string Database { get; }
 
     public Guid CompanyId { get; }
 
@@ -62,7 +66,8 @@ internal sealed class ConnectHarness : IAsyncDisposable
     /// <summary>Overrides the credential the resolver hands out (to simulate a wrong credential).</summary>
     public string? ResolvedCredentialOverride { get; set; }
 
-    public static async Task<ConnectHarness> CreateAsync(PostgresFixture db) => new(db, await TestData.CompanyAsync(db.App()));
+    public static async Task<ConnectHarness> CreateAsync(PostgresFixture db, string database = PostgresFixture.Database) =>
+        new(db, database, await TestData.CompanyAsync(db.App(database)));
 
     public SyncRunner Runner()
     {
@@ -91,7 +96,7 @@ internal sealed class ConnectHarness : IAsyncDisposable
     {
         var id = Guid.CreateVersion7();
         await Sql.ExecAsync(
-            Db.App(),
+            Db.App(Database),
             """
             INSERT INTO connect.connections
                 (id, company_id, adapter_type, adapter_profile, display_name, settings, secret_reference, is_enabled, created_at, updated_at)
@@ -106,18 +111,18 @@ internal sealed class ConnectHarness : IAsyncDisposable
     }
 
     public async Task<long> AccountCountAsync() =>
-        await Sql.ScalarAsync<long>(Db.App(), "SELECT count(*) FROM crm.accounts WHERE company_id = @c", ("c", CompanyId));
+        await Sql.ScalarAsync<long>(Db.App(Database), "SELECT count(*) FROM crm.accounts WHERE company_id = @c", ("c", CompanyId));
 
     public async Task<long> LinkCountAsync(Guid connectionId) =>
         await Sql.ScalarAsync<long>(
-            Db.App(),
+            Db.App(Database),
             "SELECT count(*) FROM connect.external_links WHERE company_id = @c AND connection_id = @k",
             ("c", CompanyId),
             ("k", connectionId));
 
     public async Task<Guid> LinkedAccountAsync(Guid connectionId, string externalId) =>
         await Sql.ScalarAsync<Guid>(
-            Db.App(),
+            Db.App(Database),
             """
             SELECT alias_object_id FROM connect.external_links
             WHERE company_id = @c AND connection_id = @k AND object_type = 'customers' AND external_id = @e
@@ -129,17 +134,17 @@ internal sealed class ConnectHarness : IAsyncDisposable
     public async Task<string?> AccountFieldAsync(Guid accountId, string column) =>
         column switch
         {
-            "name" => await Sql.ScalarAsync<string>(Db.App(), "SELECT name FROM crm.accounts WHERE id = @id", ("id", accountId)),
-            "email" => await Sql.ScalarAsync<string>(Db.App(), "SELECT email FROM crm.accounts WHERE id = @id", ("id", accountId)),
-            "city" => await Sql.ScalarAsync<string>(Db.App(), "SELECT city FROM crm.accounts WHERE id = @id", ("id", accountId)),
-            "source" => await Sql.ScalarAsync<string>(Db.App(), "SELECT source FROM crm.accounts WHERE id = @id", ("id", accountId)),
-            "code" => await Sql.ScalarAsync<string>(Db.App(), "SELECT code FROM crm.accounts WHERE id = @id", ("id", accountId)),
+            "name" => await Sql.ScalarAsync<string>(Db.App(Database), "SELECT name FROM crm.accounts WHERE id = @id", ("id", accountId)),
+            "email" => await Sql.ScalarAsync<string>(Db.App(Database), "SELECT email FROM crm.accounts WHERE id = @id", ("id", accountId)),
+            "city" => await Sql.ScalarAsync<string>(Db.App(Database), "SELECT city FROM crm.accounts WHERE id = @id", ("id", accountId)),
+            "source" => await Sql.ScalarAsync<string>(Db.App(Database), "SELECT source FROM crm.accounts WHERE id = @id", ("id", accountId)),
+            "code" => await Sql.ScalarAsync<string>(Db.App(Database), "SELECT code FROM crm.accounts WHERE id = @id", ("id", accountId)),
             _ => throw new ArgumentOutOfRangeException(nameof(column)),
         };
 
     public async Task<string?> WatermarkAsync(Guid connectionId) =>
         await Sql.ScalarAsync<string>(
-            Db.App(),
+            Db.App(Database),
             "SELECT change_marker FROM connect.sync_watermarks WHERE company_id = @c AND connection_id = @k AND object_type = 'customers'",
             ("c", CompanyId),
             ("k", connectionId));
@@ -147,7 +152,7 @@ internal sealed class ConnectHarness : IAsyncDisposable
     /// <summary>Audit events of this company, read as the audit reader (the app role may only insert).</summary>
     public async Task<List<AuditRow>> AuditEventsAsync()
     {
-        await using var connection = new NpgsqlConnection(Db.AuditReader());
+        await using var connection = new NpgsqlConnection(Db.AuditReader(Database));
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(
             """
@@ -178,19 +183,19 @@ internal sealed class ConnectHarness : IAsyncDisposable
     public async Task<string> DumpCompanyRowsAsync()
     {
         var dump = new List<string>();
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM connect.sync_runs r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM connect.dead_letters r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM connect.external_links r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM connect.sync_watermarks r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM connect.connections r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM crm.accounts r WHERE company_id = @c", ("c", CompanyId)));
-        dump.AddRange(await Sql.ColumnAsync(Db.Admin(), "SELECT row_to_json(r)::text FROM core.audit_events r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM connect.sync_runs r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM connect.dead_letters r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM connect.external_links r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM connect.sync_watermarks r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM connect.connections r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM crm.accounts r WHERE company_id = @c", ("c", CompanyId)));
+        dump.AddRange(await Sql.ColumnAsync(Db.Admin(Database), "SELECT row_to_json(r)::text FROM core.audit_events r WHERE company_id = @c", ("c", CompanyId)));
         return string.Join('\n', dump);
     }
 
     public async Task<List<DeadLetterRow>> DeadLettersAsync()
     {
-        await using var connection = new NpgsqlConnection(Db.App());
+        await using var connection = new NpgsqlConnection(Db.App(Database));
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(
             """

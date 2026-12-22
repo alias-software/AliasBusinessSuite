@@ -385,8 +385,13 @@ public sealed class SyncRunner
             {
                 // A value the database rejects is a poison record, not a page failure (review M-1); the savepoint is rolled back below.
                 var state = (exception as PostgresException ?? (PostgresException)exception.InnerException!).SqlState;
-                result = AccountUpsertResult.Rejected("database:" + state);
-                databaseFailures.Add(state);
+                result = AccountUpsertResult.RejectedByDatabase("database:" + state, state);
+            }
+
+            // Database rejections count towards the systemic rule whether the port caught them or not (review round 3, M-1).
+            if (result.Outcome == AccountUpsertOutcome.Rejected && result.DatabaseSqlState is { Length: > 0 } sqlState)
+            {
+                databaseFailures.Add(sqlState);
             }
 
             switch (result.Outcome)

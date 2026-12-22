@@ -46,6 +46,13 @@ public enum AccountUpsertOutcome
 /// </summary>
 public sealed record AccountUpsertResult(AccountUpsertOutcome Outcome, Guid? AccountId, string? RejectionReason)
 {
+    /// <summary>
+    /// SQLSTATE of the database error behind a rejection (e.g. <c>23514</c>), null for a validation rejection. The
+    /// runtime uses it to tell poison records from a systemic fault (every record of a page failing with the same
+    /// SQLSTATE fails the page). Value-free.
+    /// </summary>
+    public string? DatabaseSqlState { get; init; }
+
     public static AccountUpsertResult Created(Guid accountId) => new(AccountUpsertOutcome.Created, accountId, null);
 
     public static AccountUpsertResult Updated(Guid accountId) => new(AccountUpsertOutcome.Updated, accountId, null);
@@ -53,4 +60,8 @@ public sealed record AccountUpsertResult(AccountUpsertOutcome Outcome, Guid? Acc
     public static AccountUpsertResult Unchanged(Guid accountId) => new(AccountUpsertOutcome.Unchanged, accountId, null);
 
     public static AccountUpsertResult Rejected(string reason) => new(AccountUpsertOutcome.Rejected, null, reason);
+
+    /// <summary>A rejection caused by a database error the port caught (the caller rolls back its savepoint).</summary>
+    public static AccountUpsertResult RejectedByDatabase(string reason, string sqlState) =>
+        new(AccountUpsertOutcome.Rejected, null, reason) { DatabaseSqlState = sqlState };
 }

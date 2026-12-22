@@ -58,7 +58,8 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
             && state.StartsWith("23", StringComparison.Ordinal))
         {
             // Integrity violation (e.g. a concurrent code): a record-level rejection; the caller rolls back its savepoint.
-            return AccountUpsertResult.Rejected("constraint:" + (postgres.ConstraintName ?? state));
+            // The SQLSTATE goes back structured, so the runtime can detect a systemic fault (review round 3, M-1).
+            return AccountUpsertResult.RejectedByDatabase("constraint:" + (postgres.ConstraintName ?? state), state);
         }
     }
 
