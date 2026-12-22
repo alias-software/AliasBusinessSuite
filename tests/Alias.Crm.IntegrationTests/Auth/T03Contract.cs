@@ -110,10 +110,16 @@ internal static class T03Contract
         /// <summary>401 login failed (unknown user, wrong password, locked, disabled, no membership). Client: <c>invalidCredentials</c>.</summary>
         public static readonly ProblemType LoginFailed = new(401, "invalid-credentials", "auth.login.failed");
 
-        /// <summary>400 login body with missing or oversized fields. Client: <c>validation</c>.</summary>
+        /// <summary>
+        /// 400 login body with missing or oversized fields, a body over 8 KB (declared or chunked), a body read error or
+        /// invalid JSON. Client: <c>validation</c>.
+        /// </summary>
         public static readonly ProblemType LoginInvalid = new(400, "validation-failed", "auth.login.invalid_request");
 
-        /// <summary>415 login body that is not JSON (form, text/plain, multipart). Not in the client's <c>problemTypes</c>.</summary>
+        /// <summary>
+        /// 415 login body that is not JSON (form, text/plain, multipart), or JSON with a charset other than UTF-8 (unknown
+        /// or e.g. utf-16; no charset is accepted). Not in the client's <c>problemTypes</c>.
+        /// </summary>
         public static readonly ProblemType UnsupportedMediaType = new(415, "unsupported-media-type", "request.unsupported_media_type");
 
         /// <summary>401 no session, invalid or revoked session. Client: <c>unauthenticated</c>.</summary>
