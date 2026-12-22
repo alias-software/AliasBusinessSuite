@@ -142,8 +142,17 @@ export interface Page<T> {
 // Errors (RFC 9457 problem details, ADR-0008)
 
 /**
- * Problem type slugs: the last path segment of `type` (e.g. `https://…/problems/validation-failed` or
- * `/problems/validation-failed`), so the client does not depend on the host name of the type URI.
+ * Problem type slugs: the last path segment of `type` (the T03 host sends `/problems/<slug>`; a full
+ * `https://…/problems/<slug>` works too), so the client does not depend on the host name of the type URI.
+ * The client maps problems by slug only; the server's `messageKey` (dotted snake_case, e.g.
+ * `company.header_invalid`) is canonical on the server side but the UI does not branch on it.
+ *
+ * T03 host (`tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs`): invalid-credentials 401, validation-failed
+ * 400 (login body), unsupported-media-type 415, unauthenticated 401, forbidden 403 (permission or company),
+ * company-header-invalid 400, antiforgery-invalid 400, rate-limited 429 (Retry-After), not-found 404. Framework
+ * problems (status-code pages, exception handler): bad-request, unauthenticated, forbidden, not-found,
+ * method-not-allowed, conflict, unsupported-media-type, rate-limited, internal-error. duplicate-code and the
+ * idempotency slugs are T05 assumptions.
  */
 export const problemTypes = {
   validation: "validation-failed",
@@ -154,9 +163,28 @@ export const problemTypes = {
   duplicateCode: "duplicate-code",
   idempotencyKeyReused: "idempotency-key-reused",
   idempotencyInFlight: "idempotency-request-in-flight",
+  /** The only slug that triggers the antiforgery token refresh and single retry. */
   antiforgery: "antiforgery-invalid",
   rateLimited: "rate-limited",
+  companyHeaderInvalid: "company-header-invalid",
+  unsupportedMediaType: "unsupported-media-type",
+  badRequest: "bad-request",
+  methodNotAllowed: "method-not-allowed",
+  conflict: "conflict",
+  internalError: "internal-error",
 } as const;
+
+/** Name of a known problem type (key of {@link problemTypes}). */
+export type ProblemTypeName = keyof typeof problemTypes;
+
+const problemTypeNames = new Map<string, ProblemTypeName>(
+  (Object.entries(problemTypes) as [ProblemTypeName, string][]).map(([name, slug]) => [slug, name]),
+);
+
+/** The name of a known problem slug (`company-header-invalid` → `companyHeaderInvalid`), else undefined. */
+export function problemTypeName(slug: string | undefined): ProblemTypeName | undefined {
+  return slug === undefined ? undefined : problemTypeNames.get(slug);
+}
 
 /** One field error: path of the field in the request body (camelCase) and a message key with parameters. */
 export interface ProblemFieldError {
@@ -174,7 +202,7 @@ export interface ProblemDetails {
   readonly instance?: string;
   /** Correlation id of the request, shown to the user as the support reference. */
   readonly traceId?: string;
-  /** Message key of the problem as a whole (e.g. `auth.invalidCredentials`). */
+  /** Message key of the problem as a whole (server side, dotted snake_case, e.g. `auth.login.failed`). */
   readonly messageKey?: string;
   /**
    * Field errors: the ADR-0008 list form `[{ field, messageKey, params }]`, or the ASP.NET dictionary form

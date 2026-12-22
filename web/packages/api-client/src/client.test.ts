@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiPath, createApiClient, type FetchLike } from "./client";
-import { ApiError, isApiError } from "./errors";
+import { problemTypeName, problemTypes } from "./contract";
+import { ApiError, isApiError, problemSlug } from "./errors";
 import { createIdempotentAttempt } from "./idempotency";
 
 interface Call {
@@ -300,63 +301,94 @@ describe("Accept header (review item 8)", () => {
   });
 });
 
-describe("antiforgery rejection without the explicit slug (review F1)", () => {
-  // ASP.NET's default antiforgery answer: 400 with the generic RFC 9110 type, no field errors.
-  const aspNet400 = () =>
-    problem(400, {
-      type: "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-      title: "Bad Request",
-      status: 400,
-    });
+describe("antiforgery retry only on the antiforgery-invalid slug (T03 contract)", () => {
+  // Every other 400 a state-changing request can get from the T03 host or the framework.
+  const other400s: [string, () => Response][] = [
+    [
+      "ASP.NET's generic RFC 9110 type",
+      () =>
+        problem(400, {
+          type: "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+          title: "Bad Request",
+          status: 400,
+        }),
+    ],
+    ["no type", () => problem(400, { status: 400 })],
+    [
+      "bad-request",
+      () => problem(400, { type: "/problems/bad-request", messageKey: "error.bad_request" }),
+    ],
+    [
+      "company-header-invalid",
+      () =>
+        problem(400, {
+          type: "/problems/company-header-invalid",
+          messageKey: "company.header_invalid",
+        }),
+    ],
+    [
+      "validation-failed",
+      () =>
+        problem(400, {
+          type: "/problems/validation-failed",
+          errors: [{ field: "name", messageKey: "validation.required" }],
+        }),
+    ],
+    ["an unknown slug", () => problem(400, { type: "/problems/something-new" })],
+  ];
 
-  it("refetches the token and retries the same request once (same Idempotency-Key)", async () => {
-    const { fetch, calls } = scripted(
-      json(200, token),
-      aspNet400,
-      json(200, { ...token, requestToken: "af-2" }),
-      json(201, account),
-    );
-    const client = createApiClient({ fetch });
-    client.setCompany(companyA);
-    await client.createAccount(body, { idempotencyKey: "k1" });
-    expect(calls.map((call) => call.url)).toEqual([
-      "/api/v1/auth/antiforgery",
-      "/api/v1/crm/accounts",
-      "/api/v1/auth/antiforgery",
-      "/api/v1/crm/accounts",
-    ]);
-    expect(calls[3]?.headers.get("X-XSRF-TOKEN")).toBe("af-2");
-    expect(calls[3]?.headers.get("Idempotency-Key")).toBe("k1");
-    expect(calls[3]?.init.body).toBe(calls[1]?.init.body);
-  });
-
-  it("returns the error when the retry is still a 400, without a second retry", async () => {
-    const { fetch, calls } = scripted(json(200, token), aspNet400, json(200, token), aspNet400);
+  it.each(other400s)("does not retry a 400 with %s on a POST", async (_label, answer) => {
+    const { fetch, calls } = scripted(json(200, token), answer);
     const client = createApiClient({ fetch });
     client.setCompany(companyA);
     const error = await caught(client.createAccount(body, { idempotencyKey: "k1" }));
     expect(error.kind).toBe("validation");
     expect(error.status).toBe(400);
+    expect(calls.map((call) => call.url)).toEqual([
+      "/api/v1/auth/antiforgery",
+      "/api/v1/crm/accounts",
+    ]);
+  });
+
+  it("keeps the cached token after another 400 (no refetch on the next request)", async () => {
+    const { fetch, calls } = scripted(
+      json(200, token),
+      problem(400, { type: "/problems/bad-request" }),
+      json(201, account),
+    );
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    await caught(client.createAccount(body, { idempotencyKey: "k1" }));
+    await client.createAccount(body, { idempotencyKey: "k1" });
+    expect(calls.map((call) => call.url)).toEqual([
+      "/api/v1/auth/antiforgery",
+      "/api/v1/crm/accounts",
+      "/api/v1/crm/accounts",
+    ]);
+  });
+
+  it("returns a second antiforgery-invalid to the caller, without a second retry", async () => {
+    const rejected = () =>
+      problem(400, {
+        type: "/problems/antiforgery-invalid",
+        messageKey: "auth.antiforgery_invalid",
+      });
+    const { fetch, calls } = scripted(json(200, token), rejected, json(200, token), rejected);
+    const client = createApiClient({ fetch });
+    client.setCompany(companyA);
+    const error = await caught(client.createAccount(body, { idempotencyKey: "k1" }));
+    expect(error.kind).toBe("antiforgery");
+    expect(error.problemType).toBe("antiforgery-invalid");
     expect(calls).toHaveLength(4);
   });
 
-  it("does not retry a 400 that has field errors or a known problem type", async () => {
-    const withFields = () =>
-      problem(400, { status: 400, errors: { Name: ["validation.required"] } });
-    const known = () => problem(400, { type: "/problems/validation-failed", status: 400 });
-    for (const answer of [withFields, known]) {
-      const { fetch, calls } = scripted(json(200, token), answer);
-      const client = createApiClient({ fetch });
-      client.setCompany(companyA);
-      expect((await caught(client.createAccount(body, { idempotencyKey: "k1" }))).kind).toBe(
-        "validation",
-      );
-      expect(calls).toHaveLength(2);
-    }
-  });
-
   it("does not retry a 400 on login (review L2c)", async () => {
-    const { fetch, calls } = scripted(aspNet400);
+    const { fetch, calls } = scripted(
+      problem(400, {
+        type: "/problems/validation-failed",
+        messageKey: "auth.login.invalid_request",
+      }),
+    );
     const error = await caught(
       createApiClient({ fetch }).login({ userName: "a@b.ma", password: "p" }),
     );
@@ -365,11 +397,39 @@ describe("antiforgery rejection without the explicit slug (review F1)", () => {
   });
 
   it("does not retry a 400 on a GET", async () => {
-    const { fetch, calls } = scripted(aspNet400);
+    const { fetch, calls } = scripted(problem(400, { type: "/problems/company-header-invalid" }));
     const client = createApiClient({ fetch });
     client.setCompany(companyA);
     expect((await caught(client.listAccounts({}))).kind).toBe("validation");
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("problem type slugs (T03 host and framework problems)", () => {
+  it.each([
+    [401, "invalid-credentials", "invalidCredentials"],
+    [400, "validation-failed", "validation"],
+    [415, "unsupported-media-type", "unsupportedMediaType"],
+    [401, "unauthenticated", "unauthenticated"],
+    [403, "forbidden", "forbidden"],
+    [400, "company-header-invalid", "companyHeaderInvalid"],
+    [400, "antiforgery-invalid", "antiforgery"],
+    [429, "rate-limited", "rateLimited"],
+    [404, "not-found", "notFound"],
+    [400, "bad-request", "badRequest"],
+    [405, "method-not-allowed", "methodNotAllowed"],
+    [409, "conflict", "conflict"],
+    [500, "internal-error", "internalError"],
+  ] as const)("knows %i %s", (_status, slug, name) => {
+    expect(problemTypes[name]).toBe(slug);
+    expect(problemTypeName(slug)).toBe(name);
+    expect(problemTypeName(problemSlug(`/problems/${slug}`))).toBe(name);
+  });
+
+  it("has no name for an unknown or missing slug", () => {
+    expect(problemTypeName("something-new")).toBeUndefined();
+    expect(problemTypeName(undefined)).toBeUndefined();
+    expect(problemTypeName("toString")).toBeUndefined();
   });
 });
 
