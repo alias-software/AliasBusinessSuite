@@ -217,7 +217,7 @@ public sealed class AppConnectionSafetyTests
             OwnedObjectCount = 3,
             MemberOf = ["pg_read_all_data"],
             SchemasWithCreate = ["core"],
-            DatabasePrivileges = ["CREATE"],
+            DatabasePrivileges = ["CREATE"]
         });
         Assert.True(violations.Count >= 9, $"expected one violation per unsafe condition, got {violations.Count}");
 

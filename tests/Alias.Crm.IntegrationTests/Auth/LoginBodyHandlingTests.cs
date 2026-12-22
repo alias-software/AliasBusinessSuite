@@ -220,8 +220,12 @@ public sealed class LoginBodyHandlingTests
 }
 
 /// <summary>A read-only, non-seekable stream (no length), so <see cref="StreamContent"/> sends no Content-Length.</summary>
-internal sealed class NonSeekableStream(byte[] data) : Stream
+internal sealed class NonSeekableStream : Stream
 {
+    private readonly byte[] _data;
+
+    public NonSeekableStream(byte[] data) => _data = data;
+
     private int _position;
 
     public override bool CanRead => true;
@@ -236,8 +240,8 @@ internal sealed class NonSeekableStream(byte[] data) : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        var n = Math.Min(count, data.Length - _position);
-        Array.Copy(data, _position, buffer, offset, n);
+        var n = Math.Min(count, _data.Length - _position);
+        Array.Copy(_data, _position, buffer, offset, n);
         _position += n;
         return n;
     }
@@ -265,8 +269,17 @@ internal sealed class NonSeekableStream(byte[] data) : Stream
 }
 
 /// <summary>Returns <paramref name="prefix"/>, then fails every further read with <paramref name="error"/>.</summary>
-internal sealed class FailingStream(byte[] prefix, Exception error) : Stream
+internal sealed class FailingStream : Stream
 {
+    private readonly byte[] _prefix;
+    private readonly Exception _error;
+
+    public FailingStream(byte[] prefix, Exception error)
+    {
+        _prefix = prefix;
+        _error = error;
+    }
+
     private bool _sent;
 
     public override bool CanRead => true;
@@ -283,12 +296,12 @@ internal sealed class FailingStream(byte[] prefix, Exception error) : Stream
     {
         if (_sent)
         {
-            throw error;
+            throw _error;
         }
 
         _sent = true;
-        var n = Math.Min(count, prefix.Length);
-        Array.Copy(prefix, 0, buffer, offset, n);
+        var n = Math.Min(count, _prefix.Length);
+        Array.Copy(_prefix, 0, buffer, offset, n);
         return n;
     }
 
@@ -315,8 +328,12 @@ internal sealed class FailingStream(byte[] prefix, Exception error) : Stream
 }
 
 /// <summary>Records the Content-Length the host received for one path (runs before the host's own middleware).</summary>
-internal sealed class RequestShapeCapture(string path) : IStartupFilter
+internal sealed class RequestShapeCapture : IStartupFilter
 {
+    private readonly string _path;
+
+    public RequestShapeCapture(string path) => _path = path;
+
     public bool Captured { get; private set; }
 
     public long? ContentLength { get; private set; }
@@ -325,7 +342,7 @@ internal sealed class RequestShapeCapture(string path) : IStartupFilter
     {
         app.Use(async (context, nextMiddleware) =>
         {
-            if (context.Request.Path.Equals(path, StringComparison.OrdinalIgnoreCase))
+            if (context.Request.Path.Equals(_path, StringComparison.OrdinalIgnoreCase))
             {
                 Captured = true;
                 ContentLength = context.Request.ContentLength;
