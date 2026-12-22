@@ -5,6 +5,7 @@ using System.Text.Json;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -21,7 +22,14 @@ using Microsoft.Net.Http.Headers;
 namespace Alias.Core.AspNetCore.Endpoints;
 
 /// <summary>Login request body. Values are never logged, audited or echoed.</summary>
-public sealed record LoginRequest(string? UserName, string? Password);
+public sealed record LoginRequest(string? UserName, string? Password)
+{
+    /// <summary>
+    /// Record printing (<c>ToString()</c>, debugger display, interpolated log text) shows neither value (T03 review R3-3):
+    /// the password is secret, and the user name may be a mistyped password.
+    /// </summary>
+    public override string ToString() => "LoginRequest { UserName = [redacted], Password = [redacted] }";
+}
 
 /// <summary>Response of <c>GET /auth/me</c>.</summary>
 public sealed record MeResponse(MeUser User, IReadOnlyList<MeMembership> Memberships);
@@ -229,21 +237,27 @@ public static class AuthEndpoints
     }
 
     /// <summary>Server-side invalidation: the security stamp changes, so every copy of the cookie is rejected.</summary>
-    internal static async Task<IResult> LogoutAsync(HttpContext http, UserManager<AliasUser> users, CoreDbContext db, IAuditWriter audit)
+    internal static async Task<IResult> LogoutAsync(
+        HttpContext http,
+        UserManager<AliasUser> users,
+        CoreDbContext db,
+        IUnitOfWork unitOfWork,
+        IAuditWriter audit)
     {
         var cancellationToken = http.RequestAborted;
         var userId = http.User.FindUserId();
         var user = userId is null ? null : await users.FindByIdAsync(userId.Value.ToString("D")).ConfigureAwait(false);
         if (user is not null)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            // Stamp update and audit row in one unit of work (an exception rolls it back when the scope ends).
+            await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
             EnsureSucceeded(
                 await IdentityUpdates.WithRetryAsync(db, user, users.UpdateSecurityStampAsync, cancellationToken).ConfigureAwait(false));
             await audit.AppendAsync(
                     new AuditEntry(AuditActions.Logout, AuditOutcomes.Success, user.Id, Actor(user), null, "user", user.Id.ToString("D")),
                     cancellationToken)
                 .ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await http.SignOutAsync(AliasSession.Scheme).ConfigureAwait(false);
@@ -332,9 +346,9 @@ public static class AuthEndpoints
 
     private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user)
     {
-        using var auditTimeout = AuditTimeouts.ForDenial();
-        // The attempted name is not recorded (it may be a mistyped password); a known account is the object.
-        await audit.AppendAsync(
+        // The attempted name is not recorded (it may be a mistyped password); a known account is the object. Anonymous
+        // denials are flood-controlled per truncated client IP.
+        await audit.AppendDenialAsync(
                 new AuditEntry(
                     AuditActions.Login,
                     AuditOutcomes.Denied,
@@ -342,8 +356,7 @@ public static class AuthEndpoints
                     AuditActors.Anonymous,
                     CompanyId: null,
                     ObjectType: user is null ? null : "user",
-                    ObjectId: user?.Id.ToString("D")),
-                auditTimeout.Token)
+                    ObjectId: user?.Id.ToString("D")))
             .ConfigureAwait(false);
         return Problems.LoginFailed();
     }

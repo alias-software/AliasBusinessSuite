@@ -1,6 +1,7 @@
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,7 @@ public static class UserSessionEndpoints
         ICompanyContext company,
         CoreDbContext db,
         UserManager<AliasUser> users,
+        IUnitOfWork unitOfWork,
         IAuditWriter audit)
     {
         var cancellationToken = http.RequestAborted;
@@ -47,22 +49,21 @@ public static class UserSessionEndpoints
         var user = isMember ? await users.FindByIdAsync(target).ConfigureAwait(false) : null;
         if (user is null)
         {
-            using var auditTimeout = AuditTimeouts.ForDenial();
-            await audit.AppendAsync(
-                    new AuditEntry(AuditActions.SessionsRevoked, AuditOutcomes.Denied, actorId, actor, companyId, "user", target),
-                    auditTimeout.Token)
+            await audit.AppendDenialAsync(
+                    new AuditEntry(AuditActions.SessionsRevoked, AuditOutcomes.Denied, actorId, actor, companyId, "user", target))
                 .ConfigureAwait(false);
             return Problems.NotFound();
         }
 
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // Stamp update and audit row in one unit of work (an exception rolls it back when the scope ends).
+        await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
         AuthEndpoints.EnsureSucceeded(
             await IdentityUpdates.WithRetryAsync(db, user, users.UpdateSecurityStampAsync, cancellationToken).ConfigureAwait(false));
         await audit.AppendAsync(
                 new AuditEntry(AuditActions.SessionsRevoked, AuditOutcomes.Success, actorId, actor, companyId, "user", target),
                 cancellationToken)
             .ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
         return TypedResults.NoContent();
     }
 }
