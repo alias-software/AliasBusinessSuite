@@ -151,3 +151,188 @@ describe("fake CRM API (dev/test only)", () => {
     expect((await failure(client.listAccounts({}))).kind).toBe("unauthenticated");
   });
 });
+
+// The fake answers like the T03 host (T03Contract.cs `Problems`): slug, top-level messageKey and traceId.
+describe("fake CRM API — T03 problem contract", () => {
+  const atlas = demoCompanies.atlas.id;
+  const oasis = demoCompanies.oasis.id;
+
+  async function raw(
+    fake: ReturnType<typeof createFakeApi>,
+    method: string,
+    path: string,
+    headers: Record<string, string> = {},
+    body?: unknown,
+  ) {
+    const response = await fake.fetch(`/api/v1${path}`, {
+      method,
+      headers: { Accept: "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const json = (await response.json()) as Record<string, unknown>;
+    return { status: response.status, type: json["type"], messageKey: json["messageKey"], json };
+  }
+
+  async function signedInFake(email: string = demoUsers.rep.email) {
+    const fake = createFakeApi();
+    fake.signIn(email);
+    const token = (await (await fake.fetch("/api/v1/auth/antiforgery", {})).json()) as {
+      requestToken: string;
+    };
+    return { fake, xsrf: { "X-XSRF-TOKEN": token.requestToken } };
+  }
+
+  it("answers a bad sign-in with 401 invalid-credentials (auth.login.failed)", async () => {
+    const fake = createFakeApi();
+    const answer = await raw(
+      fake,
+      "POST",
+      "/auth/login",
+      {},
+      {
+        userName: demoUsers.rep.email,
+        password: "wrong pass phrase",
+      },
+    );
+    expect(answer).toMatchObject({
+      status: 401,
+      type: "/problems/invalid-credentials",
+      messageKey: "auth.login.failed",
+    });
+    expect(answer.json["traceId"]).toEqual(expect.any(String));
+  });
+
+  it.each([
+    ["no body", undefined],
+    ["no password", { userName: demoUsers.rep.email }],
+    ["an empty user name", { userName: " ", password: demoPassphrase }],
+    ["a non-text password", { userName: demoUsers.rep.email, password: 12 }],
+  ])(
+    "answers a sign-in with %s with 400 validation-failed (auth.login.invalid_request)",
+    async (_label, body) => {
+      const answer = await raw(createFakeApi(), "POST", "/auth/login", {}, body);
+      expect(answer).toMatchObject({
+        status: 400,
+        type: "/problems/validation-failed",
+        messageKey: "auth.login.invalid_request",
+      });
+    },
+  );
+
+  it("answers 401 unauthenticated (auth.required) first, even with a malformed company header", async () => {
+    const answer = await raw(createFakeApi(), "GET", "/crm/accounts", {
+      "X-Alias-Company": "nope",
+    });
+    expect(answer).toMatchObject({
+      status: 401,
+      type: "/problems/unauthenticated",
+      messageKey: "auth.required",
+    });
+  });
+
+  it.each([
+    ["GET", "/crm/accounts"],
+    ["GET", "/crm/accounts/0190f3a1-0000-7000-8000-000000000001"],
+    ["POST", "/crm/accounts"],
+    ["GET", "/auth/me"],
+  ])(
+    "answers a malformed company header on %s %s with 400 company-header-invalid",
+    async (method, path) => {
+      const { fake, xsrf } = await signedInFake();
+      for (const value of [
+        "not-a-guid",
+        "00000000-0000-0000-0000-000000000000",
+        `${atlas},${atlas}`,
+      ]) {
+        const answer = await raw(
+          fake,
+          method,
+          path,
+          { ...xsrf, "X-Alias-Company": value },
+          method === "POST" ? { name: "Test SARL", countryCode: "MA" } : undefined,
+        );
+        expect(answer).toMatchObject({
+          status: 400,
+          type: "/problems/company-header-invalid",
+          messageKey: "company.header_invalid",
+        });
+      }
+    },
+  );
+
+  it("checks the company header before the antiforgery token (T03 order)", async () => {
+    const { fake } = await signedInFake();
+    const malformed = await raw(fake, "POST", "/crm/accounts", { "X-Alias-Company": "x" }, {});
+    expect(malformed.type).toBe("/problems/company-header-invalid");
+    const foreign = await raw(fake, "POST", "/crm/accounts", { "X-Alias-Company": oasis }, {});
+    expect(foreign).toMatchObject({ status: 403, messageKey: "company.access_denied" });
+    const allowed = await raw(fake, "POST", "/crm/accounts", { "X-Alias-Company": atlas }, {});
+    expect(allowed).toMatchObject({
+      status: 400,
+      type: "/problems/antiforgery-invalid",
+      messageKey: "auth.antiforgery_invalid",
+    });
+  });
+
+  it("answers a non-member company with 403 forbidden (company.access_denied) on every path", async () => {
+    const { fake } = await signedInFake();
+    for (const path of ["/crm/accounts", "/auth/me"]) {
+      const answer = await raw(fake, "GET", path, { "X-Alias-Company": oasis });
+      expect(answer).toMatchObject({
+        status: 403,
+        type: "/problems/forbidden",
+        messageKey: "company.access_denied",
+      });
+    }
+  });
+
+  it("answers a permission endpoint without company or permission with 403 forbidden (auth.forbidden), before antiforgery", async () => {
+    const { fake } = await signedInFake(demoUsers.readOnly.email);
+    const noCompany = await raw(fake, "GET", "/crm/accounts");
+    expect(noCompany).toMatchObject({
+      status: 403,
+      type: "/problems/forbidden",
+      messageKey: "auth.forbidden",
+    });
+    const noPermission = await raw(fake, "POST", "/crm/accounts", { "X-Alias-Company": atlas }, {});
+    expect(noPermission).toMatchObject({ status: 403, messageKey: "auth.forbidden" });
+  });
+
+  it("sends a top-level messageKey and traceId on every problem it produces", async () => {
+    const { fake, xsrf } = await signedInFake();
+    const company = { ...xsrf, "X-Alias-Company": atlas };
+    const created = await raw(
+      fake,
+      "POST",
+      "/crm/accounts",
+      { ...company, "Idempotency-Key": "k-1" },
+      { name: "Clé SARL", code: "SAH-0142", countryCode: "MA" },
+    );
+    const answers = [
+      created,
+      await raw(
+        fake,
+        "POST",
+        "/crm/accounts",
+        { ...company, "Idempotency-Key": "k-1" },
+        { name: "Autre SARL", countryCode: "MA" },
+      ),
+      await raw(fake, "POST", "/crm/accounts", company, { name: "A", countryCode: "MA" }),
+      await raw(fake, "GET", "/crm/accounts?pageSize=101", company),
+      await raw(fake, "GET", "/crm/accounts/0190f3a1-0000-7000-8000-0000000005a1", company),
+      await raw(fake, "GET", "/crm/unknown", company),
+    ];
+    expect(answers.map((answer) => [answer.status, answer.type, answer.messageKey])).toEqual([
+      [409, "/problems/duplicate-code", "crm.accounts.code_duplicate"],
+      [422, "/problems/idempotency-key-reused", "idempotency.key_reused"],
+      [400, "/problems/validation-failed", "request.validation_failed"],
+      [400, "/problems/validation-failed", "request.validation_failed"],
+      [404, "/problems/not-found", "resource.not_found"],
+      [404, "/problems/not-found", "error.not_found"],
+    ]);
+    for (const answer of answers) {
+      expect(answer.messageKey).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
+      expect(answer.json["traceId"]).toEqual(expect.any(String));
+    }
+  });
+});

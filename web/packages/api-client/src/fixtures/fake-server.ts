@@ -231,12 +231,48 @@ export function demoData(): Required<Pick<FakeApiOptions, "companies" | "users" 
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// Problem message keys (top-level `messageKey`, dotted snake_case, canonical on the server). The T03 ones are
+// copied from tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs (`Problems`); the CRM ones are T05
+// assumptions until the accounts API exists. The client never branches on them (it maps by slug).
+
+export const fakeProblemMessageKeys = {
+  loginFailed: "auth.login.failed",
+  loginInvalid: "auth.login.invalid_request",
+  unauthenticated: "auth.required",
+  forbidden: "auth.forbidden",
+  companyDenied: "company.access_denied",
+  companyHeaderInvalid: "company.header_invalid",
+  antiforgeryInvalid: "auth.antiforgery_invalid",
+  notFound: "resource.not_found",
+  /** Framework problem for an unmapped route (status-code pages). */
+  routeNotFound: "error.not_found",
+  // T05 assumptions
+  validationFailed: "request.validation_failed",
+  duplicateCode: "crm.accounts.code_duplicate",
+  idempotencyKeyReused: "idempotency.key_reused",
+} as const;
+
+const keys = fakeProblemMessageKeys;
+const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const emptyGuid = "00000000-0000-0000-0000-000000000000";
+
+// ---------------------------------------------------------------------------------------------------------
 
 const collator = new Intl.Collator("fr", { sensitivity: "base" });
 
 function matches(match: RequestMatch, method: string, path: string): boolean {
   if (match.method !== undefined && match.method !== method) return false;
   return typeof match.path === "string" ? match.path === path : match.path.test(path);
+}
+
+/** Permission a CRM endpoint requires (undefined: not a CRM endpoint, no company context needed). */
+function requiredPermission(method: string, path: string): string | undefined {
+  if (path === "/crm/accounts") {
+    if (method === "GET") return permissions.accountsRead;
+    if (method === "POST") return permissions.accountsCreate;
+  }
+  if (method === "GET" && /^\/crm\/accounts\/[^/]+$/.test(path)) return permissions.accountsRead;
+  return undefined;
 }
 
 function abortError(): DOMException {
@@ -267,15 +303,15 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
   const next = () => (sequence += 1);
   const traceId = () => `00-fake-trace-${String(next()).padStart(6, "0")}`;
+  // Like the T03 host: type "/problems/<slug>", a top-level messageKey and a traceId on every problem.
   const problem = (
     status: number,
     type: string,
+    messageKey: string,
     extra: Partial<ProblemDetails> = {},
-    headers?: Record<string, string>,
   ): FakeResponse => ({
     status,
-    problem: { type: `/problems/${type}`, status, traceId: traceId(), ...extra },
-    ...(headers ? { headers } : {}),
+    problem: { type: `/problems/${type}`, status, messageKey, traceId: traceId(), ...extra },
   });
 
   const userById = (id: string | undefined) => users.find((user) => user.id === id);
@@ -325,28 +361,56 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   ): FakeResponse {
     if (method === "POST" && path === "/auth/login") {
       const login = body as { userName?: unknown; password?: unknown } | null;
-      const email = typeof login?.userName === "string" ? login.userName.trim().toLowerCase() : "";
-      const password = login?.password;
+      // T03: a body without a user name or password is a 400, not a sign-in failure.
+      if (
+        typeof login?.userName !== "string" ||
+        login.userName.trim() === "" ||
+        typeof login.password !== "string" ||
+        login.password === ""
+      ) {
+        return problem(400, problemTypes.validation, keys.loginInvalid);
+      }
+      const email = login.userName.trim().toLowerCase();
       const failed = failures.get(email) ?? 0;
       const user = users.find((candidate) => candidate.email === email);
       // T03: unknown user, wrong password and locked out (after 5 failures) get the same generic 401.
-      if (!user || password !== user.password || failed >= lockoutThreshold) {
+      if (!user || login.password !== user.password || failed >= lockoutThreshold) {
         failures.set(email, failed + 1);
-        return problem(401, problemTypes.unauthenticated);
+        return problem(401, problemTypes.invalidCredentials, keys.loginFailed);
       }
       failures.delete(email);
       session = { userId: user.id, token: `fake-af-${String(next())}` };
       return { status: 204 };
     }
 
+    // T03 order: authentication → company context → authorization (401/403) → antiforgery → endpoint.
     const user = userById(session?.userId);
-    // Unauthenticated is checked first (T03), antiforgery included.
-    if (!session || !user) return problem(401, problemTypes.unauthenticated);
+    if (!session || !user) return problem(401, problemTypes.unauthenticated, keys.unauthenticated);
 
-    if (method !== "GET") {
-      if (headers.get(defaultAntiforgeryHeader) !== session.token) {
-        return problem(400, problemTypes.antiforgery);
-      }
+    // Company context: checked on every authenticated request that carries the header, whatever the path.
+    const companyId = headers.get(companyHeader);
+    if (companyId !== null && (!guidPattern.test(companyId) || companyId === emptyGuid)) {
+      return problem(400, problemTypes.companyHeaderInvalid, keys.companyHeaderInvalid);
+    }
+    const membership =
+      companyId === null
+        ? undefined
+        : user.memberships.find(
+            (candidate) => candidate.companyId.toLowerCase() === companyId.toLowerCase(),
+          );
+    if (companyId !== null && !membership) {
+      return problem(403, problemTypes.forbidden, keys.companyDenied);
+    }
+    const granted = new Set(membership?.roles.flatMap((role) => fakeRolePermissions[role] ?? []));
+
+    // Authorization: every /crm/** endpoint needs a permission in the active company; no company → 403.
+    const required = requiredPermission(method, path);
+    if (required !== undefined && !granted.has(required)) {
+      return problem(403, problemTypes.forbidden, keys.forbidden);
+    }
+
+    if (method !== "GET" && headers.get(defaultAntiforgeryHeader) !== session.token) {
+      return problem(400, problemTypes.antiforgery, keys.antiforgeryInvalid);
     }
     if (method === "GET" && path === "/auth/antiforgery") {
       return {
@@ -360,18 +424,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return { status: 204 };
     }
 
-    if (!path.startsWith("/crm/")) return problem(404, problemTypes.notFound);
-    const companyId = headers.get(companyHeader);
-    const membership = user.memberships.find((candidate) => candidate.companyId === companyId);
-    // T03: no company header on a permission endpoint → 403; malformed → 400; non-member → 403.
-    if (companyId !== null && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(companyId)) {
-      return problem(400, problemTypes.validation);
+    if (companyId === null || required === undefined) {
+      return problem(404, problemTypes.notFound, keys.routeNotFound);
     }
-    if (!companyId || !membership) return problem(403, problemTypes.forbidden);
-    const granted = new Set(membership.roles.flatMap((role) => fakeRolePermissions[role] ?? []));
 
     if (method === "GET" && path === "/crm/accounts") {
-      if (!granted.has(permissions.accountsRead)) return problem(403, problemTypes.forbidden);
       const page = Number(query.get("page") ?? "1");
       const pageSize = Number(query.get("pageSize") ?? "25");
       const errors: ProblemFieldError[] = [];
@@ -384,7 +441,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           params: { max: maxPageSize },
         });
       }
-      if (errors.length > 0) return problem(400, problemTypes.validation, { errors });
+      if (errors.length > 0) {
+        return problem(400, problemTypes.validation, keys.validationFailed, { errors });
+      }
       const search = (query.get("search") ?? "").trim().toLocaleLowerCase("fr");
       const all = sorted(companyId).filter(
         (account) =>
@@ -398,7 +457,6 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     const detail = /^\/crm\/accounts\/([^/]+)$/.exec(path);
     if (method === "GET" && detail) {
-      if (!granted.has(permissions.accountsRead)) return problem(403, problemTypes.forbidden);
       const id = decodeURIComponent(detail[1] ?? "");
       const account = accounts.find(
         (candidate) => candidate.id === id && candidate.companyId === companyId,
@@ -406,11 +464,10 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       // Another company's account is indistinguishable from an unknown id (AT-M1-06).
       return account
         ? { status: 200, body: publicAccount(account) }
-        : problem(404, problemTypes.notFound);
+        : problem(404, problemTypes.notFound, keys.notFound);
     }
 
     if (method === "POST" && path === "/crm/accounts") {
-      if (!granted.has(permissions.accountsCreate)) return problem(403, problemTypes.forbidden);
       const key = headers.get(idempotencyHeader);
       const scope = key ? `${user.id}|${companyId}|crm.accounts.create|${key}` : undefined;
       const fingerprint = canonicalJson(body);
@@ -421,14 +478,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
               ...stored.response,
               headers: { ...stored.response.headers, "Idempotent-Replayed": "true" },
             }
-          : problem(422, problemTypes.idempotencyKeyReused);
+          : problem(422, problemTypes.idempotencyKeyReused, keys.idempotencyKeyReused);
       }
       const response = create(companyId, body);
       if (scope && response.status < 500) idempotency.set(scope, { fingerprint, response });
       return response;
     }
 
-    return problem(404, problemTypes.notFound);
+    return problem(404, problemTypes.notFound, keys.routeNotFound);
   }
 
   function create(companyId: string, body: unknown): FakeResponse {
@@ -451,14 +508,15 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           : emptyAccountDraft.countryCode,
     };
     const errors = validateAccountDraft(draft);
-    if (errors.length > 0) return problem(400, problemTypes.validation, { errors });
+    if (errors.length > 0) {
+      return problem(400, problemTypes.validation, keys.validationFailed, { errors });
+    }
     const code = draft.code.trim() || null;
     if (
       code &&
       accounts.some((account) => account.companyId === companyId && account.code === code)
     ) {
-      return problem(409, problemTypes.duplicateCode, {
-        messageKey: serverMessageKeys.duplicateCode,
+      return problem(409, problemTypes.duplicateCode, keys.duplicateCode, {
         errors: [{ field: "code", messageKey: serverMessageKeys.duplicateCode }],
       });
     }
