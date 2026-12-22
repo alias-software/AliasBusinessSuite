@@ -91,7 +91,11 @@
     - S-3 Low: the systemic rule (2+ records failing with one 22/23 SQLSTATE) lets a hostile ERP stall one connection. Record it in §9 known limits or narrow it.
     - S-4/S-5 Info: the Failed count includes non-inserted duplicates; CR/LF in ids reach log event 6009.
     - Confirmed fine: the query is parameterised (`SqlQuery<T>(FormattableString)`); company/connection scoping holds; control-character rules hold; no unbounded loop; the index is not an M1 risk.
-  - Code re-review: still running when the owner left. **Fix round 3 (S-1, S-2, S-3 note, S-4) not sent: the owner asked to pause once the running agents finish.**
+  - **Code re-review (22 Dec): CHANGES REQUIRED.** Release build 0/0, format clean, Connect 42/0. Claims 1 (jsonb changedAt, same serializer, parameterised) and 2 (21/23 arithmetic) verified. F9/F11/L-4/L-5/N-2/N-3 are deferred with gates, acceptable.
+    - M-1 Medium: the systemic-SQLSTATE rule (T06a-5) never sees accounts-table constraint failures. `CrmAccountUpsertPort.cs:57-62` catches 23xxx and returns `Rejected("constraint:...")`, so only exceptions escaping the port count. The only test injects through the audit stand-in. Handover §9 overstates coverage. Fix: structured SqlState on the port result plus a test with a test-only CHECK on `crm.accounts`, or correct §9 and add a gate.
+    - L-1 Low: same as security S-3 (class-22 page stalls a connection); add to Known limits.
+    - L-2 Low: duplicate check untested for a null external id; null-id records sharing reason and time merge.
+    - N-1 duplicated surrogate validation; N-2 last stuck-stream step asserts counts only. **Fix round 3 (S-1, S-2, S-3 note, S-4) not sent: the owner asked to pause once the running agents finish.**
 - **T08:** QA browser re-check (18 Dec, evidence in scratchpad `qa-t08/r3`): axe on 141 screens, 0 serious/critical; long names OK at 1440/768/390 in fr and ar; crm unit 90/0; one console 404 on `fixtures/dev.html`. Fix round 3 (F-R2-1..3, N1–N3, problem-type alignment with T03, retry only on `antiforgery-invalid`, fake-server alignment, the 404) is with a fresh frontend agent.
 - **Demo:** a frozen copy of T08 at c6f2b0c is in worktree `.claude/worktrees/demo` (dev server on :5180, fake API, synthetic data) so agent edits cannot disturb it.
 

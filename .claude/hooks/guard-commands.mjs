@@ -73,7 +73,8 @@ const ask = [
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
-  [g(String.raw`(?:remote\s+(?:add|set-url|rename)\b|config\b[^\n]*\b(?:remote\.[\w.-]+\.(?:url|pushurl)|url\.[^\s]+\.(?:insteadOf|pushInsteadOf))\b)`), "changes git remotes"],
+  [g(String.raw`remote\s+(?:add|set-url|rename|set-branches)\b`), "changes git remotes"],
+  [g(String.raw`config\b[^\n]*\b(?:remote|url|branch|push|include|includeIf|credential)\.[^\s=]+|config\b[^\n]*\bcore\.(?:sshCommand|hooksPath|askPass|gitProxy)\b`), "git config write that can change push destination, credentials or hooks"],
   [/\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\b/i, "destructive SQL"],
   [/\bdotnet\s+ef\s+database\s+drop\b/i, "drops a database"],
   [/\b(?:npm|pnpm|yarn)\s+(?:publish|login|adduser)\b|\bdotnet\s+nuget\s+push\b/i, "publishing a package (outward-facing)"],
@@ -86,27 +87,30 @@ const ask = [
 ];
 for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — human confirmation required`);
 
-// Push allow-list. Only `git [-C <dir>] push [-q|--quiet|-u|--set-upstream|-v] origin <branch>` passes silently,
-// where <branch> is a plain name other than main/master/HEAD. Everything else asks: bare push (target depends on
-// local state), raw URL / scp-style / path destinations, refspecs with ':' or '+', --mirror/--all/--delete/--prune,
-// clustered short flags, quoting, and `-c`/`--config-env` before push (remote.*.url, url.*.insteadOf, core.sshCommand).
-const PUSH = new RegExp(String.raw`\bgit((?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*)\s+push\b([^\n;&|]*)`, "gi");
-const PUSH_OPTS = new Set(["-q", "--quiet", "-u", "--set-upstream", "-v", "--verbose"]);
-const PROTECTED_BRANCH = /^(?:main|master|HEAD)$/i;
-for (const m of cmd.matchAll(PUSH)) {
-  const globals = m[1] ?? "";
-  const tokens = (m[2] ?? "").trim().split(/\s+/).filter((t) => t && !/^\d*>/.test(t));
-  const why = (r) => out("ask", `push outside the allow-list (${r}); only \`git push [-q|-u] origin <branch>\` for a non-main branch is silent — human confirmation required`);
-  if (/(?:^|\s)(?:-c|--config-env)\b/.test(globals)) why("git -c / --config-env before push");
-  if (/["'`\\$]/.test(m[2] ?? "")) why("quoted or expanded arguments");
-  const positional = [];
-  for (const t of tokens) {
-    if (t.startsWith("-")) { if (!PUSH_OPTS.has(t)) why(`option ${t}`); continue; }
-    positional.push(t);
+// Push allow-list: broad detection, narrow approval. Any simple command that names git (git, git.exe, quoted) and the
+// word push or send-pack asks, unless the whole simple command (after removing redirections) is exactly
+//   git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]... origin <branch>
+// where <branch> is a plain name, not main/master/HEAD and not refs/... or heads/... . Global options (-c, -P,
+// --git-dir, --config-env), env prefixes, URLs, paths, refspecs with ':' or '+', other flags and quoting all ask.
+// A GIT_* environment assignment anywhere in a pushing command also asks. False positives (e.g. "push" inside a
+// commit message in the same command line) only produce a prompt.
+const MENTIONS_PUSH = /git(?:\.exe)?["']?[\s\S]*\b(?:push|send-pack)\b/i;
+if (MENTIONS_PUSH.test(cmd)) {
+  if (/\bGIT_[A-Z0-9_]+\s*=|\$env:GIT_/i.test(cmd)) out("ask", "push with a GIT_* environment variable — human confirmation required");
+  const stripped = cmd
+    .replace(/\d*>&\d+/g, " ")
+    .replace(/&>>?\s*\S+/g, " ")
+    .replace(/\d*>>?\s*\S+/g, " ")
+    .replace(/\d*<\s*\S+/g, " ");
+  const SAFE_PUSH =
+    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/\\:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose))*\s*$/;
+  for (const seg of stripped.split(/&&|\|\||[;&|\n]/)) {
+    if (!/git/i.test(seg) || !/\b(?:push|send-pack)\b/i.test(seg)) continue;
+    const m = SAFE_PUSH.exec(seg);
+    const branch = m?.[1] ?? "";
+    if (!m || /^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes(".."))
+      out("ask", "push outside the allow-list; only `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required");
   }
-  if (positional.length !== 2) why(positional.length === 0 ? "no explicit remote and branch" : "unexpected arguments");
-  if (positional[0] !== "origin") why("remote other than origin");
-  if (!/^[A-Za-z0-9][\w.\/-]*$/.test(positional[1]) || PROTECTED_BRANCH.test(positional[1])) why("refspec is not a plain non-main branch name");
 }
 
 if (UPLOAD_TOOL.test(cmd)) out("ask", "file transfer tool (outward-facing) — human confirmation required");
