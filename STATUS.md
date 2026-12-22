@@ -76,6 +76,12 @@
 
 ## Handovers (newest first)
 
+### 2026-12-22 evening — resumed with full owner permission
+- **PR #19 opened** (`ci/minimatch-eslint` → base `ci/cross-spawn-7.1.2`, stacked on #15): eslint 10.16.0 + typescript-eslint 8.74.0 resolve minimatch 11.0.11; EX-03 closed; no overrides. Local fresh-clone `ci.sh`: restore, build, `dotnet test -c Release` 128/0 PASS, then interrupted during `pnpm install` (session end), so web and scanner gates were not completed locally; GitHub CI on #19 is authoritative.
+- **Dispatched:** T06a fix round 3 (integration: S-1, S-2, M-1, S-3 note, L-2, S-4, N-1, N-2); T03 round-3 code re-review and security re-check; T08 round-3 code re-review and QA browser re-check (dev server :5191).
+- **Push hook:** after three automated-review passes, `guard-commands.mjs` silently allows only an unquoted `git [-C dir] push [-q|-u|-v] origin <non-main branch>`; every other push form, remote change and sensitive `git config` write asks (ba1f31f; hook self-test 259 passed, 3 pre-existing estimator failures).
+- **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
+
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
   - The usage guard is removed: the `usage-guard.mjs` PreToolUse entry was taken out of `.claude/settings.json` and the session-start notice updated. The script and its self-tests stay in the repository; the status-line usage display stays.
