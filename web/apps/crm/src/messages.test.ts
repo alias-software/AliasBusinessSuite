@@ -27,6 +27,15 @@ describe("toFieldError", () => {
     ).toEqual({ key: "validation.maxLength", values: { max: 100, count: 100 } });
   });
 
+  it("accepts zero as a bound (N-3)", () => {
+    expect(
+      toFieldError({ field: "code", messageKey: "validation.maxLength", params: { max: "0" } }),
+    ).toEqual({ key: "validation.maxLength", values: { max: 0, count: 0 } });
+    expect(
+      toFieldError({ field: "code", messageKey: "validation.minLength", params: { min: 0 } }),
+    ).toEqual({ key: "validation.minLength", values: { min: 0, count: 0 } });
+  });
+
   it.each([
     ["no params", undefined],
     ["empty params", {}],
@@ -34,6 +43,16 @@ describe("toFieldError", () => {
     ["a non-numeric string", { min: "two" }],
     ["an empty string", { min: "" }],
     ["an infinite string", { min: "Infinity" }],
+    // Review round 4 N-3: a bound is a non-negative integer, in a number or a decimal-digit string.
+    ["a hexadecimal string", { min: "0x10" }],
+    ["an exponent string", { min: "1e2" }],
+    ["a negative number", { min: -2 }],
+    ["a negative string", { min: "-2" }],
+    ["a fraction", { min: 2.5 }],
+    ["a fraction string", { min: "2.5" }],
+    ["a binary string", { min: "0b11" }],
+    ["a signed string", { min: "+2" }],
+    ["an unsafe integer", { min: 2 ** 53 }],
   ])("shows the generic message for a length error with %s", (_label, params) => {
     expect(
       toFieldError({

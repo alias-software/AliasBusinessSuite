@@ -20,10 +20,15 @@ const lengthBound: Readonly<Record<string, "min" | "max">> = {
   "validation.maxLength": "max",
 };
 
-/** A finite number, or a string holding one (`"2"`); anything else is undefined. */
-function finiteNumber(value: string | number | undefined): number | undefined {
-  const number = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
-  return typeof number === "number" && Number.isFinite(number) ? number : undefined;
+/**
+ * A length bound: a non-negative safe integer, or a string of decimal digits (`"2"`, `" 100 "`). Hex,
+ * exponent, signed, negative and fractional values are undefined (review round 4 N-3).
+ */
+function lengthBoundValue(value: string | number | undefined): number | undefined {
+  const number = typeof value === "string" && /^\s*\d+\s*$/.test(value) ? Number(value) : value;
+  return typeof number === "number" && Number.isSafeInteger(number) && number >= 0
+    ? number
+    : undefined;
 }
 
 /** Translation of one field error (server or client validation), for `Field`. */
@@ -35,7 +40,7 @@ export function toFieldError(error: ProblemFieldError): FieldError {
   const bound = Object.hasOwn(lengthBound, key) ? lengthBound[key] : undefined;
   if (bound === undefined) return { key };
   // Only the bound is interpolated; other parameters from the server are dropped.
-  const count = finiteNumber(error.params?.[bound]);
+  const count = lengthBoundValue(error.params?.[bound]);
   if (count === undefined) return { key: "validation.invalid" };
   return { key, values: { [bound]: count, count } };
 }
