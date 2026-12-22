@@ -145,6 +145,14 @@
 - **T04 QA tests-first done** (7 commits, now 8518d31 after a rebase onto the rebased T03). 372 total: 301 pass (all 288 existing plus 13 guards), 71 new tests fail for the intended reasons; no compile or fixture errors. R3-2 could not be reproduced and is kept as a guard.
   - Lead decisions on QA's 10 open points are in the backend brief: guard before EF's key-change exception; IP formats; ClientIp service-only; the truncation shape; the secret-name net; flood-control details; `validation.page`/`validation.object_id` (D-34 casing); default pageSize per ADR-0008 or 50; redaction unit tests; R3-1, R3-3 and the T03 N-1 `starts_with` fix in T04.
   - **Backend implementation dispatched.**
+- **Owner merged #16, #17 and #19.** The lead closed #18 with a note: it held the TypeScript 7 and jsdom 31 majors, and its eslint part landed in #19.
+- **Push hook** (e2d7832, 8199eef): a force push is silent only with both `--force-with-lease` and `--force-if-includes`, to an agent branch prefix (m1/, ci/, chore/, fix/, feat/, docs/, test/). Hook self-test: 268 passed, 3 pre-existing failures. The lead pushes in separate plain commands, so the owner gets no prompts.
+- **T08 round 4 pushed** (6c555a7..4590e17).
+  - Fixes: H1 (header controls never shrink; 44×44 tokens; company monogram below 640 px; the rule is written in TOKENS.md "Header band"), L1, L2, N-1…N-5.
+  - Gates: format, lint (i18n crm 113 keys), typecheck, build all exit 0; tests **660/0**.
+  - Implementer's browser checks: 30 geometry runs, keyboard checks, 36 axe runs with 0 violations of any impact.
+  - **Owner question:** below 640 px the active company shows as initials, so two companies with the same initials look alike until the menu opens. The pattern needs the owner's approval as a representative screen.
+  - Code re-review and QA browser re-check dispatched.
 - **Demo** worktree moved to T08 round 3 (d3aaa69) and restarted on :5180 (`fixtures/dev.html` 200, `favicon.svg` 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
