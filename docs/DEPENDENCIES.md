@@ -246,3 +246,7 @@ Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declare
 ### 7.10 T07b/T08 — API client, login, company switcher, accounts screens (2026-12-07, branch `m1/08-accounts-ui`)
 
 **No new package.** `@alias/crm` declares the workspace package `@alias/api-client` (`workspace:*`) — a lockfile importer entry only. `@alias/api-client` gains a second entry point, `@alias/api-client/fixtures` (the in-memory fake API, dev and tests only; never imported by application code, see ESLint `no-restricted-imports` and the CRM `check-dist` markers). The client uses the platform `fetch`, `Headers`, `URLSearchParams`, `crypto.randomUUID` and `Intl`; no router, form or HTTP library was added.
+
+### 7.11 T04 — audit service, audit read API, company guard, unit of work (2026-12-22, branch `m1/04-audit`)
+
+**No new package.** T04 uses only the .NET 10 shared frameworks and packages already recorded: `System.Threading.RateLimiting` (`FixedWindowRateLimiter`, BCL, denial flood control), `System.Text.Json` (`Utf8JsonWriter`, `changes` serialisation), `Microsoft.Extensions.Options` configuration binding and `IExceptionHandler` (ASP.NET Core shared framework), EF Core interceptors and options extensions (`Microsoft.EntityFrameworkCore.Relational`, §7.6) and `NpgsqlDataSource` (Npgsql, §7.6, already a transitive dependency of the EF provider). No `Directory.Packages.props` or lock-file change; `dotnet restore --locked-mode` passes.
