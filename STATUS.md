@@ -169,6 +169,22 @@
 - **Owner pause (22 Dec, late) and resume (23 Dec).**
   - At the pause, T04 had 42 local commits (head 2096cac, flood-control hardening, test-first). Its handover draft reports 372/0 before the backend unit tests were added; the final verification was still pending. T08 round 5 had uncommitted changes.
   - Both agents were resumed on 23 Dec. Docker Desktop was restarted (engine 29.9.3). The demo server was restarted on :5180 (dev.html 200).
+- **23 Dec — owner merged #20 (T03, squash 4ec93f5).**
+  - #21 then conflicted in `docs/DEPENDENCIES.md`: both tasks added a §7.8. T06a was rebased onto main, keeping T03 as §7.8 and renumbering T06 to §7.9 (the handover reference was updated too).
+    - Results: locked restore OK, format clean, build 0/0, `dotnet test -c Release` **390/0**.
+    - Force-pushed with lease and if-includes (head 1ae8446). CI run 51439890505 **success**; #21 CLEAN, waiting for the owner.
+  - **T08 round 5** (backend-free web work, head 834bae9). Implementer gates all exit 0; web tests **689/0**; 66 axe runs with 0 serious or critical.
+    - **Code re-review: APPROVE WITH NITS.** N5-1 (TOKENS.md still mentioned the removed `title`) is fixed in b46ae26.
+    - The lead ran `pnpm run format:check`, which the read-only reviewer could not: exit 0.
+    - Reviewer observation for T09: in the fr UI an Arabic company name is left-aligned in the menu (no `dir="auto"`).
+    - The QA browser re-check is running.
+  - **T04 finished by backend** (417/0) and taken over by the lead:
+    - **History rewrite:** a non-interactive rebase gave the two QA commits that introduced the gitleaks-flagged literals (8cc9bb5, 8518d31) the runtime-built values, and dropped the separate fix commit 2d785de. A backup is kept as the local branch `backup/m1-04-pre-rewrite`, never pushed.
+      - 0 literal hits in the new history. Pinned gitleaks v8.30.1 over `origin/main..m1/04-audit`: **no leaks found**.
+    - **Semgrep:** two more PartialParsing spots in T04 source (a trailing comma in a `with { }` expression in CoreAuditWriter; a nested index initializer in `Problems.ValidationFailed`). Rewritten in a78779a; local p/csharp: 0 results / 0 errors.
+    - Rebased onto main 4ec93f5. Results: locked restore OK, format clean, build 0/0, `dotnet test -c Release` **417/0**.
+    - **Pushed `m1/04-audit`** (16 commits). Code, security and QA reviews dispatched in separate contexts.
+    - When #21 merges, T04 will need its DEPENDENCIES section renumbered to §7.10.
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
