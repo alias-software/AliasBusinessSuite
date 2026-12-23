@@ -131,7 +131,7 @@ internal sealed class CoreAuditWriter : IAuditWriter
                     Outcome = AuditOutcomes.Denied,
                     ObjectType = null,
                     ObjectId = null,
-                    Changes = null,
+                    Changes = null
                 });
                 row.Changes = AuditChangesSerializer.SerializeProperty("action", entry.Action);
                 break;
