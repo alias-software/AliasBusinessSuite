@@ -16,7 +16,10 @@ const uiSources = [
 ];
 
 export default defineConfig(
-  { ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**"] },
+  {
+    // test-results: git-ignored Playwright/QA scratch output; it must never break `pnpm lint` (round 5 Nit-1).
+    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "**/test-results/**"],
+  },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
