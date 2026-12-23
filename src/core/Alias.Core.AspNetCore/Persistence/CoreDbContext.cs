@@ -47,8 +47,22 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
     /// <summary>Npgsql provider with this module's migrations history table. Used by the host, tests and design time.</summary>
     public static DbContextOptionsBuilder<CoreDbContext> Configure(DbContextOptionsBuilder<CoreDbContext> builder, string connectionString)
     {
+        ConfigureNpgsql(builder, connectionString);
+        return builder;
+    }
+
+    /// <summary>Same provider settings on an existing connection (owned by the caller; used by the audit writer).</summary>
+    public static void ConfigureNpgsql(DbContextOptionsBuilder builder, System.Data.Common.DbConnection connection)
+    {
         ArgumentNullException.ThrowIfNull(builder);
-        return builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema));
+        builder.UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema));
+    }
+
+    /// <summary>Same as <see cref="Configure"/> for the non-generic builder of <c>AddDbContext</c>.</summary>
+    public static void ConfigureNpgsql(DbContextOptionsBuilder builder, string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema));
     }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
