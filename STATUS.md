@@ -200,7 +200,12 @@
     - M-3: both CI scripts from a fresh clone.
     - L-1…L-7 and nits; L-5 adds `CrmAccountUpsertPort` to the T06b follow-ups.
   - **Process lesson:** reviewers and QA must each get their own worktree or clone. Sharing one caused locked binaries, and QA's exploratory files broke the reviewer's build.
-  - **T04 QA:** paused at the owner's request before it reported.
+  - **T04 QA: PASS WITH NOTES** (finished as the pause began).
+    - Full suite **417/0**. Every in-scope criterion (AT-M1-08, 16, 18, S-05, R3-1/2/3, N-1, N-2) maps to passing tests. No QA test weakened.
+    - D1 Low: doubles in exponent form bypass the 8 KB cap (the same issue as code L-2 and security F-13).
+    - D2 Low, latent: writer truncation can split a surrogate pair, so the insert fails.
+    - Gaps: no test asserts the EventId 4101/4102 logs; N-1 has no committed behavioural test.
+    - QA's exploratory probes are saved in the scratchpad `exploratory\` folder and removed from the worktree.
   - **Next:** T04 fix round 2 (backend; the database agent if F-01 changes the model snapshot) covering M-1…M-3, F-01, F-03…F-05, F-07, F-08, F-11, F-13, L-1, L-4, L-6, L-7. Then re-review and the PR.
 - **Owner pause (23 Dec).**
 
