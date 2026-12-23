@@ -656,6 +656,12 @@
           "Alias.Core.Domain": "[1.0.0, )"
         }
       },
+      "alias.connect.mock": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Connect.Abstractions": "[1.0.0, )"
+        }
+      },
       "alias.connect.runtime": {
         "type": "Project",
         "dependencies": {
