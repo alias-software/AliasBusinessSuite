@@ -264,6 +264,8 @@
   --alias-drawer-width: 30.5rem;
   --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
+  /* Dropdown menus (header switchers, user menu): width cap; long item text wraps (QA round 5 D2) */
+  --alias-menu-max-width: min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem);
 
   /* Company switcher: cap of the active company name from 640px, truncated with the full name in `title`.
      Below 640px the switcher shows the company monogram only (QA round 4 H1/L1). */

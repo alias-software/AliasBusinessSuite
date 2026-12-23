@@ -227,6 +227,18 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     }
   });
 
+  it("caps the header menus with a defined width token that keeps the viewport gap (QA round 5 D1/D2)", () => {
+    const menu = read("../components/menu.ts");
+    expect(menu).toMatch(/max-w-\(--alias-menu-max-width\)/);
+    expect(menu).toMatch(/max-h-\(--radix-dropdown-menu-content-available-height\)/);
+    expect(menu).toMatch(/overflow-y-auto/);
+    expect(menu).not.toMatch(/--alias-dialog-width/);
+    expect(resolve("--alias-menu-max-width")).toBe(
+      "min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem)",
+    );
+    expect(compact.has("--alias-menu-max-width")).toBe(false);
+  });
+
   it("exposes only semantic tokens to Tailwind (default palette removed)", () => {
     expect(themeCss).toMatch(/--color-\*:\s*initial/);
     for (const match of themeCss.matchAll(/--color-[\w-]+:\s*var\((--alias-[\w-]+)\)/g)) {
