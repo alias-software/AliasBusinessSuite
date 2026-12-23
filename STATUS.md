@@ -165,6 +165,10 @@
   - **Fix 2712b2c:** plain fields and constructors, comma removed; test behaviour unchanged. The gate was not relaxed.
   - Results: local Semgrep 0 results / 0 errors; format clean; build 0/0; `dotnet test -c Release` **288/0**. Pushed (plain push); CI run 51173992034.
   - The T04 backend agent has the same rule (no class primary constructors; no trailing comma after a collection expression in an initializer).
+  - **CI run 51173992034: success.** #20 and #21 are both CLEAN, waiting for the owner to merge (#20 first).
+- **Owner pause (22 Dec, late) and resume (23 Dec).**
+  - At the pause, T04 had 42 local commits (head 2096cac, flood-control hardening, test-first). Its handover draft reports 372/0 before the backend unit tests were added; the final verification was still pending. T08 round 5 had uncommitted changes.
+  - Both agents were resumed on 23 Dec. Docker Desktop was restarted (engine 29.9.3). The demo server was restarted on :5180 (dev.html 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
