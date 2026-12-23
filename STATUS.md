@@ -185,6 +185,24 @@
     - Rebased onto main 4ec93f5. Results: locked restore OK, format clean, build 0/0, `dotnet test -c Release` **417/0**.
     - **Pushed `m1/04-audit`** (16 commits). Code, security and QA reviews dispatched in separate contexts.
     - When #21 merges, T04 will need its DEPENDENCIES section renumbered to §7.10.
+- **23 Dec, later — owner merged #21 (T06a, ea4b350).**
+  - **T08:** rebased onto ea4b350; DEPENDENCIES section is now §7.10. Lead gates: frozen install, format, lint, typecheck and build exit 0; tests **689/0**. Force-pushed.
+    - **QA round 5 re-check: PASS WITH NOTES.** D1/D2/D3/D5/D6 fixed; no regressions; 0 serious or critical axe findings.
+    - New Nit N5-a for T09: below about 400 px the company menu touches the screen edge (Radix `collisionPadding` not set).
+    - **PR #23 opened**, CI running.
+  - **T04 security review: APPROVE WITH CONDITIONS.**
+    - F-01 Medium: the guard trusts the in-memory CompanyId, so a stub entity could UPDATE or DELETE another company's row. Fix: make CompanyId a concurrency token, plus an AT. Must be fixed before T05.
+    - F-02 Medium: flood control lets an anonymous flood or overflow hide other actors' denials. **The owner must accept this for M1**; it must be fixed before internet exposure.
+    - Lows F-03…F-08; Info F-09…F-13; an F-10 gate before T06b.
+  - **T04 code review: CHANGES REQUESTED.**
+    - M-1: unit-of-work behaviour tests are missing.
+    - M-2: rebase onto ea4b350 and renumber DEPENDENCIES to §7.11 (T08 holds §7.10).
+    - M-3: both CI scripts from a fresh clone.
+    - L-1…L-7 and nits; L-5 adds `CrmAccountUpsertPort` to the T06b follow-ups.
+  - **Process lesson:** reviewers and QA must each get their own worktree or clone. Sharing one caused locked binaries, and QA's exploratory files broke the reviewer's build.
+  - **T04 QA:** paused at the owner's request before it reported.
+  - **Next:** T04 fix round 2 (backend; the database agent if F-01 changes the model snapshot) covering M-1…M-3, F-01, F-03…F-05, F-07, F-08, F-11, F-13, L-1, L-4, L-6, L-7. Then re-review and the PR.
+- **Owner pause (23 Dec).**
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
