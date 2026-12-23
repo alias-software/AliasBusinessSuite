@@ -752,9 +752,7 @@ describe("company switcher (ADR-0004)", () => {
     await user.keyboard("{Escape}");
     await findAccountsTable();
 
-    screen
-      .getByRole("button", { name: /Changer de société — société actuelle : Atlas Démo SARL/ })
-      .focus();
+    screen.getByRole("button", { name: "AD – Atlas Démo SARL, changer de société" }).focus();
     await user.keyboard("{Enter}");
     const menu = screen.getByRole("menu");
     expect(within(menu).getByText("Lecture seule")).toBeTruthy();
@@ -779,7 +777,7 @@ describe("company switcher (ADR-0004)", () => {
     });
     await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
     // The sheet is modal; the shell's switcher is driven directly (as another input path would).
-    const trigger = screen.getByRole("button", { name: /Changer de société/, hidden: true });
+    const trigger = screen.getByRole("button", { name: /, changer de société$/, hidden: true });
     fireEvent.keyDown(trigger, { key: "Enter" });
     const oasis = await screen.findByRole("menuitemradio", { name: /Oasis Démo SA/, hidden: true });
     fireEvent.click(oasis);

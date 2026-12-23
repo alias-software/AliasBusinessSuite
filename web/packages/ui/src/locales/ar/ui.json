@@ -63,19 +63,23 @@
     "menu": "القائمة"
   },
   "language": {
-    "change": "تغيير اللغة — اللغة الحالية: {{language}}"
+    "change": "{{language}}، تغيير اللغة"
+  },
+  "initials": {
+    "prefix": "{{initials}} –"
   },
   "company": {
     "label": "الشركة",
     "current": "الشركة: {{company}}",
-    "change": "تغيير الشركة — الشركة الحالية: {{company}}",
+    "change": "{{company}}، تغيير الشركة",
     "none": "لا توجد شركة متاحة",
     "loading": "جارٍ تحميل الشركات…"
   },
   "userMenu": {
-    "label": "قائمة المستخدم",
+    "label": "{{name}}، قائمة المستخدم",
     "preferences": "تفضيلات العرض",
-    "signOut": "تسجيل الخروج"
+    "signOut": "تسجيل الخروج",
+    "labelWithDetail": "{{name}}، {{detail}}، قائمة المستخدم"
   },
   "density": {
     "label": "كثافة العرض",

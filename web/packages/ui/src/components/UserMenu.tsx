@@ -5,6 +5,7 @@ import { cn } from "../cn";
 import { buttonClassName } from "./button-styles";
 import { densities, isDensity, useDensity } from "./density-context";
 import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import { initialsOf } from "./initials";
 import { Monogram } from "./Monogram";
 
 export interface UserMenuUser {
@@ -32,6 +33,7 @@ export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
   const { t } = useTranslation("ui");
   const { direction } = useLocale();
   const { density, setDensity } = useDensity();
+  const initials = user ? initialsOf(user.name) : "";
 
   return (
     // Not modal (QA F3): a modal menu aria-hides the page while focus stays reachable there
@@ -55,16 +57,30 @@ export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
       >
         {user ? (
           <>
-            {/* Visually hidden below the desktop width (initials only), still the accessible name. */}
-            <span className="sr-only flex-col items-end text-end leading-4 lg:not-sr-only lg:flex">
+            {/* Label in name (WCAG 2.5.3, review F7, round 5 D3/D5): the accessible name starts with the
+                visible text — "NB – Nadia Berrada, Commercial, menu utilisateur" below 1024 px (initials
+                only), "Nadia Berrada, Commercial, menu utilisateur" from 1024 px (name and role). One
+                hidden string with its own separators; the visible name and role repeat it (aria-hidden). */}
+            {initials === "" ? null : (
+              <>
+                <span className="sr-only lg:hidden">{t("initials.prefix", { initials })}</span>{" "}
+              </>
+            )}
+            <span className="sr-only">
+              {user.detail
+                ? t("userMenu.labelWithDetail", { name: user.name, detail: user.detail })
+                : t("userMenu.label", { name: user.name })}
+            </span>
+            <span
+              aria-hidden="true"
+              className="hidden flex-col items-end text-end leading-4 lg:flex"
+            >
               <span className="text-sm font-semibold">{user.name}</span>
               {user.detail ? (
                 <span className="text-xs font-normal text-fg-muted">{user.detail}</span>
               ) : null}
             </span>
-            <Monogram name={user.name} shape="round" size="md" />
-            {/* Review F7: the accessible name starts with the visible name. */}
-            <span className="sr-only">{t("userMenu.label")}</span>
+            <Monogram initials={initials} name={user.name} shape="round" size="md" />
             <ChevronDown aria-hidden="true" className="hidden text-fg-muted lg:block" />
           </>
         ) : (

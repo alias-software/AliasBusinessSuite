@@ -63,19 +63,23 @@
     "menu": "Menu"
   },
   "language": {
-    "change": "Changer de langue — langue actuelle : {{language}}"
+    "change": "{{language}}, changer de langue"
+  },
+  "initials": {
+    "prefix": "{{initials}} –"
   },
   "company": {
     "label": "Société",
     "current": "Société : {{company}}",
-    "change": "Changer de société — société actuelle : {{company}}",
+    "change": "{{company}}, changer de société",
     "none": "Aucune société disponible",
     "loading": "Chargement des sociétés…"
   },
   "userMenu": {
-    "label": "Menu utilisateur",
+    "label": "{{name}}, menu utilisateur",
     "preferences": "Préférences d'affichage",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "labelWithDetail": "{{name}}, {{detail}}, menu utilisateur"
   },
   "density": {
     "label": "Densité d'affichage",

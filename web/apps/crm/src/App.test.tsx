@@ -65,7 +65,9 @@ describe("sign-in (T03 contract)", () => {
     await screen.findByRole("heading", { level: 1, name: "Connexion" });
     // Tab order from the top: language switcher, e-mail, password, show password, submit.
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Changer de langue/ }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /, changer de langue$/ }),
+    );
     await user.tab();
     expect(document.activeElement).toBe(screen.getByLabelText(/Adresse e-mail/));
     await user.keyboard(demoUsers.rep.email);
@@ -85,7 +87,7 @@ describe("sign-in (T03 contract)", () => {
     expect(login?.headers.has("X-XSRF-TOKEN")).toBe(false);
     // After sign-in, /auth/me is loaded and the user is shown in the header.
     expect(fake.requests.filter((request) => request.path === "/auth/me")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: /^Yasmine Benali/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^YB – Yasmine Benali, / })).toBeTruthy();
   });
 
   it("asks for the missing fields first, without calling the server", async () => {
@@ -249,7 +251,7 @@ describe("session", () => {
   it("signs out from the user menu with the antiforgery token", async () => {
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();
-    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    screen.getByRole("button", { name: /^YB – Yasmine Benali, / }).focus();
     await user.keyboard("{Enter}");
     await user.click(
       within(screen.getByRole("menu")).getByRole("menuitem", { name: "Se déconnecter" }),
@@ -268,7 +270,7 @@ describe("session", () => {
     window.localStorage.setItem(densityKey, "compact");
     const { user } = renderApp({ signedInAs: demoUsers.multi });
     await findAccountsTable();
-    screen.getByRole("button", { name: /^Nadia Berrada/ }).focus();
+    screen.getByRole("button", { name: /^NB – Nadia Berrada, / }).focus();
     await user.keyboard("{Enter}");
     await user.click(
       within(screen.getByRole("menu")).getByRole("menuitem", { name: "Se déconnecter" }),
@@ -305,7 +307,7 @@ describe("shell", () => {
   it("switches to Arabic right-to-left with the keyboard and keeps the page", async () => {
     const { user } = renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();
-    screen.getByRole("button", { name: /Changer de langue/ }).focus();
+    screen.getByRole("button", { name: /, changer de langue$/ }).focus();
     await user.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}");
     await waitFor(() => {
       expect(document.documentElement.dir).toBe("rtl");
@@ -317,7 +319,7 @@ describe("shell", () => {
   it("remembers the compact density per signed-in user", async () => {
     const { user, unmount } = renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();
-    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    screen.getByRole("button", { name: /^YB – Yasmine Benali, / }).focus();
     await user.keyboard("{Enter}{ArrowDown}{Enter}");
     expect(screen.getByRole("banner").parentElement?.dataset["density"]).toBe("compact");
     expect(window.localStorage.getItem(`alias.ui.density:${demoUsers.rep.id}`)).toBe("compact");

@@ -160,7 +160,7 @@ describe("LanguageSwitcher", () => {
       </>,
     );
     const trigger = screen.getByRole("button", {
-      name: /Changer de langue — langue actuelle : Français/,
+      name: "Français, changer de langue",
     });
     expect(trigger.textContent).toContain("Français");
     await user.tab();
@@ -195,7 +195,7 @@ describe("CompanySwitcher", () => {
     const onSelect = vi.fn();
     renderWithI18n(<CompanySwitcher companies={companies} currentId="c1" onSelect={onSelect} />);
     const trigger = screen.getByRole("button", {
-      name: "Changer de société — société actuelle : Société Atlas",
+      name: "SA – Société Atlas, changer de société",
     });
     await user.tab();
     expect(document.activeElement).toBe(trigger);

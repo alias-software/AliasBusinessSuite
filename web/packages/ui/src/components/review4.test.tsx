@@ -67,7 +67,7 @@ describe("H1 — header controls stay reachable on a phone", () => {
       const triggers = [
         screen.getByRole("button", { name: /société|الشركة/ }),
         screen.getByRole("button", { name: /langue|اللغة/ }),
-        screen.getByRole("button", { name: /^Nadia Berrada/ }),
+        screen.getByRole("button", { name: /^NB – Nadia Berrada[,،] / }),
       ];
       for (const trigger of triggers) {
         expect(hiddenOrClipped(trigger, header)).toBeUndefined();
@@ -88,7 +88,7 @@ describe("H1 — header controls stay reachable on a phone", () => {
       // The lattice is an <svg> sized inside the row; nothing in the band may clip a control.
       expect(classes(element)).not.toContain("overflow-hidden");
     }
-    const end = screen.getByRole("button", { name: /^Nadia Berrada/ }).parentElement;
+    const end = screen.getByRole("button", { name: /^NB – Nadia Berrada[,،] / }).parentElement;
     expect(classes(end ?? header)).toContain("shrink-0");
     expect(classes(end ?? header)).not.toContain("min-w-0");
     const home = screen.getByRole("link", { name: /ALIAS CRM/ });
@@ -116,7 +116,7 @@ describe("H1 — header controls stay reachable on a phone", () => {
 
   it("the language switcher is a 44 px square below 768 px and shows the language name from 768 px", () => {
     renderWithI18n(<LanguageSwitcher />);
-    const trigger = screen.getByRole("button", { name: /Changer de langue/ });
+    const trigger = screen.getByRole("button", { name: /, changer de langue$/ });
     expect(classes(trigger)).toEqual(
       expect.arrayContaining([headerTarget, "min-w-(--alias-shell-header-control-size)"]),
     );
@@ -133,7 +133,7 @@ describe("H1 — header controls stay reachable on a phone", () => {
     );
     for (const trigger of [
       screen.getByRole("button", { name: "Préférences d'affichage" }),
-      screen.getByRole("button", { name: /^Nadia Berrada/ }),
+      screen.getByRole("button", { name: /^NB – Nadia Berrada[,،] / }),
     ]) {
       expect(classes(trigger)).toEqual(
         expect.arrayContaining([headerTarget, "min-w-(--alias-shell-header-control-size)"]),
@@ -144,14 +144,15 @@ describe("H1 — header controls stay reachable on a phone", () => {
 });
 
 describe("H1 — the company switcher collapses to the company monogram below 640 px", () => {
-  it("shows the initials on a phone and the name from 640 px; the full name stays in the name and title", () => {
+  it("shows the initials on a phone and the name from 640 px; the full name stays in the name", () => {
     renderWithI18n(
       <CompanySwitcher companies={companies} currentId="a" onSelect={() => undefined} />,
     );
     const trigger = screen.getByRole("button", {
-      name: "Changer de société — société actuelle : Atlas Démo SARL",
+      name: "AD – Atlas Démo SARL, changer de société",
     });
-    expect(trigger.getAttribute("title")).toBe("Atlas Démo SARL");
+    // Round 5 L-2: no button-level title (it became the description); the name span has the tooltip.
+    expect(trigger.hasAttribute("title")).toBe(false);
     // Named by its content, not aria-label: the visible initials are decorative (browser axe
     // label-content-name-mismatch), the visible name from 640 px is part of the hidden label.
     expect(trigger.hasAttribute("aria-label")).toBe(false);
@@ -178,7 +179,7 @@ describe("H1 — the company switcher collapses to the company monogram below 64
     renderWithI18n(
       <CompanySwitcher companies={companies} currentId="a" onSelect={() => undefined} />,
     );
-    screen.getByRole("button", { name: /Changer de société/ }).focus();
+    screen.getByRole("button", { name: /, changer de société$/ }).focus();
     await user.keyboard("{Enter}");
     const items = screen.getAllByRole("menuitemradio");
     expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([

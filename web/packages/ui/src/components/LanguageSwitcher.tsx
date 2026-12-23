@@ -38,6 +38,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
             "h-(--alias-shell-header-control-size) min-w-(--alias-shell-header-control-size) px-0 md:px-3",
             className,
           )}
+          // Label in name (WCAG 2.5.3, round 5 D3): starts with the language name shown from 768 px.
           aria-label={t("ui:language.change", { language: current })}
           icon={<Languages aria-hidden="true" />}
         >

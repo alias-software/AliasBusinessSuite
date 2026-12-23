@@ -22,7 +22,7 @@ describe("UserMenu — sign out", () => {
         <UserMenu user={{ name: "Yasmine Benali", detail: "Commerciale" }} onSignOut={onSignOut} />
       </DensityProvider>,
     );
-    screen.getByRole("button", { name: /^Yasmine Benali/ }).focus();
+    screen.getByRole("button", { name: /^YB – Yasmine Benali[,،] / }).focus();
     await user.keyboard("{Enter}");
     const menu = screen.getByRole("menu");
     const items = [...menu.querySelectorAll('[role^="menuitem"]')];
@@ -45,7 +45,7 @@ describe("UserMenu — sign out", () => {
         <UserMenu user={{ name: "Yasmine Benali" }} />
       </DensityProvider>,
     );
-    await user.click(screen.getByRole("button", { name: /^Yasmine Benali/ }));
+    await user.click(screen.getByRole("button", { name: /^YB – Yasmine Benali[,،] / }));
     expect(screen.queryByRole("menuitem")).toBeNull();
     unmount();
 
@@ -55,7 +55,7 @@ describe("UserMenu — sign out", () => {
       </DensityProvider>,
       { locale: "ar" },
     );
-    await user.click(screen.getByRole("button", { name: /^Yasmine Benali/ }));
+    await user.click(screen.getByRole("button", { name: /^YB – Yasmine Benali[,،] / }));
     expect(screen.getByRole("menuitem", { name: "تسجيل الخروج" })).toBeTruthy();
   });
 });
@@ -193,9 +193,9 @@ describe("header menus are not modal (QA F3: aria-hidden-focus)", () => {
         </DensityProvider>,
       );
       const trigger = {
-        company: () => screen.getByRole("button", { name: /Changer de société/ }),
-        language: () => screen.getByRole("button", { name: /Changer de langue/ }),
-        user: () => screen.getByRole("button", { name: /^Yasmine Benali/ }),
+        company: () => screen.getByRole("button", { name: /, changer de société$/ }),
+        language: () => screen.getByRole("button", { name: /, changer de langue$/ }),
+        user: () => screen.getByRole("button", { name: /^YB – Yasmine Benali[,،] / }),
       }[which]();
       trigger.focus();
       await user.keyboard("{Enter}");
@@ -209,7 +209,7 @@ describe("header menus are not modal (QA F3: aria-hidden-focus)", () => {
 });
 
 describe("CompanySwitcher — active company visible on a phone (QA F4, revised in round 4 H1)", () => {
-  it("shows the company monogram on a phone and the truncated name from 640 px, full name in title", () => {
+  it("shows the company monogram on a phone and the truncated name from 640 px, full name in its title", () => {
     renderWithI18n(
       <CompanySwitcher
         companies={[
@@ -220,7 +220,7 @@ describe("CompanySwitcher — active company visible on a phone (QA F4, revised 
         onSelect={() => undefined}
       />,
     );
-    const trigger = screen.getByRole("button", { name: /Changer de société/ });
+    const trigger = screen.getByRole("button", { name: /, changer de société$/ });
     // Round 4 H1: the name no longer squeezes the language switcher and user menu out of a phone header;
     // the visible short form below 640 px is the company monogram.
     expect(within(trigger).getByText("AD").className).toMatch(/\bsm:hidden\b/);
@@ -228,7 +228,7 @@ describe("CompanySwitcher — active company visible on a phone (QA F4, revised 
     expect(name.className).toMatch(/(^|\s)hidden\s.*\bsm:inline\b/);
     expect(name.className).toMatch(/\btruncate\b/);
     expect(name.getAttribute("title")).toBe("Atlas Démo SARL");
-    expect(trigger.getAttribute("title")).toBe("Atlas Démo SARL");
+    expect(trigger.hasAttribute("title")).toBe(false);
   });
 });
 
