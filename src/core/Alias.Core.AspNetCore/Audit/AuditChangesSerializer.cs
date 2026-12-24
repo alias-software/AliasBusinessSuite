@@ -100,11 +100,19 @@ internal static class AuditChangesSerializer
         return StoredSize(full) <= MaxBytes ? full : Truncated(changes);
     }
 
-    /// <summary>A one-property object <c>{ "name": "value" }</c> written by the service itself (e.g. the throttled action).</summary>
-    public static string SerializeProperty(string name, string value) => Write(writer =>
+    /// <summary>
+    /// <c>changes</c> of a <c>core.audit.denials_throttled</c> row: <c>{ "action": "…" }</c>, plus <c>"suppressed": n</c> when
+    /// the number of denials of the key suppressed since its previous throttled row is known (n &gt; 0).
+    /// </summary>
+    public static string SerializeThrottled(string action, int suppressed) => Write(writer =>
     {
         writer.WriteStartObject();
-        writer.WriteString(Clean(name), Clean(value));
+        writer.WriteString("action", Clean(action));
+        if (suppressed > 0)
+        {
+            writer.WriteNumber("suppressed", suppressed);
+        }
+
         writer.WriteEndObject();
     });
 

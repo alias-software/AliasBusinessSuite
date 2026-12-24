@@ -38,7 +38,10 @@ public sealed class DenialFloodControlOptions
     /// <summary>Fixed window length.</summary>
     public TimeSpan Window { get; set; } = TimeSpan.FromSeconds(60);
 
-    /// <summary>Per-key partitions kept at most; further keys share one limiter per action.</summary>
+    /// <summary>
+    /// Per-key partitions kept at most in each pool (authenticated and system actors; anonymous actors); further keys of a
+    /// full pool share one limiter per action.
+    /// </summary>
     public int MaxPartitions { get; set; } = 10_000;
 
     /// <summary>
@@ -47,7 +50,20 @@ public sealed class DenialFloodControlOptions
     /// </summary>
     public int MaxPartitionsPerActor { get; set; } = 16;
 
-    internal bool IsValid() => PermitLimit >= 1 && Window > TimeSpan.Zero && MaxPartitions >= 1 && MaxPartitionsPerActor >= 1;
+    /// <summary>
+    /// Kept prefix of an anonymous IPv6 client address in its flood-control key (default /32, wider than the stored /48, so
+    /// rotating addresses inside an ISP allocation does not create new keys; security review round 2 F-02). IPv4 keys use
+    /// the stored prefix (<see cref="AuditClientIpOptions.Ipv4PrefixLength"/>).
+    /// </summary>
+    public int AnonymousIpv6PrefixLength { get; set; } = 32;
+
+    /// <summary>Validation message (names every constraint, code review round 2 N-1).</summary>
+    internal const string ValidationMessage =
+        "Alias:Audit:DenialFloodControl needs PermitLimit >= 1, Window > 0, MaxPartitions >= 1, MaxPartitionsPerActor >= 1 "
+        + "and AnonymousIpv6PrefixLength 0-128.";
+
+    internal bool IsValid() => PermitLimit >= 1 && Window > TimeSpan.Zero && MaxPartitions >= 1 && MaxPartitionsPerActor >= 1
+        && AnonymousIpv6PrefixLength is >= 0 and <= 128;
 }
 
 /// <summary>Truncation of a client address for storage (interim rule D-12).</summary>

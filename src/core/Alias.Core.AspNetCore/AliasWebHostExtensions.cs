@@ -119,7 +119,7 @@ public static class AliasWebHostExtensions
             .ValidateOnStart();
         services.AddOptions<DenialFloodControlOptions>()
             .BindConfiguration(DenialFloodControlOptions.Section)
-            .Validate(static o => o.IsValid(), "Alias:Audit:DenialFloodControl needs PermitLimit >= 1, Window > 0 and MaxPartitions >= 1.")
+            .Validate(static o => o.IsValid(), DenialFloodControlOptions.ValidationMessage)
             .ValidateOnStart();
         services.AddSingleton<DenialFloodControl>();
         services.AddExceptionHandler<CompanyScopeViolationHandler>();

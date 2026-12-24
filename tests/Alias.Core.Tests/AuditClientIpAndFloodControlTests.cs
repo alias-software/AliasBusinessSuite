@@ -1,6 +1,7 @@
 using System.Net;
 using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Alias.Core.Tests;
@@ -50,20 +51,28 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Equal(DenialDecision.Write, control.Decide(key with { Action = "core.antiforgery.rejected" }));
     }
 
-    [Fact(DisplayName = "S-05 unit: after the window the key writes again and reports its next throttling once more")]
+    [Fact(DisplayName = "S-05 unit: after the window the key writes again, reports its next throttling once more, with the count suppressed meanwhile")]
     public async Task WindowRenews()
     {
-        var window = TimeSpan.FromMilliseconds(300);
+        // L-6: a 2 s window and an elapsed-time guard (inconclusive = failed, never passed) instead of sub-second timing.
+        var window = TimeSpan.FromSeconds(2);
         using var control = Control(limit: 1, window: window, maxPartitions: 100);
         var key = new DenialKey("t04.unit", "user-a", null);
 
+        var phase1 = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(DenialDecision.Write, control.Decide(key));
-        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(key));
-        await Task.Delay(window + TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(key, out var first));
+        Assert.Equal(DenialDecision.Suppress, control.Decide(key));
+        Assert.Equal(DenialDecision.Suppress, control.Decide(key));
+        Assert.True(phase1.Elapsed < window, $"inconclusive: phase 1 took {phase1.Elapsed}, longer than the {window} window");
+        Assert.Equal(0, first);
+
+        await Task.Delay(window + TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         Assert.Equal(DenialDecision.Write, control.Decide(key));
-        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(key));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(key, out var second));
         Assert.Equal(DenialDecision.Suppress, control.Decide(key));
+        Assert.Equal(2, second);
     }
 
     [Fact(DisplayName = "S-05 unit: at the partition bound further keys share one limiter per action (bounded memory)")]
@@ -84,13 +93,15 @@ public sealed class AuditClientIpAndFloodControlTests
     [Fact(DisplayName = "S-05 unit: idle partitions are evicted at the bound, so new keys get their own partition again")]
     public async Task IdlePartitionsAreEvicted()
     {
-        var window = TimeSpan.FromMilliseconds(200);
+        var window = TimeSpan.FromSeconds(2);
         using var control = Control(limit: 1, window: window, maxPartitions: 1);
         Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "1", null)));
-        await Task.Delay(window + TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+        await Task.Delay(window + TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
+        var phase2 = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "2", null)));
         Assert.Equal(DenialDecision.WriteThrottled, control.Decide(new DenialKey("a", "2", null)));
+        Assert.True(phase2.Elapsed < window, $"inconclusive: phase 2 took {phase2.Elapsed}, longer than the {window} window");
         Assert.Equal(1, control.PartitionCount);
     }
 
@@ -121,6 +132,72 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "someone-else", Guid.CreateVersion7())));
     }
 
+    [Fact(DisplayName = "S-05 unit F-02: an anonymous flood that fills the anonymous pool and its overflow does not suppress an authenticated actor's first denials")]
+    public void AnonymousFloodDoesNotPushUsersIntoOverflow()
+    {
+        var logger = new ListLogger();
+        using var control = new DenialFloodControl(
+            Options.Create(new DenialFloodControlOptions { PermitLimit = 2, Window = TimeSpan.FromMinutes(5), MaxPartitions = 2 }),
+            logger);
+
+        // Anonymous networks 1-2 fill the anonymous pool; 3-6 share its overflow limiter for action "a" and exhaust it.
+        for (var i = 1; i <= 6; i++)
+        {
+            control.Decide(new DenialKey("a", "ip:10.0." + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".0", null, Anonymous: true));
+        }
+
+        Assert.Equal(DenialDecision.Suppress, control.Decide(new DenialKey("a", "ip:10.0.7.0", null, Anonymous: true)));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-1", Guid.CreateVersion7())));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-2", Guid.CreateVersion7())));
+
+        // Each pool holds MaxPartitions keys: 2 anonymous networks and 2 users.
+        Assert.Equal(4, control.PartitionCount);
+
+        // Entering overflow mode is logged once per pool (EventId 4103), not once per suppressed key.
+        var overflow = Assert.Single(logger.Entries, e => e.EventId.Id == 4103);
+        Assert.Equal(LogLevel.Warning, overflow.Level);
+        Assert.Contains("anonymous", overflow.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "S-05 unit F-03: failed logins aimed at different accounts are different keys; the per-actor cap collapses further targets")]
+    public void LoginTargetIsPartOfTheKey()
+    {
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 2,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 3,
+        }));
+        var junk = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+
+        // A junk-name flood exhausts the network's key without a target...
+        Assert.Equal(DenialDecision.Write, control.Decide(junk));
+        Assert.Equal(DenialDecision.Write, control.Decide(junk));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(junk));
+
+        // ...but denials aimed at a known account have their own key.
+        Assert.Equal(DenialDecision.Write, control.Decide(junk with { Target = "account-1" }));
+        Assert.Equal(DenialDecision.Write, control.Decide(junk with { Target = "account-2" }));
+
+        // The network holds 3 partitions: a fourth target shares the (action, network) limiter, already throttled.
+        Assert.Equal(DenialDecision.Suppress, control.Decide(junk with { Target = "account-3" }));
+        Assert.Equal(3, control.PartitionCount);
+    }
+
+    [Fact(DisplayName = "S-05 unit N-1: the flood-control validation message names every constraint")]
+    public void ValidationMessageNamesEveryConstraint()
+    {
+        foreach (var name in new[] { "PermitLimit", "Window", "MaxPartitions", "MaxPartitionsPerActor", "AnonymousIpv6PrefixLength" })
+        {
+            Assert.Contains(name, DenialFloodControlOptions.ValidationMessage, StringComparison.Ordinal);
+        }
+
+        Assert.False(new DenialFloodControlOptions { MaxPartitionsPerActor = 0 }.IsValid());
+        Assert.False(new DenialFloodControlOptions { AnonymousIpv6PrefixLength = 129 }.IsValid());
+        Assert.True(new DenialFloodControlOptions().IsValid());
+    }
+
     [Theory(DisplayName = "AT-M1-18 unit R3-1: SET or ALTER SYSTEM on session_replication_role is a violation naming the parameter")]
     [InlineData("SET")]
     [InlineData("ALTER SYSTEM")]
@@ -147,6 +224,23 @@ public sealed class AuditClientIpAndFloodControlTests
 
     private static DenialFloodControl Control(int limit, TimeSpan window, int maxPartitions) =>
         new(Options.Create(new DenialFloodControlOptions { PermitLimit = limit, Window = window, MaxPartitions = maxPartitions }));
+
+    /// <summary>Collects log entries (level, event id, formatted message).</summary>
+    private sealed class ListLogger : ILogger<DenialFloodControl>
+    {
+        public List<(LogLevel Level, EventId EventId, string Message)> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            ArgumentNullException.ThrowIfNull(formatter);
+            Entries.Add((logLevel, eventId, formatter(state, exception)));
+        }
+    }
 
     private static AppConnectionSnapshot SafeSnapshot() => new(
         CurrentUser: "alias_app",

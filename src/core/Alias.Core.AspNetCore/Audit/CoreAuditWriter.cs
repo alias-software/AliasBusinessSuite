@@ -61,6 +61,8 @@ internal sealed class CoreAuditWriter : IAuditWriter
 
     private readonly AuditClientIpOptions _clientIp;
 
+    private readonly int _floodKeyIpv6Prefix;
+
     private readonly ICompanyContext _companyContext;
 
     private readonly ILogger<CoreAuditWriter> _logger;
@@ -73,8 +75,10 @@ internal sealed class CoreAuditWriter : IAuditWriter
         ILoggerFactory loggerFactory,
         DenialFloodControl floodControl,
         IOptions<AuditClientIpOptions> clientIp,
+        IOptions<DenialFloodControlOptions> floodControlOptions,
         ICompanyContext companyContext)
     {
+        _floodKeyIpv6Prefix = floodControlOptions.Value.AnonymousIpv6PrefixLength;
         _companyContext = companyContext;
         _unitOfWork = unitOfWork;
         _dataSource = dataSource;
@@ -113,11 +117,16 @@ internal sealed class CoreAuditWriter : IAuditWriter
         // request the company is part of the key only when it is the validated active company: a company id the caller
         // sent but is not a member of (core.company.access_denied) is attacker-controlled and must not create new keys.
         // The row itself still records the attempted company.
+        // Anonymous actors use their own partition pool, keyed on the client network (IPv6 /32, F-02). A failed login
+        // carries the targeted account when it is known, so a junk-name flood from one network cannot hide the denials
+        // aimed at a real account (F-03); the per-actor partition cap still bounds the keys one network can create.
+        var anonymous = entry.ActorId is null && !IsSystemActor(entry);
         var actor = entry.ActorId?.ToString("N")
-            ?? (IsSystemActor(entry) ? entry.ActorDisplay : "ip:" + (TruncatedRemoteIp() ?? "-"));
+            ?? (anonymous ? "ip:" + (FloodKeyIp() ?? "-") : entry.ActorDisplay);
         var keyCompany = _http.HttpContext is null || entry.CompanyId == _companyContext.CompanyId ? entry.CompanyId : null;
+        var target = entry.Action == AuditActions.Login ? entry.ObjectId : null;
         AuditEvent row;
-        switch (_floodControl.Decide(new DenialKey(entry.Action, actor, keyCompany)))
+        switch (_floodControl.Decide(new DenialKey(entry.Action, actor, keyCompany, target, anonymous), out var suppressed))
         {
             case DenialDecision.Suppress:
                 return;
@@ -134,7 +143,7 @@ internal sealed class CoreAuditWriter : IAuditWriter
                     ObjectId = null,
                     Changes = null
                 });
-                row.Changes = AuditChangesSerializer.SerializeProperty("action", entry.Action);
+                row.Changes = AuditChangesSerializer.SerializeThrottled(entry.Action, suppressed);
                 break;
         }
 
@@ -187,6 +196,10 @@ internal sealed class CoreAuditWriter : IAuditWriter
 
     private string? TruncatedRemoteIp() =>
         ClientIpTruncation.Truncate(_http.HttpContext?.Connection.RemoteIpAddress, _clientIp.Ipv4PrefixLength, _clientIp.Ipv6PrefixLength);
+
+    /// <summary>The client network of an anonymous flood-control key (IPv4 as stored, IPv6 at the wider key prefix).</summary>
+    private string? FloodKeyIp() =>
+        ClientIpTruncation.Truncate(_http.HttpContext?.Connection.RemoteIpAddress, _clientIp.Ipv4PrefixLength, _floodKeyIpv6Prefix);
 
     private static string? CurrentTraceId() =>
         Activity.Current is { } activity && activity.TraceId != default ? activity.TraceId.ToHexString() : null;
