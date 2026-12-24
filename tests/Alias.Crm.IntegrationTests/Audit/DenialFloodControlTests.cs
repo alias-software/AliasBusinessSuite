@@ -13,7 +13,9 @@ namespace Alias.Crm.IntegrationTests.Audit;
 /// S-05 (T03 security review; T04 item 5): denial audits are flood-controlled per (action, actor — or the truncated client
 /// IP for anonymous actors —, company): at most 10 rows per key per 60 s, plus one <c>core.audit.denials_throttled</c> row
 /// for the first suppressed denial of a window; other keys are unaffected; rows resume after the window; success rows are
-/// never suppressed; the number of keys is bounded. Responses are unchanged. The limiter is single-host state on the real
+/// never suppressed; the number of keys is bounded. Failed logins are also keyed per submitted name (F-03), so the
+/// anonymous network key is shown with one repeated name and, for distinct names, with the per-network aggregate ceiling
+/// (MaxPartitionsPerActor × PermitLimit written rows per window). Responses are unchanged. The limiter is single-host state on the real
 /// monotonic clock (System.Threading.RateLimiting), so the window test uses a short configured window and a stopwatch:
 /// a phase that does not fit in one window is reported as inconclusive (failed), never passed. Remote addresses 10.98.x.y
 /// are used only by this class.
@@ -157,22 +159,89 @@ public sealed class DenialFloodControlTests
         Assert.Empty(await ThrottledAsync(companyB));
     }
 
-    [Fact(DisplayName = "S-05 anonymous denials are keyed on the truncated client IP: one /24 is capped, another /24 is unaffected")]
+    [Fact(DisplayName = "S-05 anonymous denials are keyed on the truncated client IP: one name tried from three addresses of one /24 is capped at PermitLimit rows plus one throttled row, another /24 is unaffected")]
     public async Task AnonymousDenialsAreKeyedOnTruncatedIp()
     {
-        await using var host = new CrmHost(_db.App());
+        // Failed logins are keyed per submitted name (F-03), so the /24 is shown with ONE repeated name. PermitLimit 3: the
+        // per-account login limiter (10 attempts per name per 5 min, answered 429 without a denial row) leaves room for the
+        // 2 + 2 + 2 + 3 attempts below. A key per full address would write 2 rows per address of 10.98.1.0/24 (6, no
+        // throttled row) instead of 3 rows and one throttled row.
+        const int limit = 3;
+        var name = $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example";
+        await using var host = new CrmHost(_db.App(), settings: Settings(limit, T04Contract.DenialWindow));
         using var first = IpClient.For(host, IPAddress.Parse("10.98.1.5"));
         using var sameNetwork = IpClient.For(host, IPAddress.Parse("10.98.1.77"));
+        using var sameNetworkToo = IpClient.For(host, IPAddress.Parse("10.98.1.200"));
         using var otherNetwork = IpClient.For(host, IPAddress.Parse("10.98.2.5"));
 
-        await FailedLoginsAsync(first, 7);
-        await FailedLoginsAsync(sameNetwork, 7);
-        await FailedLoginsAsync(otherNetwork, 3);
+        var stopwatch = Stopwatch.StartNew();
+        await FailedLoginsAsync(first, name, 2);
+        await FailedLoginsAsync(sameNetwork, name, 2);
+        await FailedLoginsAsync(sameNetworkToo, name, 2);
+        await FailedLoginsAsync(otherNetwork, name, limit);
+        Assert.True(stopwatch.Elapsed < T04Contract.DenialWindow, $"inconclusive: the attempts took {stopwatch.Elapsed}, longer than one window");
 
-        Assert.Equal(
-            T04Contract.DenialPermitLimit,
-            (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.98.1.0")).Count);
-        Assert.Equal(3, (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.98.2.0")).Count);
+        Assert.Equal(limit, (await LoginDenialsAsync("10.98.1.0")).Count);
+        var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "10.98.1.0"));
+        Assert.Null(throttled.ActorId);
+        Assert.Equal(T04Contract.LoginAction, ThrottledActionOf(throttled));
+
+        // Same name, another /24: its own key, all written, nothing throttled.
+        Assert.Equal(limit, (await LoginDenialsAsync("10.98.2.0")).Count);
+        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "10.98.2.0"));
+    }
+
+    [Fact(DisplayName = "S-05 anonymous denials with distinct names from three addresses of one /24 share one aggregate ceiling (MaxPartitionsPerActor x PermitLimit rows plus one throttled row); another /24 is unaffected")]
+    public async Task AnonymousDistinctNamesFromOneNetworkShareTheAggregateCeiling()
+    {
+        // PermitLimit 2, MaxPartitionsPerActor 3: aggregate limit 6 written rows per (action, network, no company) per window.
+        // A key per full address would give each address its own aggregate: all 10 names written, no throttled row.
+        const int limit = 2;
+        const int perActor = 3;
+        const int aggregateLimit = perActor * limit;
+        var settings = new Dictionary<string, string>(Settings(limit, T04Contract.DenialWindow))
+        {
+            [T04Contract.Settings.MaxPartitionsPerActor] = perActor.ToString(CultureInfo.InvariantCulture),
+        };
+        await using var host = new CrmHost(_db.App(), settings: settings);
+        HttpClient[] network =
+        {
+            IpClient.For(host, IPAddress.Parse("10.98.3.5")),
+            IpClient.For(host, IPAddress.Parse("10.98.3.77")),
+            IpClient.For(host, IPAddress.Parse("10.98.3.200")),
+        };
+        using var otherNetwork = IpClient.For(host, IPAddress.Parse("10.98.4.5"));
+
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            for (var i = 0; i < 10; i++)
+            {
+                await FailedLoginsAsync(network[i % network.Length], $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", 1);
+            }
+
+            for (var i = 0; i < limit; i++)
+            {
+                await FailedLoginsAsync(otherNetwork, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", 1);
+            }
+
+            Assert.True(stopwatch.Elapsed < T04Contract.DenialWindow, $"inconclusive: the attempts took {stopwatch.Elapsed}, longer than one window");
+        }
+        finally
+        {
+            foreach (var http in network)
+            {
+                http.Dispose();
+            }
+        }
+
+        Assert.Equal(aggregateLimit, (await LoginDenialsAsync("10.98.3.0")).Count);
+        var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "10.98.3.0"));
+        Assert.Null(throttled.ActorId);
+        Assert.Equal(T04Contract.LoginAction, ThrottledActionOf(throttled));
+
+        Assert.Equal(limit, (await LoginDenialsAsync("10.98.4.0")).Count);
+        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "10.98.4.0"));
     }
 
     [Fact(DisplayName = "S-05 when the partition bound is reached further keys share a per-action limiter (memory stays bounded)")]
@@ -229,14 +298,18 @@ public sealed class DenialFloodControlTests
         }
     }
 
-    private static async Task FailedLoginsAsync(HttpClient http, int count)
+    /// <summary>Failed logins with <paramref name="userName"/> (unknown): each is answered 401 (never 429).</summary>
+    private static async Task FailedLoginsAsync(HttpClient http, string userName, int count)
     {
         for (var i = 0; i < count; i++)
         {
-            using var response = await IpClient.LoginAsync(http, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", "Not-the-password-1");
+            using var response = await IpClient.LoginAsync(http, userName, "Not-the-password-1");
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
     }
+
+    private Task<List<AuditRow>> LoginDenialsAsync(string clientIp) =>
+        T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: clientIp);
 
     private Task<List<AuditRow>> DenialsAsync(Guid actor, Guid company) =>
         T04Data.RowsAsync(_db.Admin(), T04Contract.AuthorizationDeniedAction, actor, company, outcome: AuditOutcomes.Denied);
