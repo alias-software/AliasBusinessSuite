@@ -3,13 +3,17 @@ using Alias.Core.Companies;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Alias.Core.AspNetCore.Security;
 
 /// <summary>
-/// Maps a <see cref="CompanyScopeViolationException"/> from the SaveChanges guard to 404 <c>not-found</c>, exactly like an
+/// Maps a <see cref="CompanyScopeViolationException"/> from the SaveChanges guard, or a
+/// <see cref="DbUpdateConcurrencyException"/> on a company-owned entity (its <c>CompanyId</c> concurrency token matched no
+/// row: a stub carrying the active company and another company's id, F-01; or a row of the active company deleted
+/// meanwhile, which is a not-found too), to 404 <c>not-found</c>, exactly like an
 /// unknown id (no existence leak), and writes one <c>core.company.scope_violation</c> denial (actor, active company, the
 /// entity type; never the foreign id, which the active company's auditors could read) through
 /// <see cref="IAuditWriter.AppendDenialAsync"/>, so it persists although the request's transaction is rolled back.
@@ -34,13 +38,13 @@ internal sealed class CompanyScopeViolationHandler : IExceptionHandler
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(httpContext);
-        if (exception is not CompanyScopeViolationException violation || httpContext.Response.HasStarted)
+        if (httpContext.Response.HasStarted || EntityTypeOf(exception) is not { } entityType)
         {
             return false;
         }
 
         var company = httpContext.RequestServices.GetRequiredService<ICompanyContext>();
-        LogViolation(_logger, violation.EntityType, httpContext.Request.Path.Value, null);
+        LogViolation(_logger, entityType, httpContext.Request.Path.Value, null);
         await httpContext.RequestServices.GetRequiredService<IAuditWriter>()
             .AppendDenialAsync(new AuditEntry(
                 ScopeViolationAction,
@@ -48,9 +52,22 @@ internal sealed class CompanyScopeViolationHandler : IExceptionHandler
                 httpContext.User.FindUserId(),
                 httpContext.User.Identity?.Name ?? AuditActors.Anonymous,
                 company.CompanyId,
-                ObjectType: violation.EntityType))
+                ObjectType: entityType))
             .ConfigureAwait(false);
         await Problems.WriteAsync(httpContext, Problems.NotFound()).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// The entity type of a company-scope violation: a guard refusal, or a concurrency failure on a company-owned entity
+    /// (<c>CompanyId</c> is a concurrency token, F-01: the UPDATE or DELETE matched no row of the active company). Null for
+    /// any other exception.
+    /// </summary>
+    private static string? EntityTypeOf(Exception exception) => exception switch
+    {
+        CompanyScopeViolationException violation => violation.EntityType ?? nameof(ICompanyOwned),
+        DbUpdateConcurrencyException concurrency => concurrency.Entries
+            .FirstOrDefault(static entry => entry.Entity is ICompanyOwned)?.Metadata.ClrType.Name,
+        _ => null,
+    };
 }

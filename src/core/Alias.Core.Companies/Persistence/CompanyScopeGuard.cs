@@ -20,6 +20,19 @@ namespace Alias.Core.Companies.Persistence;
 /// the scope is read from the context's <see cref="CompanyScopeOptionsExtension"/>. Not covered (documented): bulk
 /// <c>ExecuteUpdate</c>/<c>ExecuteDelete</c> and raw SQL bypass SaveChanges (the query filters still apply to bulk
 /// operations); the database keeps its own guards (composite foreign keys, <c>company_id</c> immutability trigger).
+/// <para>
+/// Known limit (code review round 2 L-3): rule 1 relies on change detection not having run yet. When a caller modifies
+/// <c>CompanyId</c> and then calls <c>ChangeTracker.DetectChanges()</c> (or anything that triggers it, such as
+/// <c>Entry(...).State</c> reads or <c>HasChanges()</c>) before <c>SaveChanges</c>, EF throws its own
+/// <see cref="InvalidOperationException"/> for the modified alternate key first. That still fails closed (nothing is
+/// written), but the request ends as a 500 and no <c>core.company.scope_violation</c> row is written.
+/// </para>
+/// <para>
+/// <c>CompanyId</c> is also a concurrency token (<c>IsCompanyOwned</c>, security review round 2 F-01): an UPDATE or DELETE
+/// is sent as <c>WHERE id = @id AND company_id = @original</c>, so a stub entity carrying the active company and another
+/// company's id affects no row and EF throws <see cref="DbUpdateConcurrencyException"/>, which the host maps to the same
+/// 404 and denial as this guard.
+/// </para>
 /// </summary>
 public sealed class CompanyScopeGuard : SaveChangesInterceptor
 {
