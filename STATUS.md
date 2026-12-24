@@ -236,6 +236,13 @@
       - the write-or-skip timing difference;
       - the HMAC key is per process.
     - **Deferred:** N-2/N-4/N-5, a distinct-target count, F-08, F-09, F-10, F-12.
+  - **QA adapted S-05** (b25f1bd): one repeated name from three addresses in a /24 gives PermitLimit rows + 1 throttled row, plus a new aggregate-ceiling test.
+    - Full suite **624/0**.
+    - QA note: the per-account login limiter (10 per name per 5 min, 429 with no row) means one repeated name never reaches the throttled row with production defaults.
+  - gitleaks over `origin/main..m1/04-audit`: no leaks. **Pushed with lease (b25f1bd).**
+  - A fresh-clone `ci.sh` run started (log in the scratchpad: `ci-t04.log`).
+  - Round 2 re-reviews dispatched, **each in its own worktree** (`.claude/worktrees/r-t04-code`, `r-t04-sec`, `r-t04-qa`, detached at b25f1bd).
+- **Owner pause (24 Dec).** The three re-reviewers were asked to stop and report. Resume by collecting their reports, recording the ci.sh result, then fixing or opening the T04 PR.
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
