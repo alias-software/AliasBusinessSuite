@@ -159,9 +159,10 @@ public sealed class AuditClientIpAndFloodControlTests
             MaxPartitions = 100,
             MaxPartitionsPerActor = 2,
         }));
-        var first = new DenialKey("a", "user-a", Guid.CreateVersion7());
-        var second = new DenialKey("a", "user-a", Guid.CreateVersion7());
-        var third = new DenialKey("a", "user-a", Guid.CreateVersion7());
+        // Keys of different actions without company or target: the per-actor LRU alone (no aggregate ceiling applies).
+        var first = new DenialKey("a1", "user-a", null);
+        var second = new DenialKey("a2", "user-a", null);
+        var third = new DenialKey("a3", "user-a", null);
         Assert.Equal(DenialDecision.Write, control.Decide(first));
         Assert.Equal(DenialDecision.Write, control.Decide(second));
         Assert.Equal(DenialDecision.WriteThrottled, control.Decide(first)); // first is now the most recently used
@@ -177,7 +178,65 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Equal(2, control.PartitionCount);
 
         // Another actor is not affected by user-a's evictions.
-        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-b", Guid.CreateVersion7())));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a1", "user-b", null)));
+    }
+
+    [Fact(DisplayName = "S-05 unit: an actor rotating 3 x MaxPartitionsPerActor names, each PermitLimit + 1 times in one window, writes at most the aggregate limit + 1 rows; the first denial of each of the first MaxPartitionsPerActor names is written")]
+    public void AggregateCeilingBoundsRotatingNames()
+    {
+        const int limit = 2;
+        const int cap = 4;
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = limit,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 1_000,
+            MaxPartitionsPerActor = cap,
+        }));
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        var names = Enumerable.Range(0, 3 * cap).Select(i => control.SubjectKey("NAME-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToList();
+        var decisions = new List<(int Name, int Attempt, DenialDecision Decision)>();
+
+        // Round robin: every name once, then every name again, PermitLimit + 1 rounds.
+        for (var attempt = 0; attempt <= limit; attempt++)
+        {
+            for (var name = 0; name < names.Count; name++)
+            {
+                decisions.Add((name, attempt, control.Decide(network with { Target = names[name] })));
+            }
+        }
+
+        var written = decisions.Count(d => d.Decision is DenialDecision.Write or DenialDecision.WriteThrottled);
+        Assert.True(written <= (cap * limit) + 1, $"{written} rows written, aggregate limit {cap * limit} + 1");
+        Assert.All(decisions.Where(d => d.Attempt == 0 && d.Name < cap), d => Assert.Equal(DenialDecision.Write, d.Decision));
+        Assert.Single(decisions, d => d.Decision == DenialDecision.WriteThrottled);
+
+        // Another actor has its own aggregate.
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("core.auth.login", "ip:10.0.1.0", null, names[0], Anonymous: true)));
+    }
+
+    [Fact(DisplayName = "S-05 unit: the suppressed count of an evicted partition is reported by the actor's aggregate throttled row")]
+    public void EvictedSuppressedCountIsReportedByTheAggregate()
+    {
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 4,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 2,
+        }));
+        var first = new DenialKey("a", "user-a", Guid.CreateVersion7());
+
+        // Aggregate limit 8: first uses 6 (4 writes, its throttled row, 1 suppressed), the second and third key 1 each.
+        Assert.Equal(
+            new[] { DenialDecision.Write, DenialDecision.Write, DenialDecision.Write, DenialDecision.Write, DenialDecision.WriteThrottled, DenialDecision.Suppress },
+            Enumerable.Range(0, 6).Select(_ => control.Decide(first)).ToArray());
+        Assert.Equal(DenialDecision.Write, control.Decide(first with { CompanyId = Guid.CreateVersion7() }));
+        Assert.Equal(DenialDecision.Write, control.Decide(first with { CompanyId = Guid.CreateVersion7() })); // evicts first (LRU)
+
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(first with { CompanyId = Guid.CreateVersion7() }, out var suppressed));
+        Assert.Equal(1, suppressed);
+        Assert.Equal(DenialDecision.Suppress, control.Decide(first with { CompanyId = Guid.CreateVersion7() }));
     }
 
     [Fact(DisplayName = "S-05 unit: after a window passes, an actor that was at its cap gets fresh partitions again")]
@@ -191,13 +250,14 @@ public sealed class AuditClientIpAndFloodControlTests
             MaxPartitions = 100,
             MaxPartitionsPerActor = 2,
         }));
-        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
-        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
+        // Different actions without company or target: the per-actor LRU alone (no aggregate ceiling applies).
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("b1", "user-a", null)));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("b2", "user-a", null)));
 
         await Task.Delay(window + TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
 
         var phase2 = System.Diagnostics.Stopwatch.StartNew();
-        var fresh = new[] { new DenialKey("a", "user-a", Guid.CreateVersion7()), new DenialKey("a", "user-a", Guid.CreateVersion7()) };
+        var fresh = new[] { new DenialKey("b3", "user-a", null), new DenialKey("b4", "user-a", null) };
         Assert.Equal(DenialDecision.Write, control.Decide(fresh[0]));
         Assert.Equal(DenialDecision.Write, control.Decide(fresh[1]));
         Assert.Equal(DenialDecision.WriteThrottled, control.Decide(fresh[0]));

@@ -29,6 +29,9 @@ internal enum DenialDecision
 /// </summary>
 internal readonly record struct DenialKey(string Action, string Actor, Guid? CompanyId, string? Target = null, bool Anonymous = false);
 
+/// <summary>Key of an actor's aggregate ceiling: action and actor.</summary>
+internal readonly record struct ActorActionKey(string Action, string Actor);
+
 /// <summary>
 /// Denial-audit flood control (T03 security S-05, T04 brief item 5, security review round 2 F-02/F-03, lead rules of
 /// 2026-12-24): one <see cref="FixedWindowRateLimiter"/> (System.Threading.RateLimiting) per <see cref="DenialKey"/>.
@@ -41,15 +44,22 @@ internal readonly record struct DenialKey(string Action, string Actor, Guid? Com
 /// account exists: known and unknown names follow exactly the same path.</item>
 /// <item>Per-actor cap by LRU eviction: when an actor holds <see cref="DenialFloodControlOptions.MaxPartitionsPerActor"/>
 /// partitions and a new key arrives, the actor's least-recently-used partition is dropped and the new key gets its own
-/// fresh partition. An evicted key that comes back starts a fresh window (errs on the side of writing).</item>
+/// fresh partition. An evicted key that comes back starts a fresh window (errs on the side of writing); its unreported
+/// suppressed count moves to the actor's aggregate.</item>
+/// <item>Aggregate ceiling per (action, actor), outside the LRU set: every denial of a key with a company or a target
+/// also consumes from one limiter of <c>MaxPartitionsPerActor × PermitLimit</c> permits per window. When it is spent, one
+/// throttled row is written for that window (with the actor's suppressed count) and further denials are suppressed until
+/// the window renews. So one actor writes at most the aggregate limit + 1 rows per action and window, however many
+/// names or companies it rotates; the pools bound the total.</item>
 /// <item>Two pools, authenticated and system actors, and anonymous actors, each of at most
 /// <see cref="DenialFloodControlOptions.MaxPartitions"/> keys. When a pool is full, partitions idle for a whole window
 /// are swept (at most once per window); if it is still full, further keys of that pool share one limiter per action and
 /// a warning is logged once each time the pool enters this overflow mode (EventId 4103).</item>
 /// </list>
 /// Single-host state (singleton), not shared between processes. Success rows never pass through here. Residuals
-/// (handover): rotating names keeps each name's first denials written (bounded by cap × limit × windows, each row a real
-/// attempt); a suppressed count is lost when its partition is evicted; writing or skipping an INSERT takes different time.
+/// (handover): an actor rotating names gets each name's first denials written until its aggregate is spent (at most the
+/// aggregate limit + 1 rows per action and window); a suppressed count is reported only by a later throttled row (no
+/// time-based flush) and is lost when an idle aggregate is swept; writing or skipping an INSERT takes different time.
 /// </summary>
 internal sealed class DenialFloodControl : IDisposable
 {
@@ -105,13 +115,81 @@ internal sealed class DenialFloodControl : IDisposable
     public DenialDecision Decide(DenialKey key, out int suppressed)
     {
         var pool = key.Anonymous ? _anonymous : _authenticated;
-        return PartitionFor(pool, key).Decide(Interlocked.Increment(ref pool.UseSequence), out suppressed);
+        var use = Interlocked.Increment(ref pool.UseSequence);
+        if (key.CompanyId is null && key.Target is null)
+        {
+            return PartitionFor(pool, key).Decide(use, out suppressed);
+        }
+
+        // The actor's aggregate ceiling first: once spent, one throttled row for the window, then nothing.
+        var aggregate = AggregateFor(pool, key);
+        if (aggregate is not null)
+        {
+            var ceiling = aggregate.Decide(use, out suppressed);
+            if (ceiling != DenialDecision.Write)
+            {
+                return ceiling;
+            }
+        }
+
+        var decision = PartitionFor(pool, key).Decide(use, out suppressed);
+        if (decision == DenialDecision.WriteThrottled && aggregate is not null)
+        {
+            suppressed = SaturatingAdd(suppressed, aggregate.TakeUnreported());
+        }
+
+        return decision;
     }
 
     public void Dispose()
     {
         _authenticated.Dispose();
         _anonymous.Dispose();
+    }
+
+    private static int SaturatingAdd(int a, int b) => (int)Math.Min(int.MaxValue, (long)a + b);
+
+    /// <summary>
+    /// The (action, actor) aggregate limiter, created on first use. At most <see cref="DenialFloodControlOptions.MaxPartitions"/>
+    /// per pool (idle ones are swept with the partitions); null when the pool's aggregates are still full after the sweep
+    /// (the key then also falls into the per-action overflow limiter).
+    /// </summary>
+    private Partition? AggregateFor(Pool pool, DenialKey key)
+    {
+        var aggregateKey = new ActorActionKey(key.Action, key.Actor);
+        if (pool.Aggregates.TryGetValue(aggregateKey, out var existing))
+        {
+            return existing;
+        }
+
+        if (pool.Aggregates.Count >= _options.MaxPartitions)
+        {
+            EvictIdlePartitions(pool);
+            if (pool.Aggregates.Count >= _options.MaxPartitions)
+            {
+                return null;
+            }
+        }
+
+        var limit = (int)Math.Min(int.MaxValue, (long)_options.MaxPartitionsPerActor * _options.PermitLimit);
+        var created = new Partition(limit, _options.Window);
+        var stored = pool.Aggregates.GetOrAdd(aggregateKey, created);
+        if (!ReferenceEquals(stored, created))
+        {
+            created.Dispose();
+        }
+
+        return stored;
+    }
+
+    /// <summary>Moves an evicted partition's unreported suppressed count to its actor's aggregate (if any).</summary>
+    private static void ReportEvicted(Pool pool, DenialKey key, Partition partition)
+    {
+        var unreported = partition.TakeUnreported();
+        if (unreported > 0 && pool.Aggregates.TryGetValue(new ActorActionKey(key.Action, key.Actor), out var aggregate))
+        {
+            aggregate.AddUnreported(unreported);
+        }
     }
 
     private Partition PartitionFor(Pool pool, DenialKey key)
@@ -130,7 +208,7 @@ internal sealed class DenialFloodControl : IDisposable
 
         if (pool.Partitions.Count < _options.MaxPartitions)
         {
-            var created = new Partition(_options);
+            var created = new Partition(_options.PermitLimit, _options.Window);
             var stored = pool.Partitions.GetOrAdd(key, created);
             if (ReferenceEquals(stored, created))
             {
@@ -150,7 +228,7 @@ internal sealed class DenialFloodControl : IDisposable
             LogOverflow(_logger, pool.Name, _options.MaxPartitions, null);
         }
 
-        return pool.Overflow.GetOrAdd(key.Action, static (_, options) => new Partition(options), _options);
+        return pool.Overflow.GetOrAdd(key.Action, static (_, options) => new Partition(options.PermitLimit, options.Window), _options);
     }
 
     /// <summary>At the per-actor cap, drops the actor's least-recently-used partitions until a new key fits.</summary>
@@ -183,7 +261,11 @@ internal sealed class DenialFloodControl : IDisposable
                 }
 
                 // Not disposed: a concurrent caller may still hold it (it has no timer, the GC reclaims it).
-                pool.Partitions.TryRemove(evicted, out _);
+                if (pool.Partitions.TryRemove(evicted, out var removed))
+                {
+                    ReportEvicted(pool, evicted, removed);
+                }
+
                 state.Keys.Remove(evicted);
             }
         }
@@ -208,7 +290,17 @@ internal sealed class DenialFloodControl : IDisposable
                 if (partition.IdleFor(now) >= _options.Window
                     && pool.Partitions.TryRemove(new KeyValuePair<DenialKey, Partition>(key, partition)))
                 {
+                    ReportEvicted(pool, key, partition);
                     pool.Untrack(key);
+                }
+            }
+
+            // Aggregates idle for a whole window: their window is over (an unreported count there is dropped, residual).
+            foreach (var (key, aggregate) in pool.Aggregates)
+            {
+                if (aggregate.IdleFor(now) >= _options.Window)
+                {
+                    pool.Aggregates.TryRemove(new KeyValuePair<ActorActionKey, Partition>(key, aggregate));
                 }
             }
         }
@@ -235,6 +327,9 @@ internal sealed class DenialFloodControl : IDisposable
         public ConcurrentDictionary<DenialKey, Partition> Partitions { get; } = new();
 
         public ConcurrentDictionary<string, Partition> Overflow { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Aggregate ceiling per (action, actor): never evicted by the per-actor LRU, only by the idle sweep.</summary>
+        public ConcurrentDictionary<ActorActionKey, Partition> Aggregates { get; } = new();
 
         /// <summary>Keys held per actor (approximate under races; only bounds memory per actor).</summary>
         public ConcurrentDictionary<string, ActorState> PerActor { get; } = new(StringComparer.Ordinal);
@@ -269,13 +364,14 @@ internal sealed class DenialFloodControl : IDisposable
 
         public void Dispose()
         {
-            foreach (var partition in Partitions.Values.Concat(Overflow.Values))
+            foreach (var partition in Partitions.Values.Concat(Overflow.Values).Concat(Aggregates.Values))
             {
                 partition.Dispose();
             }
 
             Partitions.Clear();
             Overflow.Clear();
+            Aggregates.Clear();
             PerActor.Clear();
         }
     }
@@ -302,13 +398,13 @@ internal sealed class DenialFloodControl : IDisposable
 
         private long _lastSeenTimestamp = Stopwatch.GetTimestamp();
 
-        public Partition(DenialFloodControlOptions options)
+        public Partition(int permitLimit, TimeSpan window)
         {
             // No auto-replenishment timer per partition: the window is renewed on demand (TryReplenish) when it has elapsed.
             _limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
             {
-                PermitLimit = options.PermitLimit,
-                Window = options.Window,
+                PermitLimit = permitLimit,
+                Window = window,
                 QueueLimit = 0,
                 AutoReplenishment = false,
             });
@@ -337,7 +433,7 @@ internal sealed class DenialFloodControl : IDisposable
 
                 if (_throttledReported)
                 {
-                    _unreported = _unreported == int.MaxValue ? int.MaxValue : _unreported + 1;
+                    _unreported = SaturatingAdd(_unreported, 1);
                     return DenialDecision.Suppress;
                 }
 
@@ -345,6 +441,26 @@ internal sealed class DenialFloodControl : IDisposable
                 suppressed = _unreported;
                 _unreported = 0;
                 return DenialDecision.WriteThrottled;
+            }
+        }
+
+        /// <summary>Returns and clears the suppressed count not yet reported by a throttled row.</summary>
+        public int TakeUnreported()
+        {
+            lock (_gate)
+            {
+                var unreported = _unreported;
+                _unreported = 0;
+                return unreported;
+            }
+        }
+
+        /// <summary>Adds suppressed denials reported elsewhere (an evicted partition of the same actor).</summary>
+        public void AddUnreported(int count)
+        {
+            lock (_gate)
+            {
+                _unreported = SaturatingAdd(_unreported, count);
             }
         }
 
