@@ -3,6 +3,7 @@ using Alias.Core.Companies;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,8 @@ namespace Alias.Core.AspNetCore.Security;
 /// unknown id (no existence leak), and writes one <c>core.company.scope_violation</c> denial (actor, active company, the
 /// entity type; never the foreign id, which the active company's auditors could read) through
 /// <see cref="IAuditWriter.AppendDenialAsync"/>, so it persists although the request's transaction is rolled back.
-/// A violation is a server-side bug or an attack, so it is logged as a warning.
+/// A violation is a server-side bug or an attack, so it is logged as a warning (EventId 4102) with the entity type and the
+/// endpoint's route pattern.
 /// </summary>
 internal sealed class CompanyScopeViolationHandler : IExceptionHandler
 {
@@ -26,7 +28,7 @@ internal sealed class CompanyScopeViolationHandler : IExceptionHandler
     private static readonly Action<ILogger, string?, string?, Exception?> LogViolation = LoggerMessage.Define<string?, string?>(
         LogLevel.Warning,
         new EventId(4102, "CompanyScopeViolation"),
-        "Company scope violation refused before any SQL ({EntityType}, path {Path}).");
+        "Company scope violation refused ({EntityType}, route {Route}).");
 
     private readonly ILogger<CompanyScopeViolationHandler> _logger;
 
@@ -44,7 +46,7 @@ internal sealed class CompanyScopeViolationHandler : IExceptionHandler
         }
 
         var company = httpContext.RequestServices.GetRequiredService<ICompanyContext>();
-        LogViolation(_logger, entityType, httpContext.Request.Path.Value, null);
+        LogViolation(_logger, entityType, RouteOf(httpContext), null);
         await httpContext.RequestServices.GetRequiredService<IAuditWriter>()
             .AppendDenialAsync(new AuditEntry(
                 ScopeViolationAction,
@@ -57,6 +59,15 @@ internal sealed class CompanyScopeViolationHandler : IExceptionHandler
         await Problems.WriteAsync(httpContext, Problems.NotFound()).ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// The route pattern of the endpoint that failed (F-11: never the request path, which the caller controls and which may
+    /// carry the foreign id). The exception handler middleware clears the endpoint before handlers run; its feature keeps it.
+    /// </summary>
+    private static string RouteOf(HttpContext httpContext) =>
+        (httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? httpContext.GetEndpoint()) is RouteEndpoint route
+            ? route.RoutePattern.RawText ?? "(no pattern)"
+            : "(no route)";
 
     /// <summary>
     /// The entity type of a company-scope violation: a guard refusal, or a concurrency failure on a company-owned entity

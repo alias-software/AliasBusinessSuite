@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -316,10 +317,14 @@ internal sealed class SqlCommandRecorder : IObserver<DiagnosticListener>, IObser
 /// target's id and company, with <c>Update</c> or <c>Remove</c> on the request's <see cref="CrmDbContext"/> and saves —
 /// the cross-company write a buggy service would attempt (AT-M1-16). The endpoint is pre-selected before routing (the
 /// routing middleware skips matching when an endpoint is already set), so it is not part of the host's endpoint table.
+/// It is a route endpoint with the pattern <see cref="RoutePattern"/>, so any path below <see cref="Path"/> reaches it
+/// (a test can put a marker in the path and check that logs carry the pattern, not the path; F-11).
 /// </summary>
 internal sealed class ForeignWriteProbe : IStartupFilter
 {
     public const string Path = "/api/v1/t04-probe/foreign-write";
+
+    public const string RoutePattern = Path + "/{**rest}";
 
     private static readonly string[] PostOnly = { "POST" };
 
@@ -343,13 +348,15 @@ internal sealed class ForeignWriteProbe : IStartupFilter
 
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
-        var endpoint = new Endpoint(
+        var endpoint = new RouteEndpoint(
             HandleAsync,
+            RoutePatternFactory.Parse(RoutePattern),
+            0,
             new EndpointMetadataCollection(new AuthorizeAttribute("crm.accounts.read"), new HttpMethodMetadata(PostOnly)),
             "T04 foreign-write probe");
         app.Use((context, nextMiddleware) =>
         {
-            if (context.Request.Path.Equals(Path, StringComparison.OrdinalIgnoreCase))
+            if (context.Request.Path.StartsWithSegments(Path, StringComparison.OrdinalIgnoreCase))
             {
                 context.SetEndpoint(endpoint);
             }
