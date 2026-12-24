@@ -127,8 +127,10 @@ internal sealed class CoreAuditWriter : IAuditWriter
         // The row itself still records the attempted company.
         // Anonymous actors use their own partition pool, keyed on the client network (IPv6 /32, F-02). A failed login
         // passes the submitted name as its flood subject, hashed with a per-process key whether or not the account exists,
-        // so known and unknown names get the same decisions (no enumeration) and a junk-name flood from one network cannot
-        // hide a repeated attempt on one name (F-03); the per-actor partition cap bounds the keys one network can create.
+        // so known and unknown names get the same decisions (no enumeration). Each name has its own key: other names'
+        // denials do not throttle it (F-03) until the actor's aggregate for the action and company is spent; then further
+        // denials, first ones for new names included, are suppressed until the window renews and one throttled row with
+        // the suppressed count summarises them. The per-actor LRU cap and the aggregate bound memory and rows.
         var anonymous = entry.ActorId is null && !IsSystemActor(entry);
         var actor = entry.ActorId?.ToString("N")
             ?? (anonymous ? "ip:" + (FloodKeyIp() ?? "-") : entry.ActorDisplay);

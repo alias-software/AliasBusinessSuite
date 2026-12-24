@@ -225,18 +225,74 @@ public sealed class AuditClientIpAndFloodControlTests
             MaxPartitions = 100,
             MaxPartitionsPerActor = 2,
         }));
-        var first = new DenialKey("a", "user-a", Guid.CreateVersion7());
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        DenialKey Name(int i) => network with { Target = "t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
-        // Aggregate limit 8: first uses 6 (4 writes, its throttled row, 1 suppressed), the second and third key 1 each.
+        // Aggregate limit 8, consumed by written rows only: t0 writes 4 (then its throttled row and 1 suppressed repeat).
         Assert.Equal(
             new[] { DenialDecision.Write, DenialDecision.Write, DenialDecision.Write, DenialDecision.Write, DenialDecision.WriteThrottled, DenialDecision.Suppress },
-            Enumerable.Range(0, 6).Select(_ => control.Decide(first)).ToArray());
-        Assert.Equal(DenialDecision.Write, control.Decide(first with { CompanyId = Guid.CreateVersion7() }));
-        Assert.Equal(DenialDecision.Write, control.Decide(first with { CompanyId = Guid.CreateVersion7() })); // evicts first (LRU)
+            Enumerable.Range(0, 6).Select(_ => control.Decide(Name(0))).ToArray());
 
-        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(first with { CompanyId = Guid.CreateVersion7() }, out var suppressed));
+        // t1..t4 write once each (8 written); t2 evicts t0 (LRU), whose unreported count moves to the aggregate.
+        for (var i = 1; i <= 4; i++)
+        {
+            Assert.Equal(DenialDecision.Write, control.Decide(Name(i)));
+        }
+
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(Name(5), out var suppressed));
         Assert.Equal(1, suppressed);
-        Assert.Equal(DenialDecision.Suppress, control.Decide(first with { CompanyId = Guid.CreateVersion7() }));
+        Assert.Equal(DenialDecision.Suppress, control.Decide(Name(6)));
+    }
+
+    [Fact(DisplayName = "S-05 unit: suppressed repeats on one key do not reduce the first-denial writes of the actor's other keys")]
+    public void SuppressedRepeatsDoNotDrainTheAggregate()
+    {
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 2,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 4,
+        }));
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+
+        // One name hammered 20 times: 2 written, its throttled row, 17 suppressed (aggregate limit 8: 2 consumed).
+        for (var i = 0; i < 20; i++)
+        {
+            control.Decide(network with { Target = "hammered" });
+        }
+
+        // Six other names: each first denial is written (2 + 6 = 8, the aggregate limit).
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Equal(DenialDecision.Write, control.Decide(network with { Target = "other-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
+        }
+
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(network with { Target = "one-too-many" }));
+    }
+
+    [Fact(DisplayName = "S-05 unit: aggregates are per company: the same actor's denials in company B are written after its aggregate for company A is spent")]
+    public void AggregateIsPerCompany()
+    {
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 1,
+            Window = TimeSpan.FromMinutes(5),
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 2,
+        }));
+        var companyA = Guid.CreateVersion7();
+        var companyB = Guid.CreateVersion7();
+        var inA = new DenialKey("a", "user-a", companyA);
+
+        // Aggregate limit 2 for (a, user-a, A): two targets written, the third throttled, the fourth suppressed.
+        Assert.Equal(DenialDecision.Write, control.Decide(inA with { Target = "t1" }));
+        Assert.Equal(DenialDecision.Write, control.Decide(inA with { Target = "t2" }));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(inA with { Target = "t3" }));
+        Assert.Equal(DenialDecision.Suppress, control.Decide(inA with { Target = "t4" }));
+
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", companyB, "t1")));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", companyB, "t2")));
     }
 
     [Fact(DisplayName = "S-05 unit: after a window passes, an actor that was at its cap gets fresh partitions again")]
