@@ -242,7 +242,33 @@
   - gitleaks over `origin/main..m1/04-audit`: no leaks. **Pushed with lease (b25f1bd).**
   - A fresh-clone `ci.sh` run started (log in the scratchpad: `ci-t04.log`).
   - Round 2 re-reviews dispatched, **each in its own worktree** (`.claude/worktrees/r-t04-code`, `r-t04-sec`, `r-t04-qa`, detached at b25f1bd).
-- **Owner pause (24 Dec).** The three re-reviewers were asked to stop and report. Resume by collecting their reports, recording the ci.sh result, then fixing or opening the T04 PR.
+- **Owner pause (24 Dec).** The three re-reviewers were asked to stop and report. All three gave **provisional, incomplete** reports.
+  - **Code (APPROVE WITH NITS so far, verdict withheld).**
+    - Only DenialFloodControl.cs and part of the diff were reviewed.
+    - Findings:
+      - L-A: when the aggregate is null, the key gets a partition with no ceiling;
+      - L-B: a sweep/Track race leaves a live partition untracked by the LRU;
+      - nits N-A…N-C.
+    - Not yet reviewed: M-1, the L/N fixes, F-01, F-04…F-07/F-11/F-13, b25f1bd, the test run (task b8vvvu6cj in the reviewer's worktree).
+  - **Security (APPROVE WITH CONDITIONS, provisional, code reading only).**
+    - P-01 Low: the same issue as L-A. Fix: route to `pool.Overflow` plus 4103.
+    - P-02 Medium (residual wording): the anonymous "actor" is a whole /24 or /32. On IPv6 the per-IP login limiter (full address) does not stop one attacker spending the /32 aggregate. M2: per-IP limiter on /64.
+    - P-03 Low (residual wording): about 625 networks can force the anonymous pool into overflow.
+    - P-04 Low: the F-01 tests lack Attach/modify.
+    - P-05 Low: the name nets miss accented and French/Moroccan names (tél, courriel, gsm, cin, mdp, motdepasse, jeton). Fix: FormKD and drop Mn.
+    - P-06 Info: 429s and lockout transitions are not audited (from T03); the owner should accept this.
+    - P-07: no enumeration; company keys cannot be spoofed.
+    - The handover's Tests and Deviations sections are stale on QA's S-05 test.
+  - **QA (PASS WITH NOTES, provisional).**
+    - The unit, architecture, Connect and Crm assemblies pass. The integration assembly did not complete (stopped at the pause). No probes ran.
+    - Tests exist for D1, D2, 4101, 4102 and N-1. No QA test was weakened.
+    - S1 is the same as L-A/P-01. S2 Info: aggregate and partition windows are not aligned (bound ~193, not 177).
+    - Notes: English-only name nets; U+2028/2029 accepted by objectId.
+  - **Resume plan:**
+    1. Small backend round 3: L-A/P-01/S1, L-B, P-04, P-05 (FormKD plus French/Moroccan terms), U+2028/2029, residual wording (P-02, P-03, P-06, S2), stale handover sections.
+    2. Record the fresh-clone ci.sh result (task br0ryp4s3, log `ci-t04.log` in the scratchpad).
+    3. Re-run the reviews to completion in the r-t04-* worktrees.
+    4. Open the T04 PR, then the owner decisions.
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
