@@ -25,36 +25,31 @@ internal enum DenialDecision
 /// <summary>
 /// Flood-control key: action, actor (user id, system actor name, or for anonymous actors <c>ip:</c> and the client network),
 /// company (only when trusted), target (<see cref="DenialFloodControl.SubjectKey"/> of a failed login's submitted name,
-/// known or not; security review round 2 F-03 and scan) and whether the actor is anonymous (its partition pool, F-02).
+/// whether or not the account exists) and whether the actor is anonymous (its partition pool).
 /// </summary>
 internal readonly record struct DenialKey(string Action, string Actor, Guid? CompanyId, string? Target = null, bool Anonymous = false);
 
 /// <summary>
-/// Denial-audit flood control (T03 security S-05, T04 brief item 5): one <see cref="FixedWindowRateLimiter"/>
-/// (System.Threading.RateLimiting) per <see cref="DenialKey"/>, at most <see cref="DenialFloodControlOptions.PermitLimit"/>
-/// denial rows per key per <see cref="DenialFloodControlOptions.Window"/>; a key's first window starts at its first denial.
-/// The first suppressed denial of a window yields <see cref="DenialDecision.WriteThrottled"/>, later ones
-/// <see cref="DenialDecision.Suppress"/>; the next throttled row of the key reports how many were suppressed since its
-/// previous throttled row (no time-based flush: the count of a key's last window is reported only if it is throttled
-/// again, and is lost when its idle partition is evicted).
-/// <list type="bullet">
-/// <item>Two partition pools (security review round 2 F-02): authenticated and system actors, and anonymous actors. Each
-/// holds at most <see cref="DenialFloodControlOptions.MaxPartitions"/> keys and has its own overflow limiters, so an
-/// anonymous flood cannot push signed-in users into overflow.</item>
-/// <item>A targeted key (a failed login's subject) is decided by the network's own key first (action, actor), whatever the
-/// subject, so distinct names cannot multiply the network's rows; once that key is spent, the subject's key gives a second
-/// chance: the subject's first denial of a window is only a sighting, the next ones are written up to the limit (a brute
-/// force repeats a name, a junk-name flood does not). Known and unknown names are treated alike (keyed hash).</item>
-/// <item>One actor holds at most <see cref="DenialFloodControlOptions.MaxPartitionsPerActor"/> live keys. At the cap its
-/// partitions idle for a whole window are swept (at most once per actor per window); if it is still at the cap, its
-/// further keys collapse: without a target to one limiter per action without company, with a target to one constant
-/// other-subject key per action (never onto the network's own key). So rotating company ids or names cannot multiply its
-/// limit or fill the pool. The caller puts a company in the key only when it is trusted.</item>
-/// <item>Keys idle for a whole window are evicted when a pool is full (at most one sweep per window); if it is still full,
-/// further keys of that pool share one limiter per action with the same limit and window (memory stays bounded) and a
-/// warning is logged once each time the pool enters this overflow mode (EventId 4103).</item>
+/// Denial-audit flood control (T03 security S-05, T04 brief item 5, security review round 2 F-02/F-03, lead rules of
+/// 2026-12-24): one <see cref="FixedWindowRateLimiter"/> (System.Threading.RateLimiting) per <see cref="DenialKey"/>.
+/// <list type="number">
+/// <item>The first <see cref="DenialFloodControlOptions.PermitLimit"/> denials per key per
+/// <see cref="DenialFloodControlOptions.Window"/> are always written (a key's first window starts at its first denial);
+/// the first denial beyond the limit yields <see cref="DenialDecision.WriteThrottled"/>, which reports how many of the
+/// key's denials were suppressed since its previous throttled row; later ones <see cref="DenialDecision.Suppress"/>.</item>
+/// <item>Every failed login is keyed (action, actor, keyed hash of the normalised submitted name) whether or not the
+/// account exists: known and unknown names follow exactly the same path.</item>
+/// <item>Per-actor cap by LRU eviction: when an actor holds <see cref="DenialFloodControlOptions.MaxPartitionsPerActor"/>
+/// partitions and a new key arrives, the actor's least-recently-used partition is dropped and the new key gets its own
+/// fresh partition. An evicted key that comes back starts a fresh window (errs on the side of writing).</item>
+/// <item>Two pools, authenticated and system actors, and anonymous actors, each of at most
+/// <see cref="DenialFloodControlOptions.MaxPartitions"/> keys. When a pool is full, partitions idle for a whole window
+/// are swept (at most once per window); if it is still full, further keys of that pool share one limiter per action and
+/// a warning is logged once each time the pool enters this overflow mode (EventId 4103).</item>
 /// </list>
-/// Single-host state (singleton), not shared between processes. Success rows never pass through here.
+/// Single-host state (singleton), not shared between processes. Success rows never pass through here. Residuals
+/// (handover): rotating names keeps each name's first denials written (bounded by cap × limit × windows, each row a real
+/// attempt); a suppressed count is lost when its partition is evicted; writing or skipping an INSERT takes different time.
 /// </summary>
 internal sealed class DenialFloodControl : IDisposable
 {
@@ -68,9 +63,6 @@ internal sealed class DenialFloodControl : IDisposable
     private readonly ILogger _logger;
 
     private readonly byte[] _subjectHashKey = RandomNumberGenerator.GetBytes(32);
-
-    /// <summary>Target of the shared key that over-cap targeted keys of one actor collapse to.</summary>
-    internal const string OtherTarget = "(other-subject)";
 
     private readonly Pool _authenticated = new("authenticated");
 
@@ -113,28 +105,7 @@ internal sealed class DenialFloodControl : IDisposable
     public DenialDecision Decide(DenialKey key, out int suppressed)
     {
         var pool = key.Anonymous ? _anonymous : _authenticated;
-        if (key.Target is null)
-        {
-            return PartitionFor(pool, key).Decide(out suppressed, countSuppressed: true);
-        }
-
-        // Targeted (a failed login's subject key): the network's own key first, whatever the subject, so distinct names
-        // cannot multiply the network's rows. Once it is spent, the subject's key gives a second chance from the subject's
-        // second attempt in its window (a brute force repeats a name; a junk-name flood does not).
-        var network = PartitionFor(pool, key with { Target = null });
-        var decision = network.Decide(out suppressed, countSuppressed: false);
-        if (decision != DenialDecision.Suppress)
-        {
-            return decision;
-        }
-
-        if (PartitionFor(pool, key).DecideRepeat() == DenialDecision.Write)
-        {
-            return DenialDecision.Write;
-        }
-
-        network.CountSuppressed();
-        return DenialDecision.Suppress;
+        return PartitionFor(pool, key).Decide(Interlocked.Increment(ref pool.UseSequence), out suppressed);
     }
 
     public void Dispose()
@@ -150,17 +121,7 @@ internal sealed class DenialFloodControl : IDisposable
             return existing;
         }
 
-        // Per-actor bound (live partitions only): when the actor holds its share, its partitions idle for a whole window are
-        // swept first; if it still holds its share, its new keys collapse: an untargeted key to (action, actor) without
-        // company, a targeted one to the constant other-target key (never onto the network's own key).
-        if ((key.CompanyId is not null || key.Target is not null) && !HasRoomFor(pool, key.Actor))
-        {
-            key = key.Target is null ? key with { CompanyId = null } : key with { CompanyId = null, Target = OtherTarget };
-            if (pool.Partitions.TryGetValue(key, out existing))
-            {
-                return existing;
-            }
-        }
+        EvictLeastRecentlyUsedOfActor(pool, key.Actor);
 
         if (pool.Partitions.Count >= _options.MaxPartitions)
         {
@@ -169,7 +130,7 @@ internal sealed class DenialFloodControl : IDisposable
 
         if (pool.Partitions.Count < _options.MaxPartitions)
         {
-            var created = new Partition(_options, repeatOnly: key.Target is not null);
+            var created = new Partition(_options);
             var stored = pool.Partitions.GetOrAdd(key, created);
             if (ReferenceEquals(stored, created))
             {
@@ -189,49 +150,42 @@ internal sealed class DenialFloodControl : IDisposable
             LogOverflow(_logger, pool.Name, _options.MaxPartitions, null);
         }
 
-        return pool.Overflow.GetOrAdd(key.Action, static (_, options) => new Partition(options, repeatOnly: false), _options);
+        return pool.Overflow.GetOrAdd(key.Action, static (_, options) => new Partition(options), _options);
     }
 
-    /// <summary>
-    /// True when <paramref name="actor"/> holds fewer than <see cref="DenialFloodControlOptions.MaxPartitionsPerActor"/>
-    /// live partitions. At the cap, the actor's partitions idle for at least one window are removed first (at most one such
-    /// sweep per actor per window), so an actor that reached its cap once is not collapsed for ever.
-    /// </summary>
-    private bool HasRoomFor(Pool pool, string actor)
+    /// <summary>At the per-actor cap, drops the actor's least-recently-used partitions until a new key fits.</summary>
+    private void EvictLeastRecentlyUsedOfActor(Pool pool, string actor)
     {
         if (!pool.PerActor.TryGetValue(actor, out var state))
         {
-            return true;
+            return;
         }
 
         lock (state.Gate)
         {
-            if (state.Keys.Count < _options.MaxPartitionsPerActor)
+            while (state.Keys.Count >= _options.MaxPartitionsPerActor)
             {
-                return true;
-            }
-
-            var now = Stopwatch.GetTimestamp();
-            if (state.LastSweepTimestamp != 0 && Stopwatch.GetElapsedTime(state.LastSweepTimestamp, now) < _options.Window)
-            {
-                return false;
-            }
-
-            state.LastSweepTimestamp = now;
-            foreach (var key in state.Keys.ToList())
-            {
-                if (!pool.Partitions.TryGetValue(key, out var partition))
+                DenialKey? oldest = null;
+                var oldestUse = long.MaxValue;
+                foreach (var key in state.Keys)
                 {
-                    state.Keys.Remove(key);
+                    var lastUse = pool.Partitions.TryGetValue(key, out var partition) ? partition.LastUse : long.MinValue;
+                    if (lastUse < oldestUse)
+                    {
+                        oldest = key;
+                        oldestUse = lastUse;
+                    }
                 }
-                else if (partition.IdleFor(now) >= _options.Window
-                    && pool.Partitions.TryRemove(new KeyValuePair<DenialKey, Partition>(key, partition)))
-                {
-                    state.Keys.Remove(key);
-                }
-            }
 
-            return state.Keys.Count < _options.MaxPartitionsPerActor;
+                if (oldest is not { } evicted)
+                {
+                    return;
+                }
+
+                // Not disposed: a concurrent caller may still hold it (it has no timer, the GC reclaims it).
+                pool.Partitions.TryRemove(evicted, out _);
+                state.Keys.Remove(evicted);
+            }
         }
     }
 
@@ -260,11 +214,14 @@ internal sealed class DenialFloodControl : IDisposable
         }
     }
 
-    /// <summary>One partition pool: per-key partitions, per-action overflow limiters and per-actor partition counts.</summary>
+    /// <summary>One partition pool: per-key partitions, per-action overflow limiters and the keys held per actor.</summary>
     private sealed class Pool : IDisposable
     {
         /// <summary>1 while the pool is in overflow mode (a key found no free partition), 0 otherwise.</summary>
         public int InOverflow;
+
+        /// <summary>Monotonic use counter: a partition's last use orders the per-actor LRU eviction.</summary>
+        public long UseSequence;
 
         public long LastEvictionTimestamp;
 
@@ -323,22 +280,17 @@ internal sealed class DenialFloodControl : IDisposable
         }
     }
 
-    /// <summary>The live keys of one actor and the time of its last idle sweep (guarded by <see cref="Gate"/>).</summary>
+    /// <summary>The live keys of one actor (guarded by <see cref="Gate"/>).</summary>
     private sealed class ActorState
     {
         public object Gate { get; } = new();
 
         public HashSet<DenialKey> Keys { get; } = new();
-
-        public long LastSweepTimestamp { get; set; }
     }
 
     private sealed class Partition : IDisposable
     {
         private readonly FixedWindowRateLimiter _limiter;
-
-        /// <summary>Permits of a fresh window (a repeat-only partition has one more: the sighting).</summary>
-        private readonly int _windowPermits;
 
         private readonly object _gate = new();
 
@@ -346,56 +298,33 @@ internal sealed class DenialFloodControl : IDisposable
 
         private int _unreported;
 
+        private long _lastUse;
+
         private long _lastSeenTimestamp = Stopwatch.GetTimestamp();
 
-        /// <param name="options">Limit and window.</param>
-        /// <param name="repeatOnly">A subject's second-chance partition: its first denial of a window is only a sighting.</param>
-        public Partition(DenialFloodControlOptions options, bool repeatOnly)
+        public Partition(DenialFloodControlOptions options)
         {
-            _windowPermits = repeatOnly ? options.PermitLimit + 1 : options.PermitLimit;
-
             // No auto-replenishment timer per partition: the window is renewed on demand (TryReplenish) when it has elapsed.
             _limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
             {
-                PermitLimit = _windowPermits,
+                PermitLimit = options.PermitLimit,
                 Window = options.Window,
                 QueueLimit = 0,
                 AutoReplenishment = false,
             });
         }
 
+        /// <summary>Pool use sequence number of the last decision (LRU order).</summary>
+        public long LastUse => Interlocked.Read(ref _lastUse);
+
         public TimeSpan IdleFor(long now) => Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastSeenTimestamp), now);
 
-        /// <summary>
-        /// Second-chance decision of a subject's partition: the first denial of its window is a sighting (suppressed), the
-        /// next ones are written up to the limit.
-        /// </summary>
-        public DenialDecision DecideRepeat()
-        {
-            lock (_gate)
-            {
-                Interlocked.Exchange(ref _lastSeenTimestamp, Stopwatch.GetTimestamp());
-                _limiter.TryReplenish();
-                var fresh = _limiter.GetStatistics()?.CurrentAvailablePermits == _windowPermits;
-                using var lease = _limiter.AttemptAcquire();
-                return lease.IsAcquired && !fresh ? DenialDecision.Write : DenialDecision.Suppress;
-            }
-        }
-
-        /// <summary>Counts one suppressed denial for the next throttled row (when the decision was made elsewhere).</summary>
-        public void CountSuppressed()
-        {
-            lock (_gate)
-            {
-                _unreported = _unreported == int.MaxValue ? int.MaxValue : _unreported + 1;
-            }
-        }
-
-        public DenialDecision Decide(out int suppressed, bool countSuppressed)
+        public DenialDecision Decide(long use, out int suppressed)
         {
             lock (_gate)
             {
                 suppressed = 0;
+                Interlocked.Exchange(ref _lastUse, use);
                 Interlocked.Exchange(ref _lastSeenTimestamp, Stopwatch.GetTimestamp());
                 _limiter.TryReplenish();
                 using var lease = _limiter.AttemptAcquire();
@@ -408,11 +337,7 @@ internal sealed class DenialFloodControl : IDisposable
 
                 if (_throttledReported)
                 {
-                    if (countSuppressed)
-                    {
-                        _unreported = _unreported == int.MaxValue ? int.MaxValue : _unreported + 1;
-                    }
-
+                    _unreported = _unreported == int.MaxValue ? int.MaxValue : _unreported + 1;
                     return DenialDecision.Suppress;
                 }
 

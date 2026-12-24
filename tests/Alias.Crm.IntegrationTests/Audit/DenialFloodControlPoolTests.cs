@@ -13,9 +13,10 @@ namespace Alias.Crm.IntegrationTests.Audit;
 /// <summary>
 /// S-05 (security review round 2 F-02, F-03; QA gap: throttle warning log): anonymous and authenticated actors use separate
 /// partition pools, so an anonymous flood that fills its pool and exhausts its overflow does not suppress a signed-in
-/// actor's denials, and entering overflow mode is logged (EventId 4103); a failed login aimed at a known account is keyed
-/// on that account too, so a junk-name flood from the same network does not hide it; the first suppressed denial of a
-/// window logs one warning (EventId 4101). Remote addresses 10.97.x.y are used only by this class.
+/// actor's denials, and entering overflow mode is logged (EventId 4103); every failed login is keyed on a keyed hash of the
+/// submitted name (known or not), so a junk-name flood from the same network does not hide attempts on an account and
+/// known and unknown names get the same decisions; the first suppressed denial of a window logs one warning (EventId
+/// 4101). Remote addresses 10.97.x.y are used only by this class.
 /// </summary>
 public sealed class DenialFloodControlPoolTests
 {
@@ -63,32 +64,31 @@ public sealed class DenialFloodControlPoolTests
         Assert.Contains(logs.Entries, e => e.StartsWith("Warning AuditDenialFloodOverflow ", StringComparison.Ordinal) && e.Contains("anonymous", StringComparison.Ordinal));
     }
 
-    [Fact(DisplayName = "S-05 F-02 anonymous IPv6 clients are keyed on their /32: two /48 networks of one /32 share one key, while each row stores its /48")]
+    [Fact(DisplayName = "S-05 F-02 anonymous IPv6 clients are keyed on their /32: two /48 networks of one /32 trying the same name share one key, while each row stores its /48")]
     public async Task AnonymousIpv6KeysUseTheSlash32()
     {
-        await using var host = new CrmHost(_db.App());
+        var name = $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example";
+        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [T04Contract.Settings.PermitLimit] = "3" });
         using var first = IpClient.For(host, IPAddress.Parse("2001:db8:97a::5"));
         using var second = IpClient.For(host, IPAddress.Parse("2001:db8:97b::5"));
 
         foreach (var http in new[] { first, second })
         {
-            for (var i = 0; i < 7; i++)
+            for (var i = 0; i < 3; i++)
             {
-                using var response = await IpClient.LoginAsync(http, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", "Not-the-password-1");
+                using var response = await IpClient.LoginAsync(http, name, "Not-the-password-1");
                 Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
             }
         }
 
-        var firstRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97a::");
-        var secondRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97b::");
-        Assert.Equal(7, firstRows.Count);
-        Assert.Equal(T04Contract.DenialPermitLimit - 7, secondRows.Count);
+        Assert.Equal(3, (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97a::")).Count);
+        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97b::"));
         var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "2001:db8:97b::"));
         Assert.Null(throttled.ActorId);
     }
 
-    [Fact(DisplayName = "S-05 F-03 repeated failed logins on one account are not hidden by a junk-name flood from the same network (audited from the second attempt)")]
-    public async Task LoginDenialsForAKnownAccountAreKeyedOnTheAccount()
+    [Fact(DisplayName = "S-05 F-03 failed logins on one account are not hidden by a junk-name flood from the same network (each name has its own key)")]
+    public async Task LoginDenialsForAnAccountAreNotHiddenByJunkNames()
     {
         var company = await TestData.CompanyAsync(_db.App());
         var reader = await AuthData.RoleAsync(_db.App(), "crm.accounts.read");
@@ -108,11 +108,10 @@ public sealed class DenialFloodControlPoolTests
             Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         }
 
-        // The network's 10 rows went to the junk names; the victim's name gets a second chance: its first attempt is a
-        // sighting, the next two are written.
+        // Each junk name's first denial is written (a real attempt each); the victim's three attempts too.
         var networkRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.97.3.0");
-        Assert.Equal(T04Contract.DenialPermitLimit, networkRows.Count(r => r.ObjectId is null));
-        Assert.Equal(2, networkRows.Count(r => r.ObjectId == victim.Id.ToString("D")));
+        Assert.Equal(12, networkRows.Count(r => r.ObjectId is null));
+        Assert.Equal(3, networkRows.Count(r => r.ObjectId == victim.Id.ToString("D")));
     }
 
     [Fact(DisplayName = "S-05 scan: failed logins with a known and an unknown user name from the same network get identical flood decisions (no enumeration)")]
@@ -126,26 +125,26 @@ public sealed class DenialFloodControlPoolTests
         var knownRows = await FloodThenRepeatAsync("10.97.5.5", known.UserName);
         var unknownRows = await FloodThenRepeatAsync("10.97.6.5", unknown);
 
-        // Per attempt on the subject name, the same decision: first a sighting (nothing written), then written rows.
-        Assert.Equal(T04Contract.DenialPermitLimit + 3, knownRows);
+        // Per attempt on the subject name, the same decision: 3 written (PermitLimit), then a throttled row and nothing.
+        Assert.Equal(4 + 3, knownRows);
         Assert.Equal(knownRows, unknownRows);
     }
 
     /// <summary>
-    /// On a fresh host: 11 junk-name failures from <paramref name="ip"/> (network budget spent, throttled row written), then
-    /// 4 failures with <paramref name="userName"/>; returns the login denial rows stored for that network.
+    /// On a fresh host with PermitLimit 3: 4 junk-name failures from <paramref name="ip"/>, then 5 failures with
+    /// <paramref name="userName"/>; returns the login denial rows stored for that network.
     /// </summary>
     private async Task<int> FloodThenRepeatAsync(string ip, string userName)
     {
-        await using var host = new CrmHost(_db.App());
+        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [T04Contract.Settings.PermitLimit] = "3" });
         using var http = IpClient.For(host, IPAddress.Parse(ip));
-        for (var i = 0; i < T04Contract.DenialPermitLimit + 1; i++)
+        for (var i = 0; i < 4; i++)
         {
             using var junk = await IpClient.LoginAsync(http, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", "Not-the-password-1");
             Assert.Equal(HttpStatusCode.Unauthorized, junk.StatusCode);
         }
 
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 5; i++)
         {
             using var attempt = await IpClient.LoginAsync(http, userName, "Not-the-password-2");
             Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode);
