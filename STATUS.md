@@ -208,6 +208,15 @@
     - QA's exploratory probes are saved in the scratchpad `exploratory\` folder and removed from the worktree.
   - **Next:** T04 fix round 2 (backend; the database agent if F-01 changes the model snapshot) covering M-1…M-3, F-01, F-03…F-05, F-07, F-08, F-11, F-13, L-1, L-4, L-6, L-7. Then re-review and the PR.
 - **Owner pause (23 Dec).**
+- **24 Dec, resume. The owner merged #23 (T08, 11ca830).** Main now has T03, T06a and T08.
+  - T04 was rebased onto 11ca830. DEPENDENCIES conflict resolved: T04 is §7.11; the handover reference was updated.
+  - **T04 fix round 2 dispatched** (backend):
+    - code review M-1, L-1…L-7 and nits;
+    - security F-01, a reduced F-02, F-03…F-07, F-11, F-13;
+    - QA D1/D2 and the log and N-1 test gaps.
+    - F-01's model-snapshot change, if any, goes to the database agent.
+    - F-08, F-09, F-10 and F-12 are follow-ups.
+  - Docker engine 29.9.3 is up. The demo worktree is on main 11ca830, served on :5180 (dev.html 200).
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
