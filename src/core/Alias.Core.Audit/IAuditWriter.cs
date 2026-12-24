@@ -38,6 +38,14 @@ public interface IAuditWriter
     /// not the request's abort token, and passes through denial flood control: a suppressed row is not an error.
     /// </summary>
     Task AppendDenialAsync(AuditEntry entry);
+
+    /// <summary>
+    /// <see cref="AppendDenialAsync(AuditEntry)"/> whose flood-control key also carries a keyed hash (per-process HMAC) of
+    /// <paramref name="floodSubject"/>, e.g. the normalised user name submitted to a failed login, whether or not an account
+    /// has that name (security scan, round 2: known and unknown names must get identical decisions). The subject is never
+    /// stored, logged or hashed into the row.
+    /// </summary>
+    Task AppendDenialAsync(AuditEntry entry, string floodSubject);
 }
 
 /// <summary>What happened, who did it, in which company, on which object, with which outcome.</summary>

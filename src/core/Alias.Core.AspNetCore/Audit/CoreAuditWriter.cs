@@ -105,7 +105,15 @@ internal sealed class CoreAuditWriter : IAuditWriter
         return InsertAsync(ToRow(entry), connection, transaction, cancellationToken);
     }
 
-    public async Task AppendDenialAsync(AuditEntry entry)
+    public Task AppendDenialAsync(AuditEntry entry) => AppendDenialCoreAsync(entry, floodSubject: null);
+
+    public Task AppendDenialAsync(AuditEntry entry, string floodSubject)
+    {
+        ArgumentNullException.ThrowIfNull(floodSubject);
+        return AppendDenialCoreAsync(entry, floodSubject);
+    }
+
+    private async Task AppendDenialCoreAsync(AuditEntry entry, string? floodSubject)
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Outcome is not (AuditOutcomes.Denied or AuditOutcomes.Failed))
@@ -118,13 +126,14 @@ internal sealed class CoreAuditWriter : IAuditWriter
         // sent but is not a member of (core.company.access_denied) is attacker-controlled and must not create new keys.
         // The row itself still records the attempted company.
         // Anonymous actors use their own partition pool, keyed on the client network (IPv6 /32, F-02). A failed login
-        // carries the targeted account when it is known, so a junk-name flood from one network cannot hide the denials
-        // aimed at a real account (F-03); the per-actor partition cap still bounds the keys one network can create.
+        // passes the submitted name as its flood subject, hashed with a per-process key whether or not the account exists,
+        // so known and unknown names get the same decisions (no enumeration) and a junk-name flood from one network cannot
+        // hide a repeated attempt on one name (F-03); the per-actor partition cap bounds the keys one network can create.
         var anonymous = entry.ActorId is null && !IsSystemActor(entry);
         var actor = entry.ActorId?.ToString("N")
             ?? (anonymous ? "ip:" + (FloodKeyIp() ?? "-") : entry.ActorDisplay);
         var keyCompany = _http.HttpContext is null || entry.CompanyId == _companyContext.CompanyId ? entry.CompanyId : null;
-        var target = entry.Action == AuditActions.Login ? entry.ObjectId : null;
+        var target = floodSubject is null ? null : _floodControl.SubjectKey(floodSubject);
         AuditEvent row;
         switch (_floodControl.Decide(new DenialKey(entry.Action, actor, keyCompany, target, anonymous), out var suppressed))
         {

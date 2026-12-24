@@ -159,8 +159,57 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Contains("anonymous", overflow.Message, StringComparison.Ordinal);
     }
 
-    [Fact(DisplayName = "S-05 unit F-03: failed logins aimed at different accounts are different keys; the per-actor cap collapses further targets")]
-    public void LoginTargetIsPartOfTheKey()
+    [Fact(DisplayName = "S-05 unit F-03: once the network key is spent, a submitted name is audited from its second attempt in the window; distinct junk names are not")]
+    public void RepeatedNameGetsASecondChance()
+    {
+        using var control = Control(limit: 2, window: TimeSpan.FromMinutes(5), maxPartitions: 100);
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        var victim = control.SubjectKey("VICTIM@DEMO.ALIAS.EXAMPLE");
+
+        // The network's own budget first, whatever the name: 2 writes, the throttled row, then suppression.
+        Assert.Equal(DenialDecision.Write, control.Decide(network with { Target = control.SubjectKey("JUNK-1") }));
+        Assert.Equal(DenialDecision.Write, control.Decide(network with { Target = control.SubjectKey("JUNK-2") }));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(network with { Target = control.SubjectKey("JUNK-3") }));
+        Assert.Equal(DenialDecision.Suppress, control.Decide(network with { Target = control.SubjectKey("JUNK-4") }));
+
+        // A repeated name: its first attempt is a sighting, the next ones are written up to the limit.
+        var sequence = Enumerable.Range(0, 5).Select(_ => control.Decide(network with { Target = victim })).ToList();
+
+        Assert.Equal(
+            new[] { DenialDecision.Suppress, DenialDecision.Write, DenialDecision.Write, DenialDecision.Suppress, DenialDecision.Suppress },
+            sequence);
+    }
+
+    [Fact(DisplayName = "S-05 unit F-03 scan: two names (one known, one unknown to the caller) get identical decision sequences from the same actor")]
+    public void KnownAndUnknownNamesAreIndistinguishable()
+    {
+        using var control = Control(limit: 2, window: TimeSpan.FromMinutes(5), maxPartitions: 100);
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        for (var i = 0; i < 4; i++)
+        {
+            control.Decide(network with { Target = control.SubjectKey("JUNK-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)) });
+        }
+
+        var known = Enumerable.Range(0, 4).Select(_ => control.Decide(network with { Target = control.SubjectKey("KNOWN@DEMO.ALIAS.EXAMPLE") })).ToList();
+        var unknown = Enumerable.Range(0, 4).Select(_ => control.Decide(network with { Target = control.SubjectKey("UNKNOWN@DEMO.ALIAS.EXAMPLE") })).ToList();
+
+        Assert.Equal(known, unknown);
+    }
+
+    [Fact(DisplayName = "S-05 unit F-03 scan: subject keys are a per-process keyed hash (stable in one instance, different across instances, never the name)")]
+    public void SubjectKeysAreKeyedHashes()
+    {
+        using var first = Control(limit: 2, window: TimeSpan.FromMinutes(5), maxPartitions: 100);
+        using var second = Control(limit: 2, window: TimeSpan.FromMinutes(5), maxPartitions: 100);
+
+        Assert.Equal(first.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"), first.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"));
+        Assert.NotEqual(first.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"), first.SubjectKey("OTHER@DEMO.ALIAS.EXAMPLE"));
+        Assert.NotEqual(first.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"), second.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"));
+        Assert.DoesNotContain("USER", first.SubjectKey("USER@DEMO.ALIAS.EXAMPLE"), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact(DisplayName = "S-05 unit F-03 scan: over the per-actor cap, targeted keys share a constant other-target key, separate from the network key")]
+    public void OverCapTargetsShareAnOtherTargetKey()
     {
         using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
         {
@@ -169,20 +218,44 @@ public sealed class AuditClientIpAndFloodControlTests
             MaxPartitions = 100,
             MaxPartitionsPerActor = 3,
         }));
-        var junk = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        var network = new DenialKey("core.auth.login", "ip:10.0.0.0", null, Anonymous: true);
+        for (var i = 0; i < 3; i++)
+        {
+            control.Decide(network with { Target = control.SubjectKey("JUNK-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)) });
+        }
 
-        // A junk-name flood exhausts the network's key without a target...
-        Assert.Equal(DenialDecision.Write, control.Decide(junk));
-        Assert.Equal(DenialDecision.Write, control.Decide(junk));
-        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(junk));
-
-        // ...but denials aimed at a known account have their own key.
-        Assert.Equal(DenialDecision.Write, control.Decide(junk with { Target = "account-1" }));
-        Assert.Equal(DenialDecision.Write, control.Decide(junk with { Target = "account-2" }));
-
-        // The network holds 3 partitions: a fourth target shares the (action, network) limiter, already throttled.
-        Assert.Equal(DenialDecision.Suppress, control.Decide(junk with { Target = "account-3" }));
+        // Network key + 2 name keys = the cap of 3; every further name shares one other-target key with a fresh budget.
+        control.Decide(network with { Target = control.SubjectKey("JUNK-A") });
+        control.Decide(network with { Target = control.SubjectKey("JUNK-B") });
         Assert.Equal(3, control.PartitionCount);
+        var other = Enumerable.Range(0, 3).Select(i => control.Decide(network with { Target = control.SubjectKey("NAME-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)) })).ToList();
+
+        Assert.Equal(new[] { DenialDecision.Suppress, DenialDecision.Write, DenialDecision.Write }, other);
+        Assert.Equal(4, control.PartitionCount);
+    }
+
+    [Fact(DisplayName = "S-05 unit scan: an actor's idle partitions are swept when it reaches its cap, so after a window a new company gets its own partition again")]
+    public async Task ActorCapCountsLivePartitionsOnly()
+    {
+        var window = TimeSpan.FromSeconds(2);
+        using var control = new DenialFloodControl(Options.Create(new DenialFloodControlOptions
+        {
+            PermitLimit = 1,
+            Window = window,
+            MaxPartitions = 100,
+            MaxPartitionsPerActor = 2,
+        }));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
+
+        await Task.Delay(window + TimeSpan.FromMilliseconds(500), TestContext.Current.CancellationToken);
+
+        // Both old partitions are idle for a whole window: two new companies get their own partitions (one write each).
+        var phase2 = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
+        Assert.Equal(DenialDecision.Write, control.Decide(new DenialKey("a", "user-a", Guid.CreateVersion7())));
+        Assert.True(phase2.Elapsed < window, $"inconclusive: phase 2 took {phase2.Elapsed}, longer than the {window} window");
+        Assert.Equal(2, control.PartitionCount);
     }
 
     [Fact(DisplayName = "S-05 unit N-1: the flood-control validation message names every constraint")]

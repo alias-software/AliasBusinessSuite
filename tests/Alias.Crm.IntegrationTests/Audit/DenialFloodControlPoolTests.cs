@@ -87,7 +87,7 @@ public sealed class DenialFloodControlPoolTests
         Assert.Null(throttled.ActorId);
     }
 
-    [Fact(DisplayName = "S-05 F-03 failed logins aimed at a known account are not hidden by a junk-name flood from the same network")]
+    [Fact(DisplayName = "S-05 F-03 repeated failed logins on one account are not hidden by a junk-name flood from the same network (audited from the second attempt)")]
     public async Task LoginDenialsForAKnownAccountAreKeyedOnTheAccount()
     {
         var company = await TestData.CompanyAsync(_db.App());
@@ -108,10 +108,54 @@ public sealed class DenialFloodControlPoolTests
             Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         }
 
+        // The network's 10 rows went to the junk names; the victim's name gets a second chance: its first attempt is a
+        // sighting, the next two are written.
         var networkRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.97.3.0");
         Assert.Equal(T04Contract.DenialPermitLimit, networkRows.Count(r => r.ObjectId is null));
-        Assert.Equal(3, networkRows.Count(r => r.ObjectId == victim.Id.ToString("D")));
+        Assert.Equal(2, networkRows.Count(r => r.ObjectId == victim.Id.ToString("D")));
     }
+
+    [Fact(DisplayName = "S-05 scan: failed logins with a known and an unknown user name from the same network get identical flood decisions (no enumeration)")]
+    public async Task KnownAndUnknownNamesGetTheSameDecisions()
+    {
+        var company = await TestData.CompanyAsync(_db.App());
+        var reader = await AuthData.RoleAsync(_db.App(), "crm.accounts.read");
+        var known = await AuthData.UserAsync(_db.App(), (company, reader));
+        var unknown = $"t04.absent.{Guid.CreateVersion7():N}@demo.alias.example";
+
+        var knownRows = await FloodThenRepeatAsync("10.97.5.5", known.UserName);
+        var unknownRows = await FloodThenRepeatAsync("10.97.6.5", unknown);
+
+        // Per attempt on the subject name, the same decision: first a sighting (nothing written), then written rows.
+        Assert.Equal(T04Contract.DenialPermitLimit + 3, knownRows);
+        Assert.Equal(knownRows, unknownRows);
+    }
+
+    /// <summary>
+    /// On a fresh host: 11 junk-name failures from <paramref name="ip"/> (network budget spent, throttled row written), then
+    /// 4 failures with <paramref name="userName"/>; returns the login denial rows stored for that network.
+    /// </summary>
+    private async Task<int> FloodThenRepeatAsync(string ip, string userName)
+    {
+        await using var host = new CrmHost(_db.App());
+        using var http = IpClient.For(host, IPAddress.Parse(ip));
+        for (var i = 0; i < T04Contract.DenialPermitLimit + 1; i++)
+        {
+            using var junk = await IpClient.LoginAsync(http, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", "Not-the-password-1");
+            Assert.Equal(HttpStatusCode.Unauthorized, junk.StatusCode);
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            using var attempt = await IpClient.LoginAsync(http, userName, "Not-the-password-2");
+            Assert.Equal(HttpStatusCode.Unauthorized, attempt.StatusCode);
+        }
+
+        var network = ClientIpTruncationOf(ip);
+        return (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: network)).Count;
+    }
+
+    private static string ClientIpTruncationOf(string ipv4) => ipv4[..ipv4.LastIndexOf('.')] + ".0";
 
     [Fact(DisplayName = "S-05 QA the first suppressed denial of a window logs one AuditDenialsThrottled warning (EventId 4101); later ones log nothing")]
     public async Task ThrottleWarningIsLoggedOnce()
