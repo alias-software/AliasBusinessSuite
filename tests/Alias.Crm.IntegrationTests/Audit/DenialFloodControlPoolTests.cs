@@ -63,6 +63,30 @@ public sealed class DenialFloodControlPoolTests
         Assert.Contains(logs.Entries, e => e.StartsWith("Warning AuditDenialFloodOverflow ", StringComparison.Ordinal) && e.Contains("anonymous", StringComparison.Ordinal));
     }
 
+    [Fact(DisplayName = "S-05 F-02 anonymous IPv6 clients are keyed on their /32: two /48 networks of one /32 share one key, while each row stores its /48")]
+    public async Task AnonymousIpv6KeysUseTheSlash32()
+    {
+        await using var host = new CrmHost(_db.App());
+        using var first = IpClient.For(host, IPAddress.Parse("2001:db8:97a::5"));
+        using var second = IpClient.For(host, IPAddress.Parse("2001:db8:97b::5"));
+
+        foreach (var http in new[] { first, second })
+        {
+            for (var i = 0; i < 7; i++)
+            {
+                using var response = await IpClient.LoginAsync(http, $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example", "Not-the-password-1");
+                Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            }
+        }
+
+        var firstRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97a::");
+        var secondRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97b::");
+        Assert.Equal(7, firstRows.Count);
+        Assert.Equal(T04Contract.DenialPermitLimit - 7, secondRows.Count);
+        var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "2001:db8:97b::"));
+        Assert.Null(throttled.ActorId);
+    }
+
     [Fact(DisplayName = "S-05 F-03 failed logins aimed at a known account are not hidden by a junk-name flood from the same network")]
     public async Task LoginDenialsForAKnownAccountAreKeyedOnTheAccount()
     {
