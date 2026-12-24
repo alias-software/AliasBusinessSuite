@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@alias/api-client": "workspace:*",
     "@alias/i18n": "workspace:*",
     "@alias/ui": "workspace:*",
     "lucide-react": "catalog:",

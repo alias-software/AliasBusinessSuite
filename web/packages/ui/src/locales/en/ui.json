@@ -63,18 +63,23 @@
     "menu": "Menu"
   },
   "language": {
-    "change": "Change language — current language: {{language}}"
+    "change": "{{language}}, change language"
+  },
+  "initials": {
+    "prefix": "{{initials}} –"
   },
   "company": {
     "label": "Company",
     "current": "Company: {{company}}",
-    "change": "Change company — current company: {{company}}",
+    "change": "{{company}}, change company",
     "none": "No company available",
     "loading": "Loading companies…"
   },
   "userMenu": {
-    "label": "User menu",
-    "preferences": "Display preferences"
+    "label": "{{name}}, user menu",
+    "preferences": "Display preferences",
+    "signOut": "Sign out",
+    "labelWithDetail": "{{name}}, {{detail}}, user menu"
   },
   "density": {
     "label": "Display density",

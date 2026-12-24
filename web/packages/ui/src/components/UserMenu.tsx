@@ -1,10 +1,11 @@
 import { useLocale, useTranslation } from "@alias/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { Check, ChevronDown, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, LogOut, SlidersHorizontal } from "lucide-react";
 import { cn } from "../cn";
 import { buttonClassName } from "./button-styles";
 import { densities, isDensity, useDensity } from "./density-context";
 import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import { initialsOf } from "./initials";
 import { Monogram } from "./Monogram";
 
 export interface UserMenuUser {
@@ -17,26 +18,38 @@ export interface UserMenuUser {
 export interface UserMenuProps {
   /** Signed-in user; without one (before sign-in, T07b) the trigger is a "Display preferences" button. */
   readonly user?: UserMenuUser | undefined;
+  /** Shows a "Sign out" item at the end of the menu (signed-in user). */
+  readonly onSignOut?: (() => void) | undefined;
   readonly className?: string;
 }
 
 /**
  * User menu at the end of the header: the user's name and initials, and the display preferences — row
- * density (comfortable / compact, owner decision D-26), remembered per user by `DensityProvider`.
+ * density (comfortable / compact, owner decision D-26), remembered per user by `DensityProvider` — and,
+ * with `onSignOut`, the sign-out action.
  * Keyboard: Enter/Space/ArrowDown open it, arrows move, Enter chooses, Escape closes (Radix menu).
  */
-export function UserMenu({ user, className }: UserMenuProps) {
+export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
   const { t } = useTranslation("ui");
   const { direction } = useLocale();
   const { density, setDensity } = useDensity();
+  const initials = user ? initialsOf(user.name) : "";
 
   return (
-    <Menu.Root dir={direction}>
+    // Not modal (QA F3): a modal menu aria-hides the page while focus stays reachable there
+    // (axe aria-hidden-focus), and needs a scroll-lock <style> (CSP, S2). Focus, Escape and outside
+    // clicks still behave as a menu.
+    <Menu.Root dir={direction} modal={false}>
       <Menu.Trigger
         className={buttonClassName(
           "ghost",
           "md",
-          cn(user ? "min-h-11 gap-2.5 px-1.5" : "w-(--alias-control-height-md) px-0", className),
+          // 44 px target at every width and density (QA round 4 H1); the name is shown from 1024 px.
+          cn(
+            "h-(--alias-shell-header-control-size) min-w-(--alias-shell-header-control-size)",
+            user ? "gap-2.5 px-1.5" : "px-0",
+            className,
+          ),
         )}
         {...(user
           ? {}
@@ -44,16 +57,30 @@ export function UserMenu({ user, className }: UserMenuProps) {
       >
         {user ? (
           <>
-            {/* Visually hidden below the desktop width (initials only), still the accessible name. */}
-            <span className="sr-only flex-col items-end text-end leading-4 lg:not-sr-only lg:flex">
+            {/* Label in name (WCAG 2.5.3, review F7, round 5 D3/D5): the accessible name starts with the
+                visible text — "NB – Nadia Berrada, Commercial, menu utilisateur" below 1024 px (initials
+                only), "Nadia Berrada, Commercial, menu utilisateur" from 1024 px (name and role). One
+                hidden string with its own separators; the visible name and role repeat it (aria-hidden). */}
+            {initials === "" ? null : (
+              <>
+                <span className="sr-only lg:hidden">{t("initials.prefix", { initials })}</span>{" "}
+              </>
+            )}
+            <span className="sr-only">
+              {user.detail
+                ? t("userMenu.labelWithDetail", { name: user.name, detail: user.detail })
+                : t("userMenu.label", { name: user.name })}
+            </span>
+            <span
+              aria-hidden="true"
+              className="hidden flex-col items-end text-end leading-4 lg:flex"
+            >
               <span className="text-sm font-semibold">{user.name}</span>
               {user.detail ? (
                 <span className="text-xs font-normal text-fg-muted">{user.detail}</span>
               ) : null}
             </span>
-            <Monogram name={user.name} shape="round" size="md" />
-            {/* Review F7: the accessible name starts with the visible name. */}
-            <span className="sr-only">{t("userMenu.label")}</span>
+            <Monogram initials={initials} name={user.name} shape="round" size="md" />
             <ChevronDown aria-hidden="true" className="hidden text-fg-muted lg:block" />
           </>
         ) : (
@@ -85,6 +112,15 @@ export function UserMenu({ user, className }: UserMenuProps) {
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>
+          {onSignOut ? (
+            <>
+              <Menu.Separator className="-mx-1.5 my-1.5 h-px bg-border" />
+              <Menu.Item className={menuItemClassName} onSelect={onSignOut}>
+                <LogOut aria-hidden="true" className="size-4 shrink-0 rtl:-scale-x-100" />
+                {t("userMenu.signOut")}
+              </Menu.Item>
+            </>
+          ) : null}
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

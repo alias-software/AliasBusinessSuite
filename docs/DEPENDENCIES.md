@@ -242,3 +242,7 @@ Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declare
 ### 7.9 T06 — Connect runtime core and mock adapter (2026-12-06, branch `m1/06-connect`)
 
 **No new package.** `Directory.Packages.props` is unchanged. The runtime uses BCL only for resilience (`Task.WaitAsync`, `Task.Delay` with `TimeProvider`, `Random.Shared`; no Polly / `Microsoft.Extensions.Resilience`) and `ILogger` / `LoggerMessage.Define` from `Microsoft.Extensions.Logging.Abstractions` 10.0.15 (MIT, published 2026-11-10), which `Alias.Connect.Runtime` already resolves transitively through EF Core 10.0.15 (§7.6). A direct central `PackageVersion` for it was tried and reverted: it rewrote the lock files of `src/core/**` (transitive → central-transitive) outside the task's scope. New test project `tests/Alias.Connect.Tests` uses only `xunit.v3` 4.0.3 (§7.1) — its lock file adds no package beyond those already listed.
+
+### 7.10 T07b/T08 — API client, login, company switcher, accounts screens (2026-12-07, branch `m1/08-accounts-ui`)
+
+**No new package.** `@alias/crm` declares the workspace package `@alias/api-client` (`workspace:*`) — a lockfile importer entry only. `@alias/api-client` gains a second entry point, `@alias/api-client/fixtures` (the in-memory fake API, dev and tests only; never imported by application code, see ESLint `no-restricted-imports` and the CRM `check-dist` markers). The client uses the platform `fetch`, `Headers`, `URLSearchParams`, `crypto.randomUUID` and `Intl`; no router, form or HTTP library was added.

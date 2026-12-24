@@ -7,6 +7,7 @@ import {
 } from "@alias/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Check, Languages } from "lucide-react";
+import { cn } from "../cn";
 import { Button } from "./Button";
 import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
 
@@ -24,16 +25,24 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
   const current = t(`common:locale.${locale}`);
 
   return (
-    <Menu.Root dir={direction}>
+    // Not modal (QA F3): a modal menu aria-hides the page while focus stays reachable there
+    // (axe aria-hidden-focus), and needs a scroll-lock <style> (CSP, S2). Focus, Escape and outside
+    // clicks still behave as a menu.
+    <Menu.Root dir={direction} modal={false}>
       <Menu.Trigger asChild>
         <Button
           variant="ghost"
           size="sm"
-          className={className}
+          // 44 px target at every width (QA round 4 H1); icon only below 768 px, so the header fits.
+          className={cn(
+            "h-(--alias-shell-header-control-size) min-w-(--alias-shell-header-control-size) px-0 md:px-3",
+            className,
+          )}
+          // Label in name (WCAG 2.5.3, round 5 D3): starts with the language name shown from 768 px.
           aria-label={t("ui:language.change", { language: current })}
           icon={<Languages aria-hidden="true" />}
         >
-          <span lang={locale} className="hidden sm:inline">
+          <span lang={locale} className="hidden md:inline">
             {current}
           </span>
         </Button>

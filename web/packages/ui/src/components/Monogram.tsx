@@ -1,3 +1,4 @@
+import { Building2, UserRound } from "lucide-react";
 import { cn } from "../cn";
 import { archShapeClassName } from "./arch";
 import { initialsOf } from "./initials";
@@ -31,7 +32,9 @@ const toneClasses = {
 
 /**
  * Initials of an organisation (arch, Médina motif) or a person (round). Decorative: the name is always shown
- * next to it, so the monogram is hidden from assistive technology.
+ * next to it, so the monogram is hidden from assistive technology. A name without a letter or digit has no
+ * initials: the shape then shows a building (arch) or a person (round) icon, never an empty shape (round 5
+ * L-3).
  */
 export function Monogram({
   name,
@@ -41,9 +44,12 @@ export function Monogram({
   tone = "sand",
   className,
 }: MonogramProps) {
+  const text = initials ?? initialsOf(name);
+  const Icon = shape === "arch" ? Building2 : UserRound;
   return (
     <span
       aria-hidden="true"
+      data-slot="monogram"
       dir="auto"
       className={cn(
         "inline-flex shrink-0 items-center justify-center leading-none font-bold tracking-wide select-none",
@@ -53,7 +59,7 @@ export function Monogram({
         className,
       )}
     >
-      {initials ?? initialsOf(name)}
+      {text === "" ? <Icon aria-hidden="true" className="h-auto w-1/2 shrink-0" /> : text}
     </span>
   );
 }

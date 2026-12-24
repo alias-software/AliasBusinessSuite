@@ -1,7 +1,7 @@
 import { useTranslation } from "@alias/i18n";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "../cn";
 import { overlayClassName } from "./Dialog";
 import { IconButton } from "./IconButton";
@@ -17,10 +17,19 @@ export type DrawerSide = "start" | "end";
 export interface DrawerContentProps {
   readonly title: string;
   readonly description?: string;
+  /** Shown before the title, e.g. a record's monogram (decorative: the title names the record). */
+  readonly media?: ReactNode;
   readonly side?: DrawerSide;
   readonly footer?: ReactNode;
   readonly className?: string;
   readonly children?: ReactNode;
+  /**
+   * Element to focus when the sheet opens (e.g. a form's first field); default: the first focusable element.
+   * Use this instead of `autoFocus` inside the sheet: an element that is already focused when the sheet mounts
+   * stops Radix from announcing the open, so the opener is not recorded and focus falls to the page body on
+   * close (review F-R2-1).
+   */
+  readonly initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 // Mobile: full-height sheet on the edge. From the tablet width up (Médina): a floating sheet inset from the
@@ -33,17 +42,39 @@ const sideClasses: Record<DrawerSide, string> = {
 /**
  * Side sheet (modal, Radix Dialog): forms and details next to a list. Anchored to a logical side, so it
  * opens from the right in French/English and from the left in Arabic. Full width on mobile. A zellige strip
- * marks its top edge (Médina).
+ * marks its top edge (Médina). When it closes, focus returns to the element that had it when the sheet
+ * opened (a list link that changed the route, not only a `DrawerTrigger`), so keyboard users keep their place.
  */
 export function DrawerContent({
   title,
   description,
+  media,
   side = "end",
   footer,
   className,
   children,
+  initialFocusRef,
 }: DrawerContentProps) {
   const { t } = useTranslation("ui");
+  // Recorded when the sheet opens, not when this component mounts: a sheet that stays mounted while closed
+  // (the AppShell mobile menu) would otherwise return focus to whatever was focused at mount (review L1).
+  const opener = useRef<Element | null>(null);
+  const openFocus = (event: Event) => {
+    opener.current = document.activeElement;
+    const initial = initialFocusRef?.current;
+    if (initial) {
+      event.preventDefault();
+      initial.focus();
+    }
+  };
+  const returnFocus = (event: Event) => {
+    const element = opener.current;
+    opener.current = null;
+    if (element instanceof HTMLElement && element !== document.body && element.isConnected) {
+      event.preventDefault();
+      element.focus();
+    }
+  };
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className={overlayClassName} />
@@ -56,15 +87,22 @@ export function DrawerContent({
           className,
         )}
         {...(description ? {} : { "aria-describedby": undefined })}
+        onOpenAutoFocus={openFocus}
+        onCloseAutoFocus={returnFocus}
       >
         <ZelligeStrip />
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4">
-          <div className="flex flex-col gap-1">
-            <DialogPrimitive.Title className="text-xl font-bold tracking-tight text-fg-strong">
+          {media ? (
+            <div data-drawer-media="" aria-hidden="true" className="shrink-0">
+              {media}
+            </div>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <DialogPrimitive.Title className="text-xl font-bold tracking-tight wrap-anywhere text-fg-strong">
               {title}
             </DialogPrimitive.Title>
             {description ? (
-              <DialogPrimitive.Description className="text-sm text-fg-muted">
+              <DialogPrimitive.Description className="text-sm wrap-anywhere text-fg-muted">
                 {description}
               </DialogPrimitive.Description>
             ) : null}

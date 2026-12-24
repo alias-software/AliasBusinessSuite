@@ -193,6 +193,52 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
     expect(tokensCss).toMatch(/DRAFT/);
   });
 
+  it("caps the company switcher name with defined component tokens, not raw widths (review F-R2-3)", () => {
+    const switcher = read("../components/CompanySwitcher.tsx");
+    const used = [...switcher.matchAll(/max-w-\((--alias-[\w-]+)\)/g)].map((match) => match[1]);
+    // Round 4 (H1/L1): one cap from 640 px; below it the switcher shows the company monogram.
+    expect(new Set(used)).toEqual(new Set(["--alias-company-switcher-name-max-width"]));
+    for (const name of used) expect(declarations.has(name ?? "")).toBe(true);
+    expect(switcher).not.toMatch(/max-w-\d/);
+    expect(tokensCss).not.toMatch(/--alias-switcher-name-max-width/);
+    expect(tokensCss).not.toMatch(/--alias-company-switcher-name-max-width-wide/);
+  });
+
+  it("gives every header control a 44 px target at every width and density (QA round 4 H1)", () => {
+    const rem = (token: string) => {
+      const match = /^([\d.]+)rem$/.exec(resolve(token));
+      if (!match?.[1]) throw new Error(`Expected rem for ${token}`);
+      return Number(match[1]) * 16;
+    };
+    expect(rem("--alias-shell-header-control-size")).toBeGreaterThanOrEqual(44);
+    expect(compact.has("--alias-shell-header-control-size")).toBe(false);
+    // The controls fit inside the band.
+    expect(rem("--alias-shell-header-control-size")).toBeLessThanOrEqual(
+      rem("--alias-shell-header-height"),
+    );
+    for (const file of [
+      "../components/AppShell.tsx",
+      "../components/CompanySwitcher.tsx",
+      "../components/LanguageSwitcher.tsx",
+      "../components/UserMenu.tsx",
+    ]) {
+      expect(read(file)).toMatch(/h-\(--alias-shell-header-control-size\)/);
+      expect(read(file)).not.toMatch(/min-h-11/);
+    }
+  });
+
+  it("caps the header menus with a defined width token that keeps the viewport gap (QA round 5 D1/D2)", () => {
+    const menu = read("../components/menu.ts");
+    expect(menu).toMatch(/max-w-\(--alias-menu-max-width\)/);
+    expect(menu).toMatch(/max-h-\(--radix-dropdown-menu-content-available-height\)/);
+    expect(menu).toMatch(/overflow-y-auto/);
+    expect(menu).not.toMatch(/--alias-dialog-width/);
+    expect(resolve("--alias-menu-max-width")).toBe(
+      "min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem)",
+    );
+    expect(compact.has("--alias-menu-max-width")).toBe(false);
+  });
+
   it("exposes only semantic tokens to Tailwind (default palette removed)", () => {
     expect(themeCss).toMatch(/--color-\*:\s*initial/);
     for (const match of themeCss.matchAll(/--color-[\w-]+:\s*var\((--alias-[\w-]+)\)/g)) {

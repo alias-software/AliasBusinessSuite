@@ -242,6 +242,9 @@
 
   /* Application shell */
   --alias-shell-header-height: 4rem;
+  /* Header controls (menu button, company switcher, language switcher, user menu): 44 x 44 px targets at
+     every width and density (QA round 4 H1; touch target of docs/UI-UX.md, WCAG 2.5.5 enhanced size). */
+  --alias-shell-header-control-size: 2.75rem;
   /* Space taken by the sticky header (scroll padding, navigation offset). AppShell overrides it on <html>
      with the measured height, which includes the offline banner when it is shown. */
   --alias-shell-header-offset: var(--alias-shell-header-height);
@@ -261,9 +264,17 @@
   --alias-drawer-width: 30.5rem;
   --alias-drawer-inset: 0.75rem;
   --alias-toast-width: 24rem;
+  /* Dropdown menus (header switchers, user menu): width cap; long item text wraps (QA round 5 D2) */
+  --alias-menu-max-width: min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem);
+
+  /* Company switcher: cap of the active company name from 640px, truncated with the full name in `title`.
+     Below 640px the switcher shows the company monogram only (QA round 4 H1/L1). */
+  --alias-company-switcher-name-max-width: 12rem;
 
   /* Data table and mobile cards (Médina comfortable rows: 52px) */
   --alias-table-row-height: 3.25rem;
+  /* Cap of a primary name column (long names truncate with the full name in `title`; QA F2). */
+  --alias-table-name-max-width: 22rem;
   --alias-table-header-height: 2.5rem;
   --alias-table-cell-padding-x: 1rem;
   --alias-table-header-bg: var(--alias-color-surface-hover);
@@ -279,6 +290,11 @@
   --alias-monogram-lg: 3.5rem;
   --alias-monogram-lg-font: 1.125rem;
   --alias-state-icon-size: 3rem;
+
+  /* Sign-in page (T08): ink brand panel from 1024 px, the arch doorway mark, the form column */
+  --alias-auth-panel-width: 30rem;
+  --alias-auth-arch-width: 5.5rem;
+  --alias-auth-form-width: 24rem;
 }
 
 /* Below 1536 px the table cells are tighter, so the customer list fits at 1280 and 1440 px (review F1). */

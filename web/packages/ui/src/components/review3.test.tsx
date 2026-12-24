@@ -145,7 +145,11 @@ describe("F7 — user menu trigger name starts with the visible name", () => {
         <UserMenu user={{ name: "Yasmine Benali", detail: "Responsable commerciale" }} />
       </DensityProvider>,
     );
-    const trigger = screen.getByRole("button", { name: /^Yasmine Benali/ });
-    expect(trigger.textContent).toMatch(/Menu utilisateur$/);
+    // Round 5 D3/D5: below 1024 px the visible initials come first; separators between the parts.
+    expect(
+      screen.getByRole("button", {
+        name: "YB – Yasmine Benali, Responsable commerciale, menu utilisateur",
+      }),
+    ).toBeTruthy();
   });
 });

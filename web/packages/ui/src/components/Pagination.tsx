@@ -52,7 +52,8 @@ export function Pagination({
         })}
         {range ? <span className="ms-2">({range})</span> : null}
       </p>
-      <div className="flex items-center gap-2">
+      {/* Wraps at 320 px in French ("Page précédente" + "Page suivante"), no page-level scroll (round 4). */}
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="secondary"
           size="sm"
