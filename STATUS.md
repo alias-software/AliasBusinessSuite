@@ -217,6 +217,25 @@
     - F-01's model-snapshot change, if any, goes to the database agent.
     - F-08, F-09, F-10 and F-12 are follow-ups.
   - Docker engine 29.9.3 is up. The demo worktree is on main 11ca830, served on :5180 (dev.html 200).
+  - **T04 fix round 2 done** (backend, 15 commits 605a8ef..4fc7115, not pushed).
+    - Baseline after the rebase: **519/0**.
+    - Final: restore, format and build 0/0; Semgrep p/csharp 0 results / 0 errors (177 files); tests **623 total, 622 passed, 1 failed**.
+    - The failing test is QA's `AnonymousDenialsAreKeyedOnTruncatedIp`: 14 distinct names now give 14 first-denial rows by design.
+      - **Lead decision:** QA adapts the stimulus (one repeated name from several addresses in the /24) and keeps the S-05 intent. QA dispatched.
+    - **Flood control, final design.** The design changed three times this round on automated security-guidance scan findings. The lead fixed the final shape:
+      - the first denials of each key are always written;
+      - login keys are an HMAC of the normalised submitted name, identical for known and unknown names, and never stored;
+      - per-actor LRU cap;
+      - separate pools for authenticated and anonymous actors, with an overflow warning (EventId 4103);
+      - aggregate ceiling per (action, actor, validated company) of 160 written rows per window; only written rows count.
+    - **F-01:** `CompanyId` is a concurrency token on the 8 company-owned entities. No schema change: MigrationTests passes and `migrations add` produces empty Up/Down. The snapshots will pick up `.IsConcurrencyToken()` at the next migration (database agent). No migration was written.
+    - **Owner residuals (handover "Open points" 4):**
+      - once the aggregate is spent, further denials (including first denials for new names) are summarised by one throttled row until the window renews;
+      - flood-control state is per host;
+      - the suppressed count is lost when an idle aggregate is swept;
+      - the write-or-skip timing difference;
+      - the HMAC key is per process.
+    - **Deferred:** N-2/N-4/N-5, a distinct-target count, F-08, F-09, F-10, F-12.
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
