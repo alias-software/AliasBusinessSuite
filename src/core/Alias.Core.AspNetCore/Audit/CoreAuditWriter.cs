@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Text;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -190,6 +191,31 @@ internal sealed class CoreAuditWriter : IAuditWriter
     private static string? CurrentTraceId() =>
         Activity.Current is { } activity && activity.TraceId != default ? activity.TraceId.ToHexString() : null;
 
-    private static string? Truncate(string? value, int max) =>
-        value is null || value.Length <= max ? value : value[..max];
+    /// <summary>
+    /// At most <paramref name="max"/> characters as PostgreSQL counts them (Unicode scalar values, <c>varchar(n)</c>), cut on a
+    /// character boundary so a surrogate pair is never split (security review round 2 F-13); U+0000 (refused by
+    /// <c>text</c>) and unpaired surrogates (not encodable) become U+FFFD.
+    /// </summary>
+    internal static string? Truncate(string? value, int max)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(Math.Min(value.Length, max * 2));
+        var count = 0;
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (count == max)
+            {
+                break;
+            }
+
+            builder.Append(rune.Value == 0 ? Rune.ReplacementChar : rune);
+            count++;
+        }
+
+        return builder.ToString();
+    }
 }

@@ -192,6 +192,30 @@ public sealed class AuditWriterTests
         Assert.Empty(await T04Data.RowsAsync(_db.Admin(), objectId: successObject));
     }
 
+    [Theory(DisplayName = "AT-M1-08 F-13 long object ids and actor names are cut on a character boundary (no split surrogate pair), counted as PostgreSQL counts characters")]
+    [InlineData(99, 100)]
+    [InlineData(100, 100)]
+    [InlineData(150, 100)]
+    public async Task TruncationKeepsSurrogatePairsWhole(int letters, int expectedLength)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var company = await TestData.CompanyAsync(_db.App());
+        var actor = Guid.CreateVersion7();
+        var objectId = new string('q', letters) + "\U0001F600";
+        var actorDisplay = new string('a', 199) + "\U0001F600" + "z";
+        await using var host = new CrmHost(_db.App());
+        using var scope = T04Data.Scope(host, company);
+
+        await scope.ServiceProvider.GetRequiredService<IAuditWriter>().AppendAsync(
+            new AuditEntry("t04.test.truncated", AuditOutcomes.Success, actor, actorDisplay, company, "test", objectId),
+            ct);
+
+        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), actorId: actor));
+        Assert.Equal(expectedLength, row.ObjectId!.EnumerateRunes().Count());
+        Assert.Equal(letters < 100 ? objectId : new string('q', 100), row.ObjectId);
+        Assert.Equal(new string('a', 199) + "\U0001F600", row.ActorDisplay);
+    }
+
     private static AuditEntry Entry(Guid company, string objectId) =>
         new("t04.test.changed", AuditOutcomes.Success, Guid.CreateVersion7(), "t04.writer@demo.alias.example", company, "test", objectId);
 }
