@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Alias.Core.Companies;
 using Alias.Crm.Host.Database;
 using Microsoft.EntityFrameworkCore;
@@ -71,7 +72,51 @@ public sealed class CompanyQueryFilterTests
         return result;
     }
 
+    /// <summary>
+    /// True when the entity (or a base type) has a company filter (code review round 2 N-3): a lambda that compares the
+    /// entity's own <c>CompanyId</c> with the context's <c>ScopedCompanyId</c> and also reads <c>CompanyScopeEnforced</c>,
+    /// not merely any filter (a soft-delete filter alone does not count).
+    /// </summary>
     private static bool HasQueryFilter(IReadOnlyEntityType entity) =>
-        entity.GetDeclaredQueryFilters().Any(filter => filter.Expression is not null)
+        entity.GetDeclaredQueryFilters().Any(filter => filter.Expression is { } expression && IsCompanyFilter(expression))
         || (entity.BaseType is { } baseType && HasQueryFilter(baseType));
+
+    private static bool IsCompanyFilter(LambdaExpression filter)
+    {
+        var members = new MemberCollector();
+        members.Visit(filter.Body);
+        var parameter = filter.Parameters.Single();
+        var comparesOwnCompanyId = members.Members.Any(m =>
+            m.Member.Name == nameof(ICompanyOwned.CompanyId) && m.Expression == parameter);
+        var readsScope = members.Members.Any(m => m.Member.Name == "ScopedCompanyId" && m.Expression is ConstantExpression);
+        var readsEnforcement = members.Members.Any(m => m.Member.Name == "CompanyScopeEnforced" && m.Expression is ConstantExpression);
+        return comparesOwnCompanyId && readsScope && readsEnforcement;
+    }
+
+    [Fact(DisplayName = "AT-M1-16 architecture N-3 the filter check recognises the company filter and rejects an unrelated filter")]
+    public void FilterCheckRecognisesTheCompanyFilterOnly()
+    {
+        Expression<Func<FilterProbe, bool>> unrelated = e => e.Name != null;
+        Assert.False(IsCompanyFilter(unrelated));
+        Assert.All(
+            CompanyOwnedEntities().Where(e => !AllowList.Contains(e.Name, StringComparer.Ordinal)),
+            e => Assert.True(e.HasFilter, $"{e.Module}: {e.Name} has no company filter"));
+    }
+
+    /// <summary>Type of the negative-control filter lambda.</summary>
+    private sealed class FilterProbe
+    {
+        public string? Name { get; set; }
+    }
+
+    private sealed class MemberCollector : ExpressionVisitor
+    {
+        public List<MemberExpression> Members { get; } = new();
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            Members.Add(node);
+            return base.VisitMember(node);
+        }
+    }
 }

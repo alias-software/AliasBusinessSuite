@@ -111,6 +111,28 @@ public sealed class HostStartupSafetyExtendedTests
         }
     }
 
+    // T03 follow-up N-1 (implemented in T04, QA probe made permanent): only schemas whose name starts with "pg_" are
+    // system schemas; a schema named pgx…, pg1… or PG_… is an ordinary schema and CREATE on it must be refused.
+    [Theory(DisplayName = "AT-M1-18 N-1 host refuses CREATE on a schema whose name starts with pg but not with pg_")]
+    [InlineData("pgxqa")]
+    [InlineData("pg1qa")]
+    [InlineData("PG_qa")]
+    public async Task HostRefusesCreateOnPgLikeSchema(string schema)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "create"));
+        try
+        {
+            await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "grant"));
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "CREATE on schema");
+            Assert.Contains(schema, messages, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "drop"));
+        }
+    }
+
     [Theory(DisplayName = "AT-M1-18 host refuses to start when alias_app has CREATE or TEMPORARY on the database")]
     [InlineData("CREATE")]
     [InlineData("TEMPORARY")]
@@ -212,6 +234,20 @@ public sealed class HostStartupSafetyExtendedTests
         ("public", true) => "GRANT CREATE ON SCHEMA public TO alias_app",
         ("public", false) => "REVOKE CREATE ON SCHEMA public FROM alias_app",
         _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "Unknown schema."),
+    };
+
+    private static string PgLikeSchema(string schema, string step) => (schema, step) switch
+    {
+        ("pgxqa", "create") => "CREATE SCHEMA pgxqa",
+        ("pgxqa", "grant") => "GRANT CREATE ON SCHEMA pgxqa TO alias_app",
+        ("pgxqa", "drop") => "DROP SCHEMA pgxqa CASCADE",
+        ("pg1qa", "create") => "CREATE SCHEMA pg1qa",
+        ("pg1qa", "grant") => "GRANT CREATE ON SCHEMA pg1qa TO alias_app",
+        ("pg1qa", "drop") => "DROP SCHEMA pg1qa CASCADE",
+        ("PG_qa", "create") => "CREATE SCHEMA \"PG_qa\"",
+        ("PG_qa", "grant") => "GRANT CREATE ON SCHEMA \"PG_qa\" TO alias_app",
+        ("PG_qa", "drop") => "DROP SCHEMA \"PG_qa\" CASCADE",
+        _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "Unknown probe schema."),
     };
 
     private static string DatabaseGrant(string privilege, bool grant) => (privilege, grant) switch
