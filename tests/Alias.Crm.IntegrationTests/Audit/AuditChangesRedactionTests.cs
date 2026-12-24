@@ -129,6 +129,45 @@ public sealed class AuditChangesRedactionTests
         Assert.False(json.TryGetProperty("truncated", out _));
     }
 
+    [Fact(DisplayName = "AT-M1-08 L-2 doubles of 1e300 and 1e-300 in 20 fields do not bypass the cap: octet_length(changes::text) <= 8192")]
+    public async Task HugeAndTinyDoublesStayWithinTheCap()
+    {
+        var objectId = "t04-doubles-" + Guid.CreateVersion7().ToString("N");
+        var fields = Enumerable.Range(0, 20)
+            .Select(i => new AuditFieldChange("ratio_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300))
+            .ToArray();
+
+        await AppendAsync(objectId, fields);
+
+        var stored = await Sql.ScalarAsync<int>(
+            _db.Admin(),
+            "SELECT octet_length(changes::text) FROM core.audit_events WHERE object_id = @object",
+            ("object", objectId));
+        Assert.True(stored <= T04Contract.MaxChangesBytes, $"stored changes are {stored} bytes, cap {T04Contract.MaxChangesBytes}");
+        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
+        Assert.True(T04Data.ParseObject(row.Changes).GetProperty("truncated").GetBoolean());
+    }
+
+    [Fact(DisplayName = "AT-M1-08 F-04 / F-06 a Plain field named like a secret (normalised) is redacted, one named like personal data stores changed true")]
+    public async Task NormalisedNameSafetyNets()
+    {
+        var marker = string.Concat("valeur-", "nommee-", Guid.NewGuid().ToString("N")[..8]);
+        var changes = await StoredChangesAsync(
+            new AuditFieldChange("User-PWD", marker + "-a", marker + "-b", AuditFieldClassification.Plain),
+            new AuditFieldChange("contact_email", marker + "-c", marker + "-d", AuditFieldClassification.Plain),
+            new AuditFieldChange("Mobile.Number", marker + "-e", marker + "-f", AuditFieldClassification.Plain));
+
+        var json = T04Data.ParseObject(changes);
+        AssertRedacted(json, "User-PWD");
+        foreach (var field in new[] { "contact_email", "Mobile.Number" })
+        {
+            var property = Assert.Single(json.GetProperty(field).EnumerateObject());
+            Assert.Equal("changed", property.Name);
+        }
+
+        Assert.DoesNotContain(marker, changes, StringComparison.Ordinal);
+    }
+
     [Fact(DisplayName = "AT-M1-08 an entry without changes stores SQL NULL in changes")]
     public async Task NoChangesStoresNull()
     {

@@ -11,19 +11,25 @@ namespace Alias.Core.AspNetCore.Audit;
 /// <list type="bullet">
 /// <item><c>{ "&lt;field&gt;": { "before": v, "after": v } }</c> for <see cref="AuditFieldClassification.Plain"/>;</item>
 /// <item><see cref="AuditFieldClassification.Secret"/> → both values <see cref="Redacted"/> (the value never reaches the row);</item>
-/// <item>safety net: a field whose name contains one of <see cref="SecretNameFragments"/> (case-insensitive) is redacted
-/// like a secret whatever its classification, including <c>Personal</c>;</item>
+/// <item>secret safety net (<see cref="IsSecretName"/>): a field whose normalised name contains one of
+/// <see cref="SecretNameFragments"/>, or has one of <see cref="SecretNameWords"/> as a whole word, is redacted like a secret
+/// whatever its classification, including <c>Personal</c>;</item>
 /// <item><see cref="AuditFieldClassification.Personal"/> → <c>{ "changed": true }</c> without values (interim rule, owner
-/// and legal review to confirm: D-12, PP-06, PP-08);</item>
-/// <item>when the stored text (PostgreSQL <c>jsonb</c> output, measured by <see cref="StoredSize"/>) would exceed
-/// <see cref="MaxBytes"/> UTF-8 bytes, every value is dropped: <c>{ "truncated": true, "fields": [names] }</c>; if even the
-/// names do not fit, the trailing names are dropped and <c>"omittedFields"</c> gives their number;</item>
+/// and legal review to confirm: D-12, PP-06, PP-08); personal safety net (<see cref="IsPersonalName"/>): a field marked
+/// <c>Plain</c> whose normalised name contains <c>email</c>, <c>phone</c> or <c>mobile</c>, or has the word <c>tel</c>, is
+/// stored the same way (the secret safety net still wins);</item>
+/// <item>when the stored text (PostgreSQL <c>jsonb</c> output, measured by <see cref="StoredSize"/>, numbers in the fixed
+/// notation of <c>numeric</c>) would exceed <see cref="MaxBytes"/> UTF-8 bytes, every value is dropped:
+/// <c>{ "truncated": true, "fields": [names] }</c>; if even the names do not fit, the trailing names are dropped and
+/// <c>"omittedFields"</c> gives their number;</item>
 /// <item>no changes → null (SQL NULL).</item>
 /// </list>
-/// Values are written as JSON primitives: strings, booleans and numbers as such, <see cref="Guid"/> as <c>D</c> text,
-/// dates in ISO 8601 (round-trip), enums by name, anything else as its invariant-culture text; an object graph is never
-/// walked. U+0000 (refused by <c>jsonb</c>) and unpaired surrogates are replaced by U+FFFD. Field names must be unique and
-/// not blank.
+/// Values must be scalars (fail closed: any other type → <see cref="ArgumentException"/>, whatever the classification, so
+/// an object graph is never walked nor printed): <see cref="string"/>, <see cref="bool"/>, the integer types,
+/// <see cref="decimal"/>, <see cref="double"/> and <see cref="float"/> (a non-finite one as its text), <see cref="Guid"/>
+/// (<c>D</c> text), <see cref="DateTimeOffset"/>, <see cref="DateTime"/>, <see cref="DateOnly"/> and <see cref="TimeOnly"/>
+/// (ISO 8601 round-trip text) and enums (by name). U+0000 (refused by <c>jsonb</c>) and unpaired surrogates are replaced by
+/// U+FFFD. Field names must be unique and not blank. Names are normalised for both safety nets by <see cref="NameWords"/>.
 /// </summary>
 internal static class AuditChangesSerializer
 {
@@ -32,9 +38,28 @@ internal static class AuditChangesSerializer
     /// <summary>Largest stored <c>changes</c> document, in UTF-8 bytes of its <c>jsonb</c> text.</summary>
     public const int MaxBytes = 8 * 1024;
 
-    /// <summary>Field-name fragments that are always redacted (lead decision, T04 item 3).</summary>
-    public static IReadOnlyList<string> SecretNameFragments { get; } =
-        new[] { "password", "secret", "token", "credential", "apikey", "api_key", "connectionstring" };
+    /// <summary>
+    /// Fragments of a normalised field name (<see cref="NameWords"/> joined) that are always redacted (lead decision, T04
+    /// item 3; security review round 2 F-04). <c>api_key</c>, <c>private-key</c> or <c>Connection.String</c> normalise to
+    /// the fragments below.
+    /// </summary>
+    public static IReadOnlyList<string> SecretNameFragments { get; } = new[]
+    {
+        "password", "passwd", "pwd", "passphrase", "secret", "token", "credential", "apikey", "privatekey",
+        "connectionstring", "connstr", "securitystamp", "cookie", "authorization", "session", "pincode",
+    };
+
+    /// <summary>
+    /// Short secret names that match only as a whole word of the field name (<c>pin</c>, <c>card_pin</c>, <c>otpCode</c>),
+    /// so that <c>shipping</c> or <c>footprint</c> are not redacted.
+    /// </summary>
+    public static IReadOnlyList<string> SecretNameWords { get; } = new[] { "pin", "otp", "totp", "hotp" };
+
+    /// <summary>Fragments of a normalised field name that mark personal data (security review round 2 F-06).</summary>
+    public static IReadOnlyList<string> PersonalNameFragments { get; } = new[] { "email", "phone", "mobile" };
+
+    /// <summary>Short personal names that match only as a whole word (<c>tel</c>, not <c>hotel</c>).</summary>
+    public static IReadOnlyList<string> PersonalNameWords { get; } = new[] { "tel" };
 
     public static string? Serialize(IReadOnlyList<AuditFieldChange>? changes)
     {
@@ -51,6 +76,13 @@ internal static class AuditChangesSerializer
             if (!names.Add(change.Field))
             {
                 throw new ArgumentException($"Audit field '{change.Field}' appears more than once.", nameof(changes));
+            }
+
+            if (!IsScalar(change.Before) || !IsScalar(change.After))
+            {
+                throw new ArgumentException(
+                    $"Audit field '{change.Field}' has a value that is not a supported scalar type.",
+                    nameof(changes));
             }
         }
 
@@ -76,11 +108,54 @@ internal static class AuditChangesSerializer
         writer.WriteEndObject();
     });
 
-    /// <summary>True when the field name matches the secret safety net.</summary>
-    public static bool IsSecretName(string field)
+    /// <summary>True when the field name matches the secret safety net (normalised, see <see cref="NameWords"/>).</summary>
+    public static bool IsSecretName(string field) => Matches(field, SecretNameFragments, SecretNameWords);
+
+    /// <summary>True when the field name matches the personal-data safety net (normalised, see <see cref="NameWords"/>).</summary>
+    public static bool IsPersonalName(string field) => Matches(field, PersonalNameFragments, PersonalNameWords);
+
+    /// <summary>
+    /// The lowercase words of a field name after NFKC normalisation: split at every character that is not a letter or a
+    /// digit (separators, punctuation and format characters such as U+200B or U+00AD are dropped), at lower-to-upper case
+    /// changes (<c>sessionId</c>) and between letters and digits. The safety nets match fragments on the words joined, and
+    /// short names on whole words.
+    /// </summary>
+    public static IReadOnlyList<string> NameWords(string field)
     {
         ArgumentNullException.ThrowIfNull(field);
-        return SecretNameFragments.Any(fragment => field.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+        var normalized = Clean(field).Normalize(NormalizationForm.FormKC);
+        var words = new List<string>();
+        var word = new StringBuilder();
+        var previous = UnicodeCategory.OtherNotAssigned;
+        foreach (var character in normalized)
+        {
+            var category = char.GetUnicodeCategory(character);
+            if (!char.IsLetterOrDigit(character))
+            {
+                if (category is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark)
+                {
+                    continue; // invisible: joins its neighbours ("pass\u200Bword" is "password").
+                }
+
+                Flush(words, word);
+                previous = UnicodeCategory.OtherNotAssigned;
+                continue;
+            }
+
+            var boundary = word.Length > 0
+                && ((previous == UnicodeCategory.LowercaseLetter && category == UnicodeCategory.UppercaseLetter)
+                    || (IsDigitCategory(category) != IsDigitCategory(previous)));
+            if (boundary)
+            {
+                Flush(words, word);
+            }
+
+            word.Append(char.ToLowerInvariant(character));
+            previous = category;
+        }
+
+        Flush(words, word);
+        return words;
     }
 
     /// <summary>
@@ -123,9 +198,49 @@ internal static class AuditChangesSerializer
 
             case JsonValueKind.String:
                 return StringSize(element.GetString()!);
+            case JsonValueKind.Number:
+                return NumericSize(element.GetRawText());
             default:
                 return Encoding.UTF8.GetByteCount(element.GetRawText());
         }
+    }
+
+    /// <summary>
+    /// Length of a JSON number as PostgreSQL prints the <c>numeric</c> inside <c>jsonb</c>: fixed notation, no exponent,
+    /// display scale = fraction digits minus exponent (so <c>1E+300</c> prints 301 digits and <c>1E-300</c> 302
+    /// characters). An upper bound for a negative zero (printed without its sign).
+    /// </summary>
+    private static int NumericSize(string number)
+    {
+        var text = number.AsSpan();
+        var size = 0;
+        if (text.Length > 0 && text[0] == '-')
+        {
+            size = 1;
+            text = text[1..];
+        }
+
+        var exponent = 0;
+        var e = text.IndexOfAny('e', 'E');
+        if (e >= 0)
+        {
+            exponent = int.Parse(text[(e + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            text = text[..e];
+        }
+
+        var point = text.IndexOf('.');
+        var integer = point >= 0 ? text[..point] : text;
+        var fraction = point >= 0 ? text[(point + 1)..] : ReadOnlySpan<char>.Empty;
+
+        // Integer part once the exponent moves the decimal point: the digits before it (zero-padded), leading zeros
+        // removed, at least "0".
+        var mantissa = string.Concat(integer, fraction);
+        var pointAt = integer.Length + exponent;
+        var head = mantissa.AsSpan(0, Math.Clamp(pointAt, 0, mantissa.Length));
+        var leadingZeros = head.Length - head.TrimStart('0').Length;
+        var integerDigits = pointAt <= 0 || leadingZeros == head.Length ? 1 : pointAt - leadingZeros;
+        var scale = Math.Max(0, fraction.Length - exponent);
+        return size + integerDigits + (scale > 0 ? 1 + scale : 0);
     }
 
     /// <summary>Size of a JSON string literal in PostgreSQL's <c>jsonb</c> output (<c>escape_json</c>).</summary>
@@ -153,7 +268,7 @@ internal static class AuditChangesSerializer
             writer.WriteString("before", Redacted);
             writer.WriteString("after", Redacted);
         }
-        else if (change.Classification == AuditFieldClassification.Personal)
+        else if (change.Classification == AuditFieldClassification.Personal || IsPersonalName(change.Field))
         {
             writer.WriteBoolean("changed", true);
         }
@@ -193,6 +308,9 @@ internal static class AuditChangesSerializer
             case DateOnly date:
                 writer.WriteStringValue(date.ToString("O", CultureInfo.InvariantCulture));
                 break;
+            case TimeOnly time:
+                writer.WriteStringValue(time.ToString("O", CultureInfo.InvariantCulture));
+                break;
             case Enum enumValue:
                 writer.WriteStringValue(enumValue.ToString());
                 break;
@@ -211,9 +329,38 @@ internal static class AuditChangesSerializer
             case uint or ulong:
                 writer.WriteNumberValue(Convert.ToUInt64(value, CultureInfo.InvariantCulture));
                 break;
-            default:
-                writer.WriteStringValue(Clean(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty));
+            case double or float:
+                // Not finite: NaN and infinities are not JSON numbers.
+                writer.WriteStringValue(Convert.ToString(value, CultureInfo.InvariantCulture));
                 break;
+            default:
+                // Unreachable: Serialize refuses non-scalar values first (IsScalar).
+                throw new ArgumentException("Unsupported audit value type.", nameof(value));
+        }
+    }
+
+    /// <summary>The value types written by <see cref="WriteValue"/> (L-1: anything else is refused).</summary>
+    private static bool IsScalar(object? value) => value is null
+        or string or bool or Guid or DateTimeOffset or DateTime or DateOnly or TimeOnly or Enum
+        or decimal or double or float or int or long or short or byte or sbyte or ushort or uint or ulong;
+
+    private static bool Matches(string field, IReadOnlyList<string> fragments, IReadOnlyList<string> wholeWords)
+    {
+        var words = NameWords(field);
+        var joined = string.Concat(words);
+        return fragments.Any(fragment => joined.Contains(fragment, StringComparison.Ordinal))
+            || words.Any(word => wholeWords.Contains(word, StringComparer.Ordinal));
+    }
+
+    private static bool IsDigitCategory(UnicodeCategory category) =>
+        category is UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber;
+
+    private static void Flush(List<string> words, StringBuilder word)
+    {
+        if (word.Length > 0)
+        {
+            words.Add(word.ToString());
+            word.Clear();
         }
     }
 

@@ -192,6 +192,173 @@ public sealed class AuditChangesSerializerTests
         Assert.Equal("c\uFFFDd", json.GetProperty("name").GetProperty("after").GetString());
     }
 
+    [Fact(DisplayName = "AT-M1-08 unit L-1: a value outside the listed scalar types is refused (fail closed), whatever the classification")]
+    public void NonScalarValuesAreRefused()
+    {
+        var values = new object[]
+        {
+            new object(),
+            new[] { 1, 2 },
+            new List<string> { "a" },
+            new Dictionary<string, string> { { "k", "v" } },
+            new Uri("https://demo.alias.example/"),
+            TimeSpan.FromMinutes(5),
+            new AuditFieldChange("nested", "a", "b"),
+        };
+
+        foreach (var value in values)
+        {
+            foreach (var classification in Enum.GetValues<AuditFieldClassification>())
+            {
+                var exception = Assert.Throws<ArgumentException>(() =>
+                    AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, value, classification) }));
+                Assert.Contains("notes", exception.Message, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-08 unit L-1: every listed scalar type is accepted")]
+    public void ListedScalarsAreAccepted()
+    {
+        var values = new object?[]
+        {
+            null, "texte", true, Guid.CreateVersion7(), DateTimeOffset.UnixEpoch, DateTime.UnixEpoch, new DateOnly(2026, 12, 1),
+            new TimeOnly(9, 30), AuditFieldClassification.Secret, 1.5m, 1.5d, 1.5f, 1, 1L, (short)1, (byte)1, (sbyte)1, (ushort)1,
+            1u, 1ul,
+        };
+
+        var changes = values.Select((value, i) => new AuditFieldChange("f" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), null, value)).ToArray();
+
+        Assert.Equal(values.Length, Parse(AuditChangesSerializer.Serialize(changes)).EnumerateObject().Count());
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit L-2: a number is measured as PostgreSQL prints numeric (fixed notation, no exponent)")]
+    [InlineData("1E+300", 301)]
+    [InlineData("1e300", 301)]
+    [InlineData("1E-300", 302)]
+    [InlineData("-1.5E-3", 7)]
+    [InlineData("1.25E+2", 3)]
+    [InlineData("10.50", 5)]
+    [InlineData("0", 1)]
+    [InlineData("-12", 3)]
+    public void NumbersAreMeasuredInFixedNotation(string number, int expected)
+    {
+        Assert.Equal(expected, AuditChangesSerializer.StoredSize(number));
+    }
+
+    [Fact(DisplayName = "AT-M1-08 unit L-2: 20 fields of 1e300 and 1e-300 doubles and floats do not bypass the 8 KB cap")]
+    public void HugeAndTinyDoublesAreCapped()
+    {
+        var changes = Enumerable.Range(0, 20)
+            .Select(i => new AuditFieldChange("d" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300))
+            .ToArray();
+
+        var text = AuditChangesSerializer.Serialize(changes)!;
+
+        Assert.True(AuditChangesSerializer.StoredSize(text) <= AuditChangesSerializer.MaxBytes);
+        Assert.True(Parse(text).GetProperty("truncated").GetBoolean());
+
+        // A float is measured the same way: 3e38 prints 39 digits, 1e-38 prints 40 characters.
+        var single = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("f", 3e38f, 1e-38f) })!;
+        Assert.Equal(
+            AuditChangesSerializer.StoredSize("""{"f":{"before":null,"after":null}}""") - 8 + 39 + 40,
+            AuditChangesSerializer.StoredSize(single));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit F-04: the safety net matches normalised names (NFKC, lowercase, separators and format characters stripped) and the extended list")]
+    [InlineData("pwd")]
+    [InlineData("user_pwd")]
+    [InlineData("passwd")]
+    [InlineData("Passphrase")]
+    [InlineData("private_key")]
+    [InlineData("PrivateKey")]
+    [InlineData("otp")]
+    [InlineData("otp_code")]
+    [InlineData("PIN")]
+    [InlineData("card_pin")]
+    [InlineData("pinCode")]
+    [InlineData("SecurityStamp")]
+    [InlineData("security_stamp")]
+    [InlineData("cookie")]
+    [InlineData("Authorization")]
+    [InlineData("session_id")]
+    [InlineData("SessionId")]
+    [InlineData("api-key")]
+    [InlineData("API.Key")]
+    [InlineData("x_api_key")]
+    [InlineData("connection_string")]
+    [InlineData("Connection-String")]
+    [InlineData("connstr")]
+    [InlineData("ｐａｓｓｗｏｒｄ")]
+    [InlineData("pass​word")]
+    [InlineData("pass­word")]
+    [InlineData("SECRET")]
+    public void NormalisedSafetyNet(string field)
+    {
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+
+        Assert.True(AuditChangesSerializer.IsSecretName(field));
+        Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit F-04: short fragments (pin, otp) match whole words only")]
+    [InlineData("shipping")]
+    [InlineData("mapping_id")]
+    [InlineData("footprint")]
+    [InlineData("opinion")]
+    [InlineData("spinner")]
+    public void ShortFragmentsMatchWholeWordsOnly(string field)
+    {
+        Assert.False(AuditChangesSerializer.IsSecretName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit F-06: a Plain field whose normalised name is personal (email, phone, mobile, tel) stores { changed: true }")]
+    [InlineData("email")]
+    [InlineData("E-Mail")]
+    [InlineData("contact_email")]
+    [InlineData("phone")]
+    [InlineData("phone_2")]
+    [InlineData("MobileNumber")]
+    [InlineData("tel")]
+    [InlineData("tel_fixe")]
+    [InlineData("téléphone")]
+    public void PersonalNameSafetyNet(string field)
+    {
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+
+        var property = Assert.Single(Parse(text).GetProperty(field).EnumerateObject());
+        Assert.Equal("changed", property.Name);
+        Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
+        Assert.True(AuditChangesSerializer.IsPersonalName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit F-06: names that only contain tel inside a word are not personal")]
+    [InlineData("hotel_name")]
+    [InlineData("satellite")]
+    [InlineData("name")]
+    public void TelMatchesWholeWordsOnly(string field)
+    {
+        Assert.False(AuditChangesSerializer.IsPersonalName(field));
+    }
+
+    [Fact(DisplayName = "AT-M1-08 unit F-06: the secret safety net wins over the personal one")]
+    public void SecretWinsOverPersonalName()
+    {
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("email_token", Hidden + "-a", Hidden + "-b") });
+
+        AssertRedacted(Parse(text), "email_token");
+    }
+
+    [Fact(DisplayName = "AT-M1-08 unit F-05: AuditFieldChange.ToString prints neither Before nor After")]
+    public void FieldChangeToStringHidesValues()
+    {
+        var text = new AuditFieldChange("notes", Hidden + "-a", Hidden + "-b", AuditFieldClassification.Secret).ToString();
+
+        Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
+        Assert.Contains("notes", text, StringComparison.Ordinal);
+        Assert.Contains("Secret", text, StringComparison.Ordinal);
+    }
+
     private static JsonElement Parse(string? json)
     {
         Assert.NotNull(json);
