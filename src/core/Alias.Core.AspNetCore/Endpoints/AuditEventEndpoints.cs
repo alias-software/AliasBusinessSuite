@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
@@ -31,6 +32,7 @@ public sealed record AuditEventPage(IReadOnlyList<AuditEventItem> Items, int Pag
 
 /// <summary>
 /// Audit read API (ADR-0006 "Audit access", ADR-0008, T04 brief item 9): <c>GET core/audit-events?objectId=&amp;page=&amp;pageSize=</c>.
+/// <c>objectId</c>: one value of at most 100 characters without control or format characters (F-07).
 /// </summary>
 public static class AuditEventEndpoints
 {
@@ -85,7 +87,7 @@ public static class AuditEventEndpoints
         }
 
         var objectIds = query["objectId"];
-        if (objectIds.Count > 1 || objectIds.ToString().Length > ObjectIdMax)
+        if (objectIds.Count > 1 || objectIds.ToString().Length > ObjectIdMax || HasControlOrFormat(objectIds.ToString()))
         {
             return Problems.ValidationFailed("objectId", "validation.object_id");
         }
@@ -146,6 +148,25 @@ public static class AuditEventEndpoints
         command.CommandText = "SELECT set_config('app.company_id', @company, true)";
         command.Parameters.Add(new NpgsqlParameter<string>("company", companyId.ToString("D")));
         await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// True when <paramref name="value"/> holds a control (Unicode Cc, including U+0000) or format (Cf: zero-width
+    /// characters, bidirectional overrides, BOM, soft hyphen) character, or an unpaired surrogate: such a filter cannot
+    /// match a stored object id and would be written to the read row (security review round 2 F-07).
+    /// </summary>
+    internal static bool HasControlOrFormat(string value)
+    {
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (rune == Rune.ReplacementChar
+                || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool TryReadInt(StringValues values, int fallback, out int value)
