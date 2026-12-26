@@ -1,6 +1,6 @@
 # M1 · T09b handover: web backlog
 
-- Date: 2026-12-26 · Branch: `m1/09b-web-backlog` on e7257e7 (T05 and T06b). **Committed locally, not pushed.** Agent: `frontend-ui`.
+- Date: 2026-12-26 · Branch: `m1/09b-web-backlog` rebased by the lead onto `main` 76e5e05 (with D-40). Agent: `frontend-ui`.
 - Only `web/`, `docs/design/TOKENS.md` and this file changed. No new dependency, screen, API contract, `openapi/`, .NET or CI change.
 
 ## Items
@@ -28,7 +28,7 @@
 - `validation.page_size` and `validation.object_id` still give the generic text (not in the brief).
 
 ### 3. Character rules
-- `unicode-text.ts` and `account-rules.ts` follow `UnicodeText.cs` and `AccountRules.cs`: same normalisation, order, code-point lengths and .NET white space.
+- `unicode-text.ts` and `account-rules.ts` follow `UnicodeText.cs` and `AccountRules.cs`: same normalisation, order, code-point lengths and .NET white space. One exception since D-40: the server puts a code in NFC before it counts 30 characters, the form does not yet (R2-1).
 - `account-characters.test.ts` reads the characters and names from `AccountFormatCharacterTests.cs`. A case added there runs in the web tests too, and a renamed list fails them. Which list applies to which field, and the character cases of `AccountRulesTests.cs`, are copied by hand.
 - The country is now normalised as on the server: `ma` becomes `MA`, blank becomes the default. Two web tests that expected a refusal changed.
 - Limit: the categories come from the browser's Unicode version. A format character newer than the browser is refused by the server only.
@@ -39,7 +39,7 @@
 
 ### 5. Large text and 320 px
 - The header controls take a second row when the brand would be too narrow. Buttons wrap instead of leaving the screen. A side sheet that is too short scrolls as a whole; before, its fields could not be reached.
-- New breakpoint `2xs` (16rem), reached only with large text: the decorative monogram of the sheet is hidden, paddings are smaller, badges wrap.
+- New breakpoint `2xs` (16rem), reached only with large text: the decorative monogram of the sheet is hidden, paddings are smaller. Badges wrap at every width since fix round 1.
 - Phone cards show the full account name and city, wrapped, at every text size. This is a small visible change.
 - Limit: at 200 % on a 320 px screen, the placeholder of the search is cut. Its accessible label is complete.
 
@@ -100,4 +100,10 @@ Chromium, fake API, fr and ar. The runs of the first round were not repeated.
 - Scroll lock at 390 and 1440 px, on a production build with the host's CSP header set by the test: without the rule, dragging the scrollbar scrolls the page behind the sheet; with it, the page stays at 0 and the header, content and search field do not move. The same holds without the CSP. The page scrolls again after closing.
 
 ### Not verified
-The refused idempotency key in a browser (unit tests only). Firefox, Safari, a real phone and a screen reader; the real host; the .NET side (no .NET test was run, as asked); `scripts/ci.sh`; the code review.
+The refused idempotency key in a browser (unit tests only). Firefox, Safari, a real phone and a screen reader; the real host; the .NET side (no .NET test was run, as asked); `scripts/ci.sh`.
+
+## Re-review and backlog
+Code re-review at ee0ea0b: **APPROVE WITH NITS**, CR-1 and CR-2 closed, no sequence found that creates a duplicate account. Backlog:
+- R2-1 (Low): put the code in NFC in `normalizeAccountDraft` before its length is checked, with a test.
+- R2-2 (Nit): `?search=<too long>&page=99` loses the message, because the redirect drops the search.
+- R2-3 (Nit): skip NFC above 400 code points in `accountSearchError`, as the server does.
