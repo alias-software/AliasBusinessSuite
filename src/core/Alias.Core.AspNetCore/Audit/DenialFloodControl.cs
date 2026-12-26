@@ -57,7 +57,10 @@ internal readonly record struct AggregateKey(string Action, string Actor, Guid? 
 /// <item>Two pools, authenticated and system actors, and anonymous actors, each of at most
 /// <see cref="DenialFloodControlOptions.MaxPartitions"/> keys. When a pool is full, partitions idle for a whole window
 /// are swept (at most once per window); if it is still full, further keys of that pool share one limiter per action and
-/// a warning is logged once each time the pool enters this overflow mode (EventId 4103).</item>
+/// a warning is logged once each time the pool enters this overflow mode (EventId 4103). The aggregates are bounded the
+/// same way: a key with a company or a target whose aggregate finds no slot after the sweep also goes to that per-action
+/// limiter (never to an uncapped partition). A key whose aggregate is spent still marks its partition as used, so the
+/// sweep does not drop it while the aggregate stays alive.</item>
 /// </list>
 /// Single-host state (singleton), not shared between processes. Success rows never pass through here. Residuals
 /// (handover): an actor rotating names gets each name's first denials written until its aggregate is spent, then nothing
@@ -125,18 +128,27 @@ internal sealed class DenialFloodControl : IDisposable
             return PartitionFor(pool, key).Decide(use, out suppressed);
         }
 
-        // The actor's aggregate ceiling for this company: once spent, one throttled row for the window, then nothing.
+        // The actor's aggregate ceiling for this company. No aggregate slot left after the sweep: the key has no ceiling of
+        // its own, so it shares the pool's per-action overflow limiter (P-01), never a fresh uncapped partition.
         var aggregate = AggregateFor(pool, key);
-        if (aggregate?.WhenSpent(out suppressed) is { } spent)
+        if (aggregate is null)
         {
+            return OverflowFor(pool, key.Action).Decide(use, out suppressed);
+        }
+
+        // Once spent: one throttled row for the window, then nothing. The key's partition still counts as used, so it is
+        // not swept as idle while its aggregate stays alive.
+        if (aggregate.WhenSpent(out suppressed) is { } spent)
+        {
+            if (pool.Partitions.TryGetValue(key, out var held))
+            {
+                held.Touch(use);
+            }
+
             return spent;
         }
 
         var decision = PartitionFor(pool, key).Decide(use, out suppressed);
-        if (aggregate is null)
-        {
-            return decision;
-        }
 
         // Only written denials consume the aggregate (a concurrent caller may have taken the last permit meanwhile).
         if (decision == DenialDecision.Write && !aggregate.TryConsume())
@@ -162,8 +174,8 @@ internal sealed class DenialFloodControl : IDisposable
 
     /// <summary>
     /// The (action, actor, company) aggregate limiter, created on first use. At most <see cref="DenialFloodControlOptions.MaxPartitions"/>
-    /// per pool (idle ones are swept with the partitions); null when the pool's aggregates are still full after the sweep
-    /// (the key then also falls into the per-action overflow limiter).
+    /// per pool (idle ones are swept with the partitions); null when the pool's aggregates are still full after the sweep:
+    /// the caller then sends the key to the pool's per-action overflow limiter (<see cref="OverflowFor"/>).
     /// </summary>
     private Aggregate? AggregateFor(Pool pool, DenialKey key)
     {
@@ -234,12 +246,21 @@ internal sealed class DenialFloodControl : IDisposable
             return stored;
         }
 
+        return OverflowFor(pool, key.Action);
+    }
+
+    /// <summary>
+    /// The pool's shared limiter for <paramref name="action"/>, used when the pool has no free partition or aggregate slot;
+    /// logs EventId 4103 once each time the pool enters overflow mode.
+    /// </summary>
+    private Partition OverflowFor(Pool pool, string action)
+    {
         if (Interlocked.Exchange(ref pool.InOverflow, 1) == 0)
         {
             LogOverflow(_logger, pool.Name, _options.MaxPartitions, null);
         }
 
-        return pool.Overflow.GetOrAdd(key.Action, static (_, options) => new Partition(options.PermitLimit, options.Window), _options);
+        return pool.Overflow.GetOrAdd(action, static (_, options) => new Partition(options.PermitLimit, options.Window), _options);
     }
 
     /// <summary>At the per-actor cap, drops the actor's least-recently-used partitions until a new key fits.</summary>
@@ -520,6 +541,13 @@ internal sealed class DenialFloodControl : IDisposable
         public long LastUse => Interlocked.Read(ref _lastUse);
 
         public TimeSpan IdleFor(long now) => Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastSeenTimestamp), now);
+
+        /// <summary>Records a use without a decision (its key's aggregate is spent): keeps the LRU order and the idle time.</summary>
+        public void Touch(long use)
+        {
+            Interlocked.Exchange(ref _lastUse, use);
+            Interlocked.Exchange(ref _lastSeenTimestamp, Stopwatch.GetTimestamp());
+        }
 
         public DenialDecision Decide(long use, out int suppressed)
         {

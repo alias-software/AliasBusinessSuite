@@ -349,6 +349,61 @@ public sealed class AuditClientIpAndFloodControlTests
         Assert.Contains("anonymous", overflow.Message, StringComparison.Ordinal);
     }
 
+    [Fact(DisplayName = "S-05 unit P-01: with the aggregate store full of spent, still-hit aggregates, a new actor rotating targets shares the per-action overflow limiter (rows bounded) and the spent actors' partitions are not swept")]
+    public async Task FullAggregateStoreSendsNewKeysToOverflow()
+    {
+        // QA repro (round 2 re-review, code L-A / security P-01 / QA S1). L-6: 2 s window with inconclusive guards.
+        var window = TimeSpan.FromSeconds(2);
+        var ct = TestContext.Current.CancellationToken;
+        var logger = new ListLogger();
+        using var control = new DenialFloodControl(
+            Options.Create(new DenialFloodControlOptions
+            {
+                PermitLimit = 1,
+                Window = window,
+                MaxPartitions = 2,
+                MaxPartitionsPerActor = 1,
+            }),
+            logger);
+        var a = new DenialKey("core.auth.login", "ip:10.0.1.0", null, "target-a", Anonymous: true);
+        var b = new DenialKey("core.auth.login", "ip:10.0.2.0", null, "target-b", Anonymous: true);
+
+        // Aggregate limit 1 x 1: A's and B's first written denial spends their aggregate; the next one is its throttled row.
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(DenialDecision.Write, control.Decide(a));
+        Assert.Equal(DenialDecision.Write, control.Decide(b));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(a));
+        Assert.Equal(DenialDecision.WriteThrottled, control.Decide(b));
+
+        // Keep hitting both for (almost) a window: their aggregates stay alive and spent.
+        while (started.Elapsed < window - TimeSpan.FromMilliseconds(300))
+        {
+            Assert.Equal(DenialDecision.Suppress, control.Decide(a));
+            Assert.Equal(DenialDecision.Suppress, control.Decide(b));
+            await Task.Delay(50, ct);
+        }
+
+        // Past the first window: A's and B's partitions were created a whole window ago; their aggregates were seen recently.
+        var remaining = window + TimeSpan.FromMilliseconds(200) - started.Elapsed;
+        if (remaining > TimeSpan.Zero)
+        {
+            await Task.Delay(remaining, ct);
+        }
+
+        var c = new DenialKey("core.auth.login", "ip:10.0.3.0", null, Anonymous: true);
+        var decisions = Enumerable.Range(0, 20)
+            .Select(i => control.Decide(c with { Target = "target-c-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) }))
+            .ToList();
+        Assert.True(
+            started.Elapsed < (2 * window) - TimeSpan.FromMilliseconds(400),
+            $"inconclusive: C ran at {started.Elapsed}, after A's and B's aggregates could be idle for a {window} window");
+
+        var written = decisions.Count(d => d is DenialDecision.Write or DenialDecision.WriteThrottled);
+        Assert.True(written <= 2, $"{written} rows written for C, at most PermitLimit + 1 = 2 (one overflow limiter per action)");
+        Assert.Equal(2, control.PartitionCount);
+        Assert.Single(logger.Entries, e => e.EventId.Id == 4103);
+    }
+
     [Fact(DisplayName = "S-05 unit N-1: the flood-control validation message names every constraint")]
     public void ValidationMessageNamesEveryConstraint()
     {
