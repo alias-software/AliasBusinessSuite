@@ -110,7 +110,15 @@ public sealed class SyncHttpAuditTests
         seen.AddRange(await Sql.ColumnAsync(
             _db.Admin(), "SELECT row_to_json(r)::text FROM core.idempotency_records r WHERE company_id = @c", ("c", s.Company)));
         seen.Add(s.Logs.AllText);
-        foreach (var form in new[] { s.Data.Credential, Uri.EscapeDataString(s.Data.Credential) })
+        var json = JsonEncodedText.Encode(s.Data.Credential).ToString();
+        var forms = new[]
+        {
+            s.Data.Credential,
+            Uri.EscapeDataString(s.Data.Credential),
+            json, // as System.Text.Json writes '+'
+            json.Replace("\\", "\\\\", StringComparison.Ordinal) // the same inside row_to_json
+        };
+        foreach (var form in forms)
         {
             Assert.DoesNotContain(seen, text => text.Contains(form, StringComparison.Ordinal));
         }
