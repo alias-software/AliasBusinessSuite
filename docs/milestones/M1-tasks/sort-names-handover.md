@@ -58,6 +58,32 @@ Branch `m1/sort-names`, rebased by the lead onto `main` 05844fd (with #31).
 - A dump and restore builds the index again by itself.
 - **After `pg_upgrade`, always run the `REINDEX INDEX` above, whatever the check says.** The index files are copied as they are, while the new cluster probably records the new ICU version, so the check can return no row for a stale index. From the review, not tested.
 
+## Open defect: the lookup by code can read a whole company (from this branch)
+
+Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157). **Not fixed: it needs a new migration, for the lead to decide.**
+
+**Cause.** The accounts API and the ERP port check that a code is free before they write. For a company that is missing from the statistics of `crm.accounts`, PostgreSQL expects one row and gives `ux_accounts_company_id_code` and `ix_accounts_company_id_name_id` the same cost. In the three bad cases below, it took the index that was created last. On `main` that is the code index, created by D-40. This branch creates the name index after it, so the name index wins and PostgreSQL reads every account of the company to compare the code. The answer stays right; only the time changes.
+
+**Measured** in a disposable PostgreSQL 18.6 with the migrated schema and autovacuum off. Each figure is one lookup of a free code, by the API and by the ERP port, second run. "Pages" are the 8 kB buffers read, all from memory. For `main`, the old index was built first and the code index last.
+
+| Accounts and statistics | `main` | This branch |
+|---|---|---|
+| 200,000 (one company of 180,000, twenty of 1,000), never analysed | not measured in this order | code index, 3 pages, 0.1 ms |
+| 215,000 (the same and one more company of 15,000), analysed | code index, 3 pages, under 0.1 ms | code index, 3 pages, under 0.1 ms |
+| 20,000 analysed, then a new company of 180,000 | code index, 3 pages, 0.05 ms | **name index, 182,654 pages, 128 to 454 ms** |
+| 1 account analysed, then a new company of 180,000 | code index, 3 pages, under 0.1 ms | **name index, 182,624 pages, 114 to 537 ms** |
+| 200,000 analysed, then a new company of 15,000 | code index, 3 pages, under 0.1 ms | **name index, about 15,200 pages, 3 to 19 ms** |
+
+- **When it happens:** the first ERP sync or import of a new company. Every new record is checked, so the cost grows with the square of the number of accounts.
+- **When it ends:** at the next `ANALYZE` of the table. By default autovacuum starts one after changes to 50 rows plus 10 % of the table. In the last case 15,000 new accounts out of 200,000 are not enough, so the state lasts until more rows change. This was seen in a container with autovacuum on: no `ANALYZE` followed within 15 s, with a check every 5 s.
+- **Lookup by id** has the same kind of tie, and this branch improves it. New company of 180,000: 181,634 pages on `main`, 4 here. New company of 15,000: 15,089 pages on `main`, 239 here.
+
+**Proposal, before the merge:** a new CRM migration that drops and creates `ux_accounts_company_id_code` again with the same definition, so that it is again the last one. Its `Down` must do the same, because rolling back `AccountNameOrder` creates the old name index last. With the code index rebuilt last, all three bad cases above went back to 3 pages and under 0.1 ms. The rebuild took 0.16 s for 215,000 accounts. A test with a new company added after `ANALYZE` should come with it.
+
+**Limits of that proposal:** it relies on how PostgreSQL breaks a tie, which is not documented. `REINDEX ... CONCURRENTLY` of the name index may change the order again (not tested); the plain `REINDEX` of the operator notes keeps it. Two sturdier options for later: a lower `autovacuum_analyze_scale_factor` on `crm.accounts`, or no check before the write, leaving the decision to the unique index alone.
+
+**Until it is fixed,** after a large first import run `ANALYZE crm.accounts;` as `alias_migrator` or the administrator.
+
 ## Results
 
 2026-12-26, code at fa7f6da (de7cb1e after the rebase, same `src` and `tests`).
@@ -72,6 +98,15 @@ Branch `m1/sort-names`, rebased by the lead onto `main` 05844fd (with #31).
 
 - **Query plan:** the test captures the query the endpoint sends and explains it with 2 × 3,000 accounts and default planner settings. The plan is an index scan on `ix_accounts_company_id_name_id` with a condition on `company_id`, and no sort.
 - **Version mismatch:** simulated in a disposable container by changing the recorded version. The warning, the check query, `REINDEX` and `REFRESH VERSION` behave as described above.
+
+### Plan test of the lookup by code (after PR #33)
+
+- **CI failure reproduced:** with `enable_seqscan = off` and the old test's query, PostgreSQL chose the name index on an empty table and on tables of 1, 5, 30, 300 and 1,000 accounts with codes, analysed or not. With 100 accounts it chose the code index.
+- **New test:** `AccountCodeIndexTests` has its own database, 2 × 3,000 accounts with codes, `ANALYZE` and default planner settings. It explains the queries that the accounts API and the ERP port really send. Reading the company instead costs 211 against about 8, so there is no tie.
+- **It still catches both mistakes** (throwaway changes, reverted): without the index filter, 1 of 1 failed; with the comparison under `pg_c_utf8`, 1 of 1 failed.
+- **It does not cover the open defect above:** its companies are in the statistics.
+- **Other plan tests:** only `AccountNameOrderTests`, which already has its own analysed database.
+- 8 targeted classes: 118 passed of 118. Release build: 0 warnings, 0 errors. `dotnet format --verify-no-changes`: exit 0. Semgrep (`p/csharp`, `alias.yml`) on the Database tests: 0 findings.
 
 Not run: the full suite (left to the lead), `scripts/ci.sh`, gitleaks, Trivy, web tests (no change in `web/`). Not tested: a real ICU upgrade, `pg_upgrade`, dump and restore, the check of the database collation.
 
