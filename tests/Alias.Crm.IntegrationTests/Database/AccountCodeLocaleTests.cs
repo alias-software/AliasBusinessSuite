@@ -50,12 +50,11 @@ public sealed class AccountCodeLocaleTests
             }
         }
 
-        foreach (var (label, first, second) in AccountCodeCases.Ambiguous)
+        foreach (var (label, first, second, sameCode) in AccountCodeCases.Special)
         {
-            if (await AccountCodeCases.DatabaseRefusesAsync(app, first, second)
-                != await AccountCodeCases.DatabaseRefusesAsync(_db.App(), first, second))
+            if (sameCode != await AccountCodeCases.DatabaseRefusesAsync(app, first, second))
             {
-                failures.Add("SQL answers differently from the default locale: " + label);
+                failures.Add((sameCode ? "SQL stored both: " : "SQL refused two codes: ") + label);
             }
         }
 

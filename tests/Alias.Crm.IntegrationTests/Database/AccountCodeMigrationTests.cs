@@ -1,8 +1,10 @@
+using System.Text.RegularExpressions;
 using Alias.Core.AspNetCore.Persistence.Database;
 using Alias.Crm.Host.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 
 namespace Alias.Crm.IntegrationTests.Database;
@@ -12,8 +14,11 @@ namespace Alias.Crm.IntegrationTests.Database;
 /// data is upgraded; data that breaks the new rule stops the migration, which then changes nothing.
 /// </summary>
 [Collection(SharedProvisioning.Name)]
-public sealed class AccountCodeMigrationTests
+public sealed partial class AccountCodeMigrationTests
 {
+    /// <summary>The D-40 migration.</summary>
+    private const string CaseMigration = "20261226201027_AccountCodeIgnoresCase";
+
     /// <summary>The last CRM migration before D-40.</summary>
     private const string PreviousMigration = "20261128155636_InitialCrm";
 
@@ -222,6 +227,67 @@ public sealed class AccountCodeMigrationTests
 
         Assert.Equal("\u00E9T-1", await Sql.ScalarAsync<string>(app, Code, ("id", account)));
     }
+
+    [Fact(DisplayName = "AT-M1-14 D-40 the collision check lists exactly the codes the new rule refuses, special case rules included")]
+    public async Task CollisionCheckAppliesTheRuleOfTheColumn()
+    {
+        const string Name = "alias_test_d40_check";
+        await Sql.ExecAsync(_db.Admin(), "CREATE DATABASE alias_test_d40_check");
+        await PreviousSchemaAsync(Name);
+        var app = _db.App(Name);
+        var same = new List<(string Label, Guid Company, Guid Second)>();
+        var different = new List<(string Label, Guid Company)>();
+        foreach (var (label, first, second, sameCode) in AccountCodeCases.Special)
+        {
+            var company = await TestData.CompanyAsync(app);
+            await TestData.AccountAsync(app, company, first);
+            var other = await TestData.AccountAsync(app, company, second);
+            if (sameCode)
+            {
+                same.Add((label, company, other));
+            }
+            else
+            {
+                different.Add((label, company));
+            }
+        }
+
+        var (_, _, error) = await MigrateAsync(Name);
+
+        Assert.True(error is not null, "the upgrade accepted colliding codes");
+        var missed = same.Where(p => !error.Contains(p.Company.ToString("D"), StringComparison.Ordinal)).Select(p => p.Label);
+        var wrong = different.Where(p => error.Contains(p.Company.ToString("D"), StringComparison.Ordinal)).Select(p => p.Label);
+        Assert.True(!missed.Any() && !wrong.Any(), $"missed: [{string.Join(", ", missed)}]; wrongly listed: [{string.Join(", ", wrong)}]; {error}");
+
+        // Once the listed accounts are corrected nothing else collides: the column is no broader than the check.
+        foreach (var (_, _, second) in same)
+        {
+            await Sql.ExecAsync(app, "UPDATE crm.accounts SET code = NULL WHERE id = @id", ("id", second));
+        }
+
+        var retry = await MigrateAsync(Name);
+        Assert.True(retry.Error is null, "the upgrade failed after the correction: " + retry.Error);
+    }
+
+    /// <summary>The check is a copy of the column's expression; this catches a difference that no example code shows.</summary>
+    [Fact(DisplayName = "AT-M1-14 D-40 the collision check groups by the very expression of the code_key column")]
+    public async Task CollisionCheckAndColumnUseOneExpression()
+    {
+        await using var context = CrmDatabase.Modules.Single(m => m.Name == "crm").CreateContext(_db.Migrator());
+        var assembly = context.GetService<IMigrationsAssembly>();
+        var operations = assembly.CreateMigration(assembly.Migrations[CaseMigration], context.Database.ProviderName!).UpOperations;
+        var column = Assert.Single(operations.OfType<AddColumnOperation>(), c => c.Name == "code_key");
+        var check = Assert.Single(operations.OfType<SqlOperation>(), o => o.Sql.Contains("HAVING count(*) > 1", StringComparison.Ordinal));
+
+        var expression = Spaces().Replace(column.ComputedColumnSql!, " ");
+        Assert.Contains(
+            "GROUP BY company_id, " + expression + " HAVING count(*) > 1",
+            Spaces().Replace(check.Sql, " "),
+            StringComparison.Ordinal);
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     /// <summary>Roles, Core and Connect as today, CRM as it was before D-40.</summary>
     private async Task PreviousSchemaAsync(string database)

@@ -116,24 +116,24 @@ public sealed class SyncAccountCodeCaseTests
         Assert.DoesNotContain(await h.AuditEventsAsync(), e => e.Action == "crm.account.updated");
     }
 
-    [Fact(DisplayName = "AT-M1-19 D-40 the sync refuses exactly the codes the database refuses, always as conflict:code")]
-    public async Task SyncAndDatabaseAgree()
+    [Fact(DisplayName = "AT-M1-19 D-40 the sync applies the same special case rules: conflict:code for sharp s, final sigma, long s and others, not for Turkish i or dotless i")]
+    public async Task SpecialCaseRules()
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
         var connection = await h.ConnectionAsync();
         var customers = h.Erp.Customers;
-        Assert.True(customers.Count >= AccountCodeCases.Ambiguous.Count, "the fixture has too few customers");
+        Assert.True(customers.Count >= AccountCodeCases.Special.Count, "the fixture has too few customers");
         var expected = new List<string>();
-        for (var i = 0; i < AccountCodeCases.Ambiguous.Count; i++)
+        for (var i = 0; i < AccountCodeCases.Special.Count; i++)
         {
-            var (_, first, second) = AccountCodeCases.Ambiguous[i];
+            var (_, first, second, sameCode) = AccountCodeCases.Special[i];
             var customer = customers[i];
 
             // The number keeps the pairs apart inside one company.
             var number = i.ToString(CultureInfo.InvariantCulture) + "-";
             await TestData.AccountAsync(_db.App(), h.CompanyId, number + first);
             h.Erp.Change(customer.ExternalId, MockErp.Fields.Code, number + second, customer.ChangedAt);
-            if (await AccountCodeCases.DatabaseRefusesAsync(_db.App(), number + first, number + second))
+            if (sameCode)
             {
                 expected.Add(customer.ExternalId + " conflict:code");
             }

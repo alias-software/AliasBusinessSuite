@@ -28,7 +28,7 @@ public sealed class AccountCodeCaseTests
 
     public static TheoryData<string, string, string> DifferentCodes() => AccountCodeCases.DifferentCodes();
 
-    public static TheoryData<string> AmbiguousLabels() => AccountCodeCases.AmbiguousLabels();
+    public static TheoryData<string> SpecialLabels() => AccountCodeCases.SpecialLabels();
 
     [Theory(DisplayName = "AT-M1-03 D-40 a code is stored, returned and audited as typed: trimmed and in NFC, never re-cased")]
     [InlineData("  Cli-aBc ", "Cli-aBc")]
@@ -125,21 +125,29 @@ public sealed class AccountCodeCaseTests
         Assert.False(await AccountCodeCases.DatabaseRefusesAsync(_db.App(), first, second), label + ": refused by the database");
     }
 
-    [Theory(DisplayName = "AT-M1-10 D-40 the API and the database give the same answer for Turkish i, sharp s and other special case rules")]
-    [MemberData(nameof(AmbiguousLabels))]
-    public async Task ApiAndDatabaseAgree(string label)
+    [Theory(DisplayName = "AT-M1-10 D-40 sharp s, final sigma, long s and other full case foldings are the same code, Turkish i and dotless i are not, for the API and the database")]
+    [MemberData(nameof(SpecialLabels))]
+    public async Task SpecialCaseRules(string label)
     {
-        var (first, second) = AccountCodeCases.AmbiguousPair(label);
-        var refused = await AccountCodeCases.DatabaseRefusesAsync(_db.App(), first, second);
-        Assert.Equal(refused, await AccountCodeCases.DatabaseRefusesAsync(_db.App(), second, first));
+        var (_, first, second, sameCode) = AccountCodeCases.Special.Single(c => c.Label == label);
         foreach (var (stored, sent) in new[] { (first, second), (second, first) })
         {
+            Assert.True(
+                sameCode == await AccountCodeCases.DatabaseRefusesAsync(_db.App(), stored, sent),
+                label + ": the database " + (sameCode ? "stored both codes" : "refused two different codes"));
             await using var s = await T05.SalesRepAsync(_db);
             await T05.SeedAccountAsync(_db.App(), s.Company, "Compte existant", stored);
 
             using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", sent));
 
-            Assert.Equal(refused ? HttpStatusCode.Conflict : HttpStatusCode.Created, response.StatusCode);
+            if (sameCode)
+            {
+                using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.DuplicateCode);
+            }
+            else
+            {
+                (await T05.AssertCreatedAsync(response)).Body.Dispose();
+            }
         }
     }
 

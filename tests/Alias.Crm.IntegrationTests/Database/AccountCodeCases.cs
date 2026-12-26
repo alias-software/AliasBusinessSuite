@@ -40,40 +40,34 @@ internal static class AccountCodeCases
     }
 
     /// <summary>
-    /// label, first code, second code: Unicode case rules differ here (Turkish i, sharp s, final sigma, foldings that need a
-    /// new normalisation). The tests pin only that every layer and every locale gives the same answer.
+    /// Codes on which the usual case rules (lower, upper, simple or full folding) give different answers, with the answer
+    /// decided for D-40: full Unicode case folding, without the Turkish i. Every layer and every locale must give it.
     /// </summary>
-    public static IReadOnlyList<(string Label, string First, string Second)> Ambiguous { get; } = new[]
+    public static IReadOnlyList<(string Label, string First, string Second, bool SameCode)> Special { get; } = new[]
     {
-        ("dotted capital I and i", "\u01301", "i1"),
-        ("dotted capital I and I", "\u01301", "I1"),
-        ("dotless i and I", "\u01312", "I2"),
-        ("dotless i and i", "\u01312", "i2"),
-        ("sharp s and capital sharp s", "\u00DF3", "\u1E9E3"),
-        ("sharp s and SS", "\u00DF4", "SS4"),
-        ("final sigma and sigma", "\u03C25", "\u03C35"),
-        ("final sigma and capital sigma", "\u03C25", "\u03A35"),
-        ("long s and S", "\u017F6", "S6"),
-        ("dz titlecase and lower", "\u01C57", "\u01C67"),
-        ("j caron and J with combining caron", "\u01F08", "J\u030C8"),
-        ("Deseret (outside the BMP)", "\U000104009", "\U000104289")
+        ("sharp s and capital sharp s", "\u00DF3", "\u1E9E3", true),
+        ("sharp s and SS", "\u00DF4", "SS4", true),
+        ("final sigma and sigma", "\u03C25", "\u03C35", true),
+        ("final sigma and capital sigma", "\u03C25", "\u03A35", true),
+        ("long s and S", "\u017F6", "S6", true),
+        ("dz titlecase and lower", "\u01C57", "\u01C67", true),
+        ("j caron and J with combining caron", "\u01F08", "J\u030C8", true),
+        ("Deseret (outside the BMP)", "\U000104009", "\U000104289", true),
+        ("dotted capital I and i", "\u01301", "i1", false),
+        ("dotted capital I and I", "\u01301", "I1", false),
+        ("dotless i and I", "\u01312", "I2", false),
+        ("dotless i and i", "\u01312", "i2", false)
     };
 
-    public static TheoryData<string> AmbiguousLabels()
+    public static TheoryData<string> SpecialLabels()
     {
         var data = new TheoryData<string>();
-        foreach (var (label, _, _) in Ambiguous)
+        foreach (var (label, _, _, _) in Special)
         {
             data.Add(label);
         }
 
         return data;
-    }
-
-    public static (string First, string Second) AmbiguousPair(string label)
-    {
-        var pair = Ambiguous.Single(p => p.Label == label);
-        return (pair.First, pair.Second);
     }
 
     /// <summary>
