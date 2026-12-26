@@ -340,7 +340,15 @@
   - **T06b implemented** (`integration`, head 3458a16, pushed; no PR yet). Implementer's results: 1268 .NET total, 1266 passed, 2 failed (QA tests, claimed to be test defects; QA is checking); web 694 passed; Semgrep 0 errors. Lead: gitleaks no leaks; no migration, web or CI change.
     - Cause found on the way: a row written to `core.audit_events` in the request transaction could block the runner's own audit writes. Rule: the request transaction must not write to a table the runner writes to.
     - Limits: two pooled connections per HTTP run; databases seeded before T06b need a new seed; no rate limit on the sync endpoints.
-    - Code, security and QA reviews dispatched.
+    - **Review round 1.** Code: **CHANGES REQUIRED** (CR-1 Medium). Security: **CHANGES REQUIRED** (SEC-1, the same problem: Medium for M1, High for a real deployment). QA: running.
+      - The problem: many simultaneous sync starts can use up the shared connection pool and block every company for up to 15 s, and can leave a run stuck in `running`.
+      - Fix round 1 on `m1/06b-fix1`: non-queuing caps per company and per host, taken before the request transaction opens; start-up check against the pool size; bounded retries when finishing a run; plus CR-2 and CR-3.
+      - Confirmed closed by security: company isolation (F-10), credential binding (F5), start audit row (D-43), mock gating (F9), lease and timeouts (F8).
+    - **T06b backlog:**
+      - Before the first real ERP adapter: a stable error code in `errorSummary` instead of raw exception text (SEC-2); an allow-list for the hosts a credential may be sent to (SEC-7); no mock assembly in production artefacts (ADR-0014 gate).
+      - Audit scope violations that happen during a run (SEC-3); rate limit on sequential starts (SEC-4).
+      - No migrations while syncs run: write it in the upgrade runbook (CR-4). Lower priority: CR-5 to CR-10, SEC-5, SEC-6.
+  - **#27 merged** (D-42 and D-44 design).
     - Backlog: ADR-0002 and ADR-0007 still use the name `Alias.Connect.Mock`; the mock sync steps are in `DEV-SETUP.md` §5 and move to the demo runbook with T09.
   - **CRM V1 design pack written** (architect; 13 files in `docs/design/crm/`, branch `docs/crm-v1-design`). **Proposed: 16 owner decisions, O-01 to O-16, in `00-overview.md`.** O-01 comes first; O-07 and O-08 need the accountant, O-13 the legal adviser. No implementation before validation.
     - **Schedule risk, for the owner:** the architect estimates about 10 times the accounts module, with a longest chain of about 5.5, and considers full scope by the end of February unlikely. The estimate rests on one completed module.
