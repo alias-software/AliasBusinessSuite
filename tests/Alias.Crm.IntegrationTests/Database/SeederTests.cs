@@ -1,5 +1,6 @@
 using Alias.Core.AspNetCore.Persistence.Database;
 using Alias.Crm.Host.Database;
+using Alias.Crm.IntegrationTests.Auth;
 using Alias.Seed;
 using Microsoft.AspNetCore.Identity;
 
@@ -61,9 +62,12 @@ public sealed class SeederTests
             PasswordVerificationResult.Success,
             new PasswordHasher<Core.Identity.AliasUser>().VerifyHashedPassword(null!, hash, admin.GeneratedPassword));
 
+        // T06b (F5): every seeded connection references the credential bound to its own id.
+        var connections = await Sql.ColumnAsync(app, "SELECT id::text FROM connect.connections ORDER BY id");
+        Assert.Equal(2, connections.Count);
         Assert.Equal(
-            ["env:ALIAS_MOCK_ERP_CREDENTIAL mock", "env:ALIAS_MOCK_ERP_CREDENTIAL mock"],
-            await Sql.ColumnAsync(app, "SELECT secret_reference || ' ' || adapter_type FROM connect.connections"));
+            connections.Select(id => T06bContract.CredentialReference(Guid.Parse(id)) + " mock"),
+            await Sql.ColumnAsync(app, "SELECT secret_reference || ' ' || adapter_type FROM connect.connections ORDER BY id"));
         Assert.Equal(5L, await Sql.ScalarAsync<long>(app, "SELECT count(*) FROM crm.accounts"));
 
         // Idempotent: the second run changes nothing.
