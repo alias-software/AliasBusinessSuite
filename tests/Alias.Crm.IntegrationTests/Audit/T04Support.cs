@@ -157,6 +157,29 @@ internal static class T04Data
         UpdatedAt = SyntheticNow,
     };
 
+    /// <summary>Hands <paramref name="stub"/> to <paramref name="db"/> the way <paramref name="write"/> names (not saved).</summary>
+    public static void ApplyStubWrite(CrmDbContext db, Account stub, StubWrite write)
+    {
+        switch (write)
+        {
+            case StubWrite.Update:
+                db.Accounts.Update(stub);
+                break;
+            case StubWrite.Remove:
+                db.Accounts.Remove(stub);
+                break;
+            case StubWrite.AttachThenSet:
+                db.Accounts.Attach(stub);
+                stub.Name = stub.Name + " (attaché puis modifié)";
+                break;
+            case StubWrite.EntryModified:
+                db.Entry(stub).State = EntityState.Modified;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(write), write, null);
+        }
+    }
+
     public static Task<string?> AccountNameAsync(string app, Guid accountId) =>
         Sql.ScalarAsync<string>(app, "SELECT name FROM crm.accounts WHERE id = @id", ("id", accountId));
 
@@ -311,10 +334,27 @@ internal sealed class SqlCommandRecorder : IObserver<DiagnosticListener>, IObser
     }
 }
 
+/// <summary>How a stub entity is handed to the context (security review round 2 F-01, round 3 P-04).</summary>
+public enum StubWrite
+{
+    /// <summary><c>DbSet.Update(stub)</c>: every property modified.</summary>
+    Update,
+
+    /// <summary><c>DbSet.Remove(stub)</c>.</summary>
+    Remove,
+
+    /// <summary><c>DbSet.Attach(stub)</c> (unchanged), then a property set: detected as modified at SaveChanges.</summary>
+    AttachThenSet,
+
+    /// <summary><c>Entry(stub).State = EntityState.Modified</c>.</summary>
+    EntryModified,
+}
+
 /// <summary>
 /// A test-only endpoint that runs through the host's full pipeline (exception handler, authentication, company context,
 /// authorization with <c>crm.accounts.read</c>, antiforgery): it attaches a <i>foreign</i> account, constructed with the
-/// target's id and company, with <c>Update</c> or <c>Remove</c> on the request's <see cref="CrmDbContext"/> and saves —
+/// target's id and company, with <c>Update</c>, <c>Remove</c>, <c>Attach</c> and a property set, or
+/// <c>Entry().State = Modified</c> (<see cref="StubWrite"/>) on the request's <see cref="CrmDbContext"/> and saves —
 /// the cross-company write a buggy service would attempt (AT-M1-16). The endpoint is pre-selected before routing (the
 /// routing middleware skips matching when an endpoint is already set), so it is not part of the host's endpoint table.
 /// It is a route endpoint with the pattern <see cref="RoutePattern"/>, so any path below <see cref="Path"/> reaches it
@@ -332,13 +372,18 @@ internal sealed class ForeignWriteProbe : IStartupFilter
 
     private readonly Guid _targetCompanyId;
 
-    private readonly bool _remove;
+    private readonly StubWrite _write;
 
     public ForeignWriteProbe(Guid targetAccountId, Guid targetCompanyId, bool remove)
+        : this(targetAccountId, targetCompanyId, remove ? StubWrite.Remove : StubWrite.Update)
+    {
+    }
+
+    public ForeignWriteProbe(Guid targetAccountId, Guid targetCompanyId, StubWrite write)
     {
         _targetAccountId = targetAccountId;
         _targetCompanyId = targetCompanyId;
-        _remove = remove;
+        _write = write;
     }
 
     /// <summary>The request contexts the probe used (to filter <see cref="SqlCommandRecorder"/>).</summary>
@@ -372,15 +417,7 @@ internal sealed class ForeignWriteProbe : IStartupFilter
         var db = http.RequestServices.GetRequiredService<CrmDbContext>();
         Contexts.Add(db);
         var foreign = T04Data.NewAccount(_targetCompanyId, _targetAccountId, "Modifié par une autre société");
-        if (_remove)
-        {
-            db.Accounts.Remove(foreign);
-        }
-        else
-        {
-            db.Accounts.Update(foreign);
-        }
-
+        T04Data.ApplyStubWrite(db, foreign, _write);
         await db.SaveChangesAsync(http.RequestAborted);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
