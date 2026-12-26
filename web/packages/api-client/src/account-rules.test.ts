@@ -90,10 +90,25 @@ describe("account rules (M1 §3)", () => {
     ]);
   });
 
-  it.each(["", "ma", "XX", "MAR", "FX"])("rejects the country code %j", (countryCode) => {
-    expect(errorsOf({ countryCode })).toEqual([
-      { field: "countryCode", messageKey: "validation.country_code" },
-    ]);
+  it.each(["XX", "xx", "MAR", "M", "FX", "UK", "XK"])(
+    "rejects the country code %j",
+    (countryCode) => {
+      expect(errorsOf({ countryCode })).toEqual([
+        { field: "countryCode", messageKey: "validation.country_code" },
+      ]);
+    },
+  );
+
+  // As the server (Normalize): trimmed, upper-cased, the default when blank.
+  it.each([
+    ["ma", "MA"],
+    [" eh ", "EH"],
+    ["it", "IT"],
+    ["", "MA"],
+    ["   ", "MA"],
+  ])("normalises the country code %j to %s", (countryCode, sent) => {
+    expect(errorsOf({ countryCode })).toEqual([]);
+    expect(toCreateAccountRequest(draft({ countryCode })).countryCode).toBe(sent);
   });
 
   it("knows the 249 assigned ISO 3166-1 alpha-2 codes, without duplicates", () => {
@@ -106,7 +121,7 @@ describe("account rules (M1 §3)", () => {
 
   it("reports errors in form order", () => {
     expect(
-      errorsOf({ name: "", ice: "1", email: "x", countryCode: "" }).map((error) => error.field),
+      errorsOf({ name: "", ice: "1", email: "x", countryCode: "XX" }).map((error) => error.field),
     ).toEqual(["name", "ice", "email", "countryCode"]);
   });
 

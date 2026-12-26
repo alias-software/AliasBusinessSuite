@@ -7,6 +7,7 @@ export {
   accountRules,
   emptyAccountDraft,
   isValidEmail,
+  normalizeAccountDraft,
   toCreateAccountRequest,
   validateAccountDraft,
   type AccountDraft,

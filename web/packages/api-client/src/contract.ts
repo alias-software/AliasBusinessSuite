@@ -219,6 +219,10 @@ export const serverMessageKeys = {
   email: "validation.email",
   ice: "validation.ice",
   countryCode: "validation.country_code",
+  invalidCharacters: "validation.invalid_characters",
+  malformedBody: "validation.malformed_body",
+  idempotencyKey: "validation.idempotency_key",
+  page: "validation.page",
   pageSize: "validation.page_size",
   duplicateCode: "crm.accounts.code_duplicate",
 } as const;
