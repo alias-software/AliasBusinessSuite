@@ -5,7 +5,8 @@ namespace Alias.Crm.IntegrationTests.Audit;
 
 /// <summary>
 /// AT-M1-18 (audit API, security review round 2 F-07): the <c>objectId</c> filter refuses control (Unicode Cc, including
-/// U+0000) and format (Cf: zero-width, bidirectional overrides, BOM, soft hyphen) characters with 400
+/// U+0000), format (Cf: zero-width, bidirectional overrides, BOM, soft hyphen) and line or paragraph separator (Zl
+/// U+2028, Zp U+2029, round 3) characters with 400
 /// <c>validation-failed</c> / <c>validation.object_id</c>, and no <c>core.audit.read</c> row is written; ordinary non-ASCII
 /// text is accepted.
 /// </summary>
@@ -28,6 +29,8 @@ public sealed class AuditReadApiObjectIdTests
     [InlineData("a%E2%80%AEb")]
     [InlineData("a%EF%BB%BFb")]
     [InlineData("a%C2%ADb")]
+    [InlineData("a%E2%80%A8b")]
+    [InlineData("a%E2%80%A9b")]
     public async Task ControlOrFormatCharacterIs400(string encodedObjectId)
     {
         var company = await TestData.CompanyAsync(_db.App());

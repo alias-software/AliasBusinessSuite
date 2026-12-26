@@ -32,7 +32,7 @@ public sealed record AuditEventPage(IReadOnlyList<AuditEventItem> Items, int Pag
 
 /// <summary>
 /// Audit read API (ADR-0006 "Audit access", ADR-0008, T04 brief item 9): <c>GET core/audit-events?objectId=&amp;page=&amp;pageSize=</c>.
-/// <c>objectId</c>: one value of at most 100 characters without control or format characters (F-07).
+/// <c>objectId</c>: one value of at most 100 characters without control, format or line/paragraph separator characters (F-07; Zl/Zp since round 3).
 /// </summary>
 public static class AuditEventEndpoints
 {
@@ -151,16 +151,18 @@ public static class AuditEventEndpoints
     }
 
     /// <summary>
-    /// True when <paramref name="value"/> holds a control (Unicode Cc, including U+0000) or format (Cf: zero-width
-    /// characters, bidirectional overrides, BOM, soft hyphen) character, or an unpaired surrogate: such a filter cannot
-    /// match a stored object id and would be written to the read row (security review round 2 F-07).
+    /// True when <paramref name="value"/> holds a control (Unicode Cc, including U+0000), format (Cf: zero-width
+    /// characters, bidirectional overrides, BOM, soft hyphen) or line/paragraph separator (Zl U+2028, Zp U+2029: line
+    /// breaks in logs and JSON consumers) character, or an unpaired surrogate: such a filter cannot match a stored object
+    /// id and would be written to the read row (security review round 2 F-07, QA round 3).
     /// </summary>
     internal static bool HasControlOrFormat(string value)
     {
         foreach (var rune in value.EnumerateRunes())
         {
             if (rune == Rune.ReplacementChar
-                || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format)
+                || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format
+                    or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
             {
                 return true;
             }
