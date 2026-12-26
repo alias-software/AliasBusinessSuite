@@ -1,4 +1,4 @@
-import { defaultPageSize, permissions, type Account } from "@alias/api-client";
+import { accountSearchError, defaultPageSize, permissions, type Account } from "@alias/api-client";
 import { isolateText, useFormatters, useTranslation } from "@alias/i18n";
 import {
   Badge,
@@ -13,8 +13,9 @@ import {
   PermissionDenied,
   useToast,
   type DataTableColumn,
+  type FieldError,
 } from "@alias/ui";
-import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
+import { CircleAlert, Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
@@ -102,6 +103,17 @@ function Denied({
   );
 }
 
+/** The message of a search that is not sent, under the field (same look as the errors of `Field`). */
+function SearchFieldError({ error }: { readonly error: FieldError }) {
+  const { t } = useTranslation("common");
+  return (
+    <p className="flex items-start gap-1.5 text-sm font-medium text-danger-fg">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      {t(error.key, { ...error.values })}
+    </p>
+  );
+}
+
 function AccountsList() {
   const { t } = useTranslation(["crm", "ui", "common"]);
   const errorDescription = useErrorDescription();
@@ -112,7 +124,9 @@ function AccountsList() {
   const { api, can } = useSession();
   const canCreate = can(permissions.accountsCreate);
 
-  const search = (query.get("search") ?? "").trim();
+  const urlSearch = (query.get("search") ?? "").trim();
+  // A search that is too long is never sent (an old link): the field says why, over the unfiltered list.
+  const search = accountSearchError(urlSearch) ? "" : urlSearch;
   const page = pageOf(query.get("page"));
   const { state, reload } = useResource(`accounts:${search}:${String(page)}`, (signal) =>
     api.listAccounts({ search, page, pageSize: defaultPageSize }, { signal }),
@@ -124,24 +138,27 @@ function AccountsList() {
       : undefined;
   const searchError = refusal ? toFieldError(refusal) : undefined;
   const searchErrorId = useId();
+  const lengthErrorId = useId();
   const [justCreated, setJustCreated] = useState<Account | undefined>();
 
   // Search field: follows the URL (back/forward), updates it after a short pause or on Enter.
-  const [term, setTerm] = useState(search);
-  const [urlSearch, setUrlSearch] = useState(search);
-  if (urlSearch !== search) {
-    setUrlSearch(search);
-    setTerm(search);
+  const [term, setTerm] = useState(urlSearch);
+  const [shownSearch, setShownSearch] = useState(urlSearch);
+  if (shownSearch !== urlSearch) {
+    setShownSearch(urlSearch);
+    setTerm(urlSearch);
   }
+  const lengthError = accountSearchError(term);
+  const tooLong = lengthError !== undefined;
   useEffect(() => {
-    if (term.trim() === search) return undefined;
+    if (tooLong || term.trim() === urlSearch) return undefined;
     const timer = setTimeout(() => {
       navigate(listUrl(term.trim(), 1), { replace: true });
     }, searchDelayMs);
     return () => {
       clearTimeout(timer);
     };
-  }, [term, search, navigate]);
+  }, [term, tooLong, urlSearch, navigate]);
 
   const listSuffix = useMemo(() => {
     const value = query.toString();
@@ -365,30 +382,40 @@ function AccountsList() {
           aria-label={t("accounts.search.label")}
           onSubmit={(event) => {
             event.preventDefault();
+            if (tooLong) return;
             navigate(listUrl(term.trim(), 1), { replace: true });
           }}
-          className="relative md:max-w-sm"
+          className="flex flex-col gap-1.5 md:max-w-sm"
         >
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
-          />
-          <Input
-            type="search"
-            aria-label={t("accounts.search.label")}
-            placeholder={t("accounts.search.placeholder")}
-            value={term}
-            {...inputDirection(term)}
-            onChange={(event) => {
-              setTerm(event.target.value);
-            }}
-            // The text as shown was refused; an edit is a new search.
-            {...(searchError && term.trim() === search
-              ? { "aria-invalid": true, "aria-describedby": searchErrorId }
-              : {})}
-            // Both sides: the icon follows the page, the padding and the browser's clear button follow the text.
-            className="px-9"
-          />
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
+            />
+            <Input
+              type="search"
+              aria-label={t("accounts.search.label")}
+              placeholder={t("accounts.search.placeholder")}
+              value={term}
+              {...inputDirection(term)}
+              onChange={(event) => {
+                setTerm(event.target.value);
+              }}
+              // The text as shown was refused; an edit is a new search.
+              {...(lengthError
+                ? { "aria-invalid": true, "aria-describedby": lengthErrorId }
+                : searchError && term.trim() === search
+                  ? { "aria-invalid": true, "aria-describedby": searchErrorId }
+                  : {})}
+              // Both sides: the icon follows the page, the padding and the browser's clear button follow the text.
+              className="px-9"
+            />
+          </div>
+          {lengthError ? (
+            <div id={lengthErrorId} role="alert">
+              <SearchFieldError error={toFieldError(lengthError)} />
+            </div>
+          ) : null}
         </form>
 
         {content}

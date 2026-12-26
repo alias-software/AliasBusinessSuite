@@ -122,6 +122,49 @@ describe("accounts list", () => {
     });
   });
 
+  it("says at the field that a search is too long, and sends no request", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const lists = () => fake.requests.filter((item) => item.path === "/crm/accounts").length;
+    const before = lists();
+    const search = screen.getByRole("searchbox", { name: "Rechercher un compte" });
+    await user.click(search);
+    fireEvent.change(search, { target: { value: "x".repeat(101) } });
+    const message = await screen.findByText("Saisissez au plus 100 caractères.");
+    expect(search.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(search.getAttribute("aria-describedby") ?? "");
+    expect(described?.contains(message)).toBe(true);
+    await user.keyboard("{Enter}");
+    // Longer than the pause after typing (300 ms).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(lists()).toBe(before);
+    expect(window.location.search).toBe("");
+    expect(rowNames(screen.getByRole("table"))).toHaveLength(25);
+
+    fireEvent.change(search, { target: { value: "sahara" } });
+    expect(screen.queryByText("Saisissez au plus 100 caractères.")).toBeNull();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+  });
+
+  it("does not send a search from the address that is too long; clearing it cleans the address", async () => {
+    const { fake } = renderApp({
+      signedInAs: demoUsers.rep,
+      path: `/accounts?search=${"x".repeat(101)}`,
+    });
+    await findAccountsTable();
+    expect(screen.getByText("Saisissez au plus 100 caractères.")).toBeTruthy();
+    expect(screen.queryByText("Cette recherche n'est pas acceptée")).toBeNull();
+    expect(fake.requests.every((item) => (item.query.get("search") ?? "").length <= 100)).toBe(
+      true,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+    });
+  });
+
   it("pages through the list (page size 25, at most 100)", async () => {
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
     await findAccountsTable();

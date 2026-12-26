@@ -62,6 +62,23 @@ const icePattern = /^[0-9]{15}$/;
 // Deliberately permissive (one @, no spaces, a dot in the domain); same pattern as the server.
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
+/** Maximum length of the accounts search, in code points of the composed (NFC) text, as the server counts it. */
+export const accountSearchMax = 100;
+
+/**
+ * The length error of a search, in the server's shape, or undefined. Its characters are left to the server, which
+ * refuses them with `validation.invalid_characters`.
+ */
+export function accountSearchError(search: string): ProblemFieldError | undefined {
+  return countCodePoints(trimText(search).normalize("NFC")) > accountSearchMax
+    ? {
+        field: "search",
+        messageKey: serverMessageKeys.maxLength,
+        params: { max: accountSearchMax },
+      }
+    : undefined;
+}
+
 /** The §3 e-mail rule (characters, length and shape), as checked by the create form. */
 export function isValidEmail(value: string): boolean {
   return (
