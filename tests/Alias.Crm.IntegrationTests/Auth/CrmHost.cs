@@ -16,12 +16,19 @@ internal sealed class CrmHost : WebApplicationFactory<Program>
 
     private readonly Action<IServiceCollection>? _testServices;
 
+    private readonly IReadOnlyDictionary<string, string>? _settings;
+
     /// <param name="appConnectionString">Value of <c>ConnectionStrings:AliasApp</c>; null = not configured.</param>
     /// <param name="testServices">Service overrides applied after the host's own registrations.</param>
-    public CrmHost(string? appConnectionString, Action<IServiceCollection>? testServices = null)
+    /// <param name="settings">Additional host settings (e.g. T04 flood-control limits), applied with <c>UseSetting</c>.</param>
+    public CrmHost(
+        string? appConnectionString,
+        Action<IServiceCollection>? testServices = null,
+        IReadOnlyDictionary<string, string>? settings = null)
     {
         _appConnectionString = appConnectionString;
         _testServices = testServices;
+        _settings = settings;
     }
 
     /// <summary>A client with its own cookie jar and its own remote IP address.</summary>
@@ -31,6 +38,10 @@ internal sealed class CrmHost : WebApplicationFactory<Program>
     {
         // Always set explicitly (empty = missing), so an ambient environment variable can never leak into a test.
         builder.UseSetting(T03Contract.AppConnectionStringKey, _appConnectionString ?? string.Empty);
+        foreach (var (key, value) in _settings ?? new Dictionary<string, string>())
+        {
+            builder.UseSetting(key, value);
+        }
         if (_testServices is not null)
         {
             builder.ConfigureTestServices(_testServices);

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Alias.Core.AspNetCore.Persistence;
 
@@ -23,10 +24,20 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
     /// <summary>Company-filtered read view over <c>core.audit_events</c> (the runtime role has no SELECT on the table).</summary>
     public const string AuditReadView = "company_audit_events";
 
+    /// <summary>Company scope of a host-built context (null when built without host options: no filter applies).</summary>
+    private readonly ICompanyScope? _companyScope;
+
     public CoreDbContext(DbContextOptions<CoreDbContext> options)
         : base(options)
     {
+        _companyScope = CompanyScopeOptionsExtension.ScopeOf(options);
     }
+
+    /// <summary>Query-filter parameter: true when the context is company-scoped (host options, T04 item 6).</summary>
+    private bool CompanyScopeEnforced => _companyScope is not null;
+
+    /// <summary>Query-filter parameter: the scoped company (null = no scope = no rows).</summary>
+    private Guid? ScopedCompanyId => _companyScope?.CompanyId;
 
     public DbSet<Company> Companies => Set<Company>();
 
@@ -101,6 +112,9 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
         {
             membership.ToTable("memberships");
             membership.IsCompanyOwned<Membership, Company>();
+
+            // No company query filter (allow-list, T04 open question 4): the company-context resolution reads memberships
+            // across companies by design. Writes are still guarded (CompanyScopeGuard).
             membership.HasOne<AliasUser>().WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Restrict);
             membership.HasIndex(m => new { m.CompanyId, m.UserId }).IsUnique();
             membership.HasIndex(m => m.UserId);
@@ -128,6 +142,8 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
         {
             membershipRole.ToTable("membership_roles");
             membershipRole.IsCompanyOwned<MembershipRole, Company>();
+
+            // No company query filter (allow-list, like Membership above); writes are guarded.
             membershipRole.HasCompanyScopedParent<MembershipRole, Membership>(nameof(MembershipRole.MembershipId));
             membershipRole.HasOne<Role>().WithMany().HasForeignKey(r => r.RoleId).OnDelete(DeleteBehavior.Restrict);
             membershipRole.HasIndex(r => new { r.MembershipId, r.RoleId }).IsUnique();
@@ -166,6 +182,7 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
                     "response_status_code IS NULL OR response_status_code BETWEEN 100 AND 599");
             });
             record.IsCompanyOwned<IdempotencyRecord, Company>();
+            HasCompanyQueryFilter(record);
             record.HasOne<AliasUser>().WithMany().HasForeignKey(r => r.PrincipalId).OnDelete(DeleteBehavior.Restrict);
             record.Property(r => r.Operation).HasMaxLength(100);
             record.Property(r => r.Key).HasMaxLength(200);
@@ -175,4 +192,12 @@ public sealed class CoreDbContext : IdentityUserContext<AliasUser, Guid>, IDataP
             record.HasIndex(r => r.ExpiresAt);
         });
     }
+
+    /// <summary>
+    /// Company query filter (ADR-0004 §3, T04 item 6): on a host-built context only the scoped company's rows are visible,
+    /// none without a scope; a context built without host options (seeder, migration bundle) is not filtered.
+    /// </summary>
+    private void HasCompanyQueryFilter<TEntity>(EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, ICompanyOwned =>
+        entity.HasQueryFilter(e => !CompanyScopeEnforced || (ScopedCompanyId != null && e.CompanyId == ScopedCompanyId));
 }

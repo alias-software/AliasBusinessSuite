@@ -5,6 +5,7 @@ using System.Text.Json;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -21,7 +22,14 @@ using Microsoft.Net.Http.Headers;
 namespace Alias.Core.AspNetCore.Endpoints;
 
 /// <summary>Login request body. Values are never logged, audited or echoed.</summary>
-public sealed record LoginRequest(string? UserName, string? Password);
+public sealed record LoginRequest(string? UserName, string? Password)
+{
+    /// <summary>
+    /// Record printing (<c>ToString()</c>, debugger display, interpolated log text) shows neither value (T03 review R3-3):
+    /// the password is secret, and the user name may be a mistyped password.
+    /// </summary>
+    public override string ToString() => "LoginRequest { UserName = [redacted], Password = [redacted] }";
+}
 
 /// <summary>Response of <c>GET /auth/me</c>.</summary>
 public sealed record MeResponse(MeUser User, IReadOnlyList<MeMembership> Memberships);
@@ -97,7 +105,8 @@ public static class AuthEndpoints
         }
 
         var cancellationToken = http.RequestAborted;
-        using var lease = accountLimiter.Acquire(users.NormalizeName(userName) ?? userName);
+        var normalizedName = users.NormalizeName(userName) ?? userName;
+        using var lease = accountLimiter.Acquire(normalizedName);
         if (!lease.IsAcquired)
         {
             LoginRateLimiting.SetRetryAfter(http, lease);
@@ -108,14 +117,14 @@ public static class AuthEndpoints
         if (user is null || user.IsDisabled)
         {
             timing.Verify(password);
-            return await FailedAsync(audit, user).ConfigureAwait(false);
+            return await FailedAsync(audit, user, normalizedName).ConfigureAwait(false);
         }
 
         if (await users.IsLockedOutAsync(user).ConfigureAwait(false))
         {
             // A locked-out account is refused without checking the password: equalise the time here.
             timing.Verify(password);
-            return await FailedAsync(audit, user).ConfigureAwait(false);
+            return await FailedAsync(audit, user, normalizedName).ConfigureAwait(false);
         }
 
         if (!await users.CheckPasswordAsync(user, password).ConfigureAwait(false))
@@ -123,18 +132,18 @@ public static class AuthEndpoints
             // Counted even under concurrency (reload + retry): 5 failures lock the account for 15 minutes. If the count
             // cannot be stored after the retries the answer is still the same generic 401.
             await IdentityUpdates.WithRetryAsync(db, user, users.AccessFailedAsync, cancellationToken).ConfigureAwait(false);
-            return await FailedAsync(audit, user).ConfigureAwait(false);
+            return await FailedAsync(audit, user, normalizedName).ConfigureAwait(false);
         }
 
         if (!await db.Memberships.AsNoTracking().AnyAsync(m => m.UserId == user.Id, cancellationToken).ConfigureAwait(false))
         {
-            return await FailedAsync(audit, user).ConfigureAwait(false);
+            return await FailedAsync(audit, user, normalizedName).ConfigureAwait(false);
         }
 
         if (await users.GetAccessFailedCountAsync(user).ConfigureAwait(false) > 0
             && !(await IdentityUpdates.WithRetryAsync(db, user, users.ResetAccessFailedCountAsync, cancellationToken).ConfigureAwait(false)).Succeeded)
         {
-            return await FailedAsync(audit, user).ConfigureAwait(false);
+            return await FailedAsync(audit, user, normalizedName).ConfigureAwait(false);
         }
 
         var identity = new ClaimsIdentity(AliasSession.Scheme, AliasClaimTypes.UserName, roleType: null);
@@ -229,21 +238,27 @@ public static class AuthEndpoints
     }
 
     /// <summary>Server-side invalidation: the security stamp changes, so every copy of the cookie is rejected.</summary>
-    internal static async Task<IResult> LogoutAsync(HttpContext http, UserManager<AliasUser> users, CoreDbContext db, IAuditWriter audit)
+    internal static async Task<IResult> LogoutAsync(
+        HttpContext http,
+        UserManager<AliasUser> users,
+        CoreDbContext db,
+        IUnitOfWork unitOfWork,
+        IAuditWriter audit)
     {
         var cancellationToken = http.RequestAborted;
         var userId = http.User.FindUserId();
         var user = userId is null ? null : await users.FindByIdAsync(userId.Value.ToString("D")).ConfigureAwait(false);
         if (user is not null)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            // Stamp update and audit row in one unit of work (an exception rolls it back when the scope ends).
+            await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
             EnsureSucceeded(
                 await IdentityUpdates.WithRetryAsync(db, user, users.UpdateSecurityStampAsync, cancellationToken).ConfigureAwait(false));
             await audit.AppendAsync(
                     new AuditEntry(AuditActions.Logout, AuditOutcomes.Success, user.Id, Actor(user), null, "user", user.Id.ToString("D")),
                     cancellationToken)
                 .ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         await http.SignOutAsync(AliasSession.Scheme).ConfigureAwait(false);
@@ -330,11 +345,12 @@ public static class AuthEndpoints
         }
     }
 
-    private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user)
+    private static async Task<IResult> FailedAsync(IAuditWriter audit, AliasUser? user, string normalizedName)
     {
-        using var auditTimeout = AuditTimeouts.ForDenial();
-        // The attempted name is not recorded (it may be a mistyped password); a known account is the object.
-        await audit.AppendAsync(
+        // The attempted name is not recorded (it may be a mistyped password); a known account is the object. Anonymous
+        // denials are flood-controlled per client network; the submitted name is the flood subject (keyed hash, never
+        // stored), for known and unknown names alike.
+        await audit.AppendDenialAsync(
                 new AuditEntry(
                     AuditActions.Login,
                     AuditOutcomes.Denied,
@@ -343,7 +359,7 @@ public static class AuthEndpoints
                     CompanyId: null,
                     ObjectType: user is null ? null : "user",
                     ObjectId: user?.Id.ToString("D")),
-                auditTimeout.Token)
+                normalizedName)
             .ConfigureAwait(false);
         return Problems.LoginFailed();
     }

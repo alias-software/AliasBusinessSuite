@@ -24,7 +24,8 @@ internal sealed record AppConnectionSnapshot(
     bool IsReplication = false,
     IReadOnlyList<string>? MemberOf = null,
     IReadOnlyList<string>? SchemasWithCreate = null,
-    IReadOnlyList<string>? DatabasePrivileges = null);
+    IReadOnlyList<string>? DatabasePrivileges = null,
+    IReadOnlyList<string>? ReplicationRoleParameterPrivileges = null);
 
 /// <summary>
 /// Host-startup safety assertions on the runtime connection (AT-M1-18, ADR-0006, T02 follow-up): the host runs as
@@ -51,8 +52,10 @@ internal static class AppConnectionSafety
     /// connect, crm and public — and CREATE / TEMPORARY on the current database. TEMPORARY is refused too (review round 3
     /// decision): the provisioner revokes all database privileges from PUBLIC and grants the runtime role CONNECT only, so
     /// TEMPORARY can only come from drift, and a temporary table is searched before <c>search_path</c> for relation names
-    /// (shadowing risk for any unqualified name). Owned objects come from <c>pg_shdepend</c> (deptype <c>o</c>) in this database and on shared objects; role
-    /// memberships from <c>pg_auth_members</c>.
+    /// (shadowing risk for any unqualified name). Parameter privileges (T03 review R3-1): SET or ALTER SYSTEM on
+    /// <c>session_replication_role</c> (<c>has_parameter_privilege</c>, PostgreSQL 15+) would let the role switch to replica
+    /// mode, in which the audit and company-id triggers do not fire. Owned objects come from <c>pg_shdepend</c> (deptype
+    /// <c>o</c>) in this database and on shared objects; role memberships from <c>pg_auth_members</c>.
     /// </summary>
     internal const string SnapshotSql =
         """
@@ -101,14 +104,18 @@ internal static class AppConnectionSafety
                ARRAY(
                    SELECT n.nspname::text
                    FROM pg_catalog.pg_namespace n
-                   WHERE n.nspname NOT LIKE 'pg\_%'
+                   WHERE NOT starts_with(n.nspname, 'pg_')
                      AND n.nspname <> 'information_schema'
                      AND has_schema_privilege(n.oid, 'CREATE')
                    ORDER BY 1),
                ARRAY(
                    SELECT d.privilege
                    FROM (VALUES ('CREATE'), ('TEMPORARY')) AS d(privilege)
-                   WHERE has_database_privilege(current_database(), d.privilege))
+                   WHERE has_database_privilege(current_database(), d.privilege)),
+               ARRAY(
+                   SELECT p.privilege
+                   FROM (VALUES ('SET'), ('ALTER SYSTEM')) AS p(privilege)
+                   WHERE has_parameter_privilege(current_user, 'session_replication_role', p.privilege))
         FROM pg_catalog.pg_roles r
         WHERE r.rolname = current_user
         """;
@@ -209,6 +216,13 @@ internal static class AppConnectionSafety
                 + "holds CONNECT only)");
         }
 
+        if (snapshot.ReplicationRoleParameterPrivileges is { Count: > 0 } parameterPrivileges)
+        {
+            violations.Add(
+                $"role '{snapshot.CurrentUser}' has {string.Join(", ", parameterPrivileges)} on parameter session_replication_role "
+                + "(replica mode would switch off the audit and company-id triggers)");
+        }
+
         return violations;
     }
 
@@ -295,6 +309,7 @@ internal static class AppConnectionSafety
             IsReplication: reader.GetBoolean(13),
             MemberOf: reader.GetFieldValue<string[]>(14),
             SchemasWithCreate: reader.GetFieldValue<string[]>(15),
-            DatabasePrivileges: reader.GetFieldValue<string[]>(16));
+            DatabasePrivileges: reader.GetFieldValue<string[]>(16),
+            ReplicationRoleParameterPrivileges: reader.GetFieldValue<string[]>(17));
     }
 }

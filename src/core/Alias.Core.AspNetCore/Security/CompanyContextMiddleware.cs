@@ -10,7 +10,7 @@ namespace Alias.Core.AspNetCore.Security;
 /// Company context (ADR-0004): for an authenticated request carrying <see cref="AliasSession.CompanyHeaderName"/>, checks
 /// in the database that the user is a member of that company and loads the user's permissions there (request-scoped, no
 /// cross-request cache in M1). Malformed header → 400; not a member (existing or not) → 403 with the same body and an
-/// audited denial written in its own transaction. Unauthenticated requests pass through untouched (the authorization
+/// audited denial written in its own transaction (flood-controlled). Unauthenticated requests pass through untouched (the authorization
 /// layer answers 401). Runs after authentication and before authorization.
 /// </summary>
 internal sealed class CompanyContextMiddleware
@@ -45,8 +45,7 @@ internal sealed class CompanyContextMiddleware
             .ConfigureAwait(false);
         if (membershipId is null)
         {
-            using var auditTimeout = AuditTimeouts.ForDenial();
-            await audit.AppendAsync(
+            await audit.AppendDenialAsync(
                     new AuditEntry(
                         AuditActions.CompanyAccessDenied,
                         AuditOutcomes.Denied,
@@ -54,8 +53,7 @@ internal sealed class CompanyContextMiddleware
                         context.User.Identity?.Name ?? AuditActors.Anonymous,
                         companyId,
                         ObjectType: "company",
-                        ObjectId: companyId.ToString("D")),
-                    auditTimeout.Token)
+                        ObjectId: companyId.ToString("D")))
                 .ConfigureAwait(false);
             await Problems.WriteAsync(context, Problems.CompanyDenied()).ConfigureAwait(false);
             return;

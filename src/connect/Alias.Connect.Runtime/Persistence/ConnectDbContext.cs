@@ -1,5 +1,7 @@
+using Alias.Core.Companies;
 using Alias.Core.Companies.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Alias.Connect.Runtime.Persistence;
 
@@ -13,10 +15,20 @@ public sealed class ConnectDbContext : DbContext
 
     public const string MigrationsHistoryTable = "__ef_migrations_connect";
 
+    /// <summary>Company scope of a host-built context (null when built without host options: no filter applies).</summary>
+    private readonly ICompanyScope? _companyScope;
+
     public ConnectDbContext(DbContextOptions<ConnectDbContext> options)
         : base(options)
     {
+        _companyScope = CompanyScopeOptionsExtension.ScopeOf(options);
     }
+
+    /// <summary>Query-filter parameter: true when the context is company-scoped (host options, T04 item 6).</summary>
+    private bool CompanyScopeEnforced => _companyScope is not null;
+
+    /// <summary>Query-filter parameter: the scoped company (null = no scope = no rows).</summary>
+    private Guid? ScopedCompanyId => _companyScope?.CompanyId;
 
     public DbSet<Connection> Connections => Set<Connection>();
 
@@ -48,6 +60,7 @@ public sealed class ConnectDbContext : DbContext
         {
             connection.ToTable("connections");
             connection.IsCompanyOwned<Connection, CompanyReference>();
+            HasCompanyQueryFilter(connection);
             connection.Property(c => c.AdapterType).HasMaxLength(50);
             connection.Property(c => c.AdapterProfile).HasMaxLength(50);
             connection.Property(c => c.DisplayName).HasMaxLength(200);
@@ -59,6 +72,7 @@ public sealed class ConnectDbContext : DbContext
         {
             link.ToTable("external_links");
             link.IsCompanyOwned<ExternalLink, CompanyReference>();
+            HasCompanyQueryFilter(link);
             link.HasCompanyScopedParent<ExternalLink, Connection>(nameof(ExternalLink.ConnectionId));
             link.Property(l => l.ObjectType).HasMaxLength(50);
             link.Property(l => l.ExternalId).HasMaxLength(200);
@@ -82,6 +96,7 @@ public sealed class ConnectDbContext : DbContext
                     "records_read >= 0 AND records_created >= 0 AND records_updated >= 0 AND records_skipped >= 0 AND records_failed >= 0");
             });
             run.IsCompanyOwned<SyncRun, CompanyReference>();
+            HasCompanyQueryFilter(run);
             run.HasCompanyScopedParent<SyncRun, Connection>(nameof(SyncRun.ConnectionId));
             run.Property(r => r.ObjectType).HasMaxLength(50);
             run.Property(r => r.Status).HasMaxLength(16);
@@ -97,6 +112,7 @@ public sealed class ConnectDbContext : DbContext
         {
             watermark.ToTable("sync_watermarks");
             watermark.IsCompanyOwned<SyncWatermark, CompanyReference>();
+            HasCompanyQueryFilter(watermark);
             watermark.HasCompanyScopedParent<SyncWatermark, Connection>(nameof(SyncWatermark.ConnectionId));
             watermark.Property(w => w.ObjectType).HasMaxLength(50);
             watermark.Property(w => w.ChangeMarker).HasMaxLength(200);
@@ -107,6 +123,7 @@ public sealed class ConnectDbContext : DbContext
         {
             deadLetter.ToTable("dead_letters");
             deadLetter.IsCompanyOwned<DeadLetter, CompanyReference>();
+            HasCompanyQueryFilter(deadLetter);
             deadLetter.HasCompanyScopedParent<DeadLetter, Connection>(nameof(DeadLetter.ConnectionId));
             deadLetter.HasCompanyScopedParent<DeadLetter, SyncRun>(nameof(DeadLetter.SyncRunId));
             deadLetter.Property(d => d.ObjectType).HasMaxLength(50);
@@ -115,4 +132,12 @@ public sealed class ConnectDbContext : DbContext
             deadLetter.Property(d => d.Payload).HasColumnType("jsonb");
         });
     }
+
+    /// <summary>
+    /// Company query filter (ADR-0004 §3, T04 item 6): on a host-built context only the scoped company's rows are visible,
+    /// none without a scope; a context built without host options (seeder, migration bundle) is not filtered.
+    /// </summary>
+    private void HasCompanyQueryFilter<TEntity>(EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, ICompanyOwned =>
+        entity.HasQueryFilter(e => !CompanyScopeEnforced || (ScopedCompanyId != null && e.CompanyId == ScopedCompanyId));
 }

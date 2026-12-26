@@ -20,7 +20,8 @@ namespace Alias.Core.AspNetCore;
 /// Shared web security of every ALIAS product host (ADR-0002, ADR-0004, ADR-0005, ADR-0006, ADR-0008): runtime database
 /// connection with startup safety checks, Identity on the Core tables, cookie session with per-request revalidation,
 /// persistent Data Protection keys, company context, permission policies with a deny-by-default fallback, antiforgery,
-/// login rate limits, problem details and the minimal audit writer.
+/// login rate limits, problem details, the audit service (redaction, client IP, denial flood control), the request unit of
+/// work on one shared connection, and the company scope (SaveChanges guard, query filters, 404 on a violation).
 /// </summary>
 public static class AliasWebHostExtensions
 {
@@ -53,8 +54,10 @@ public static class AliasWebHostExtensions
         services.AddSingleton(sp => new AliasDatabaseConnection(
             sp.GetRequiredService<IConfiguration>().GetConnectionString(AliasDatabaseConnection.Name)));
         services.AddHostedService<AppConnectionSafetyCheck>();
-        services.AddDbContext<CoreDbContext>((sp, options) =>
-            CoreDbContext.ConfigureNpgsql(options, sp.GetRequiredService<AliasDatabaseConnection>().ConnectionString));
+
+        // One NpgsqlDataSource per host; per DI scope one shared connection and unit of work (T04 item 2). Product hosts
+        // register their module contexts the same way (AddAliasDbContext), with the company guard and query filters.
+        services.AddAliasDbContext<CoreDbContext>(CoreDbContext.MigrationsHistoryTable, CoreDbContext.Schema);
 
         // Identity on core.users (no Identity roles: ALIAS roles are core.roles per membership). Stores.SchemaVersion is
         // deliberately left at its default (T02 handover: design time, tests and runtime build the same model).
@@ -110,6 +113,16 @@ public static class AliasWebHostExtensions
         services.AddScoped<CompanyContext>();
         services.AddScoped<ICompanyContext>(static sp => sp.GetRequiredService<CompanyContext>());
         services.AddScoped<IAuditWriter, CoreAuditWriter>();
+        services.AddOptions<AuditClientIpOptions>()
+            .BindConfiguration(AuditClientIpOptions.Section)
+            .Validate(static o => o.IsValid(), "Alias:Audit:ClientIp prefix lengths must be 0-32 (IPv4) and 0-128 (IPv6).")
+            .ValidateOnStart();
+        services.AddOptions<DenialFloodControlOptions>()
+            .BindConfiguration(DenialFloodControlOptions.Section)
+            .Validate(static o => o.IsValid(), DenialFloodControlOptions.ValidationMessage)
+            .ValidateOnStart();
+        services.AddSingleton<DenialFloodControl>();
+        services.AddExceptionHandler<CompanyScopeViolationHandler>();
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
         services.AddAuthorization(options => PermissionPolicies.Configure(options, permissionList));

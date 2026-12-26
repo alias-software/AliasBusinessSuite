@@ -23,6 +23,9 @@ public static class CompanyScopeModelBuilderExtensions
     /// Marks an entity as company-owned: client-generated UUIDv7 id, unique key <c>(company_id, id)</c>, and a
     /// foreign key <c>company_id</c> to <typeparamref name="TCompany"/> (the real <see cref="Company"/> in Core,
     /// <see cref="CompanyReference"/> elsewhere). The immutability trigger is created by the module's migration.
+    /// <c>company_id</c> is a concurrency token (security review round 2 F-01): every UPDATE and DELETE adds
+    /// <c>AND company_id = @original</c>, so an entity attached with the active company and another company's id matches
+    /// no row (EF then throws <see cref="DbUpdateConcurrencyException"/>). No schema change.
     /// </summary>
     public static EntityTypeBuilder<TEntity> IsCompanyOwned<TEntity, TCompany>(this EntityTypeBuilder<TEntity> entity)
         where TEntity : class, ICompanyOwned
@@ -32,6 +35,7 @@ public static class CompanyScopeModelBuilderExtensions
         entity.HasKey(nameof(ICompanyOwned.Id));
         entity.Property(nameof(ICompanyOwned.Id)).ValueGeneratedNever();
         entity.HasAlternateKey(nameof(ICompanyOwned.CompanyId), nameof(ICompanyOwned.Id));
+        entity.Property(nameof(ICompanyOwned.CompanyId)).IsConcurrencyToken();
         entity.HasOne<TCompany>()
             .WithMany()
             .HasForeignKey(nameof(ICompanyOwned.CompanyId))

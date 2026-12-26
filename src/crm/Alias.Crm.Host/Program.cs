@@ -1,10 +1,13 @@
 using System.Reflection;
 using Alias.Connect.Abstractions;
+using Alias.Connect.Runtime.Persistence;
 using Alias.Core.AspNetCore;
 using Alias.Core.AspNetCore.Endpoints;
+using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.Identity;
 using Alias.Crm;
 using Alias.Crm.Host.Database;
+using Alias.Crm.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +32,10 @@ builder.Services.AddAliasWebSecurity(
         CorePermissions.UsersManage,
     });
 
+// Module contexts on the request's shared connection and unit of work, with the company guard and query filters (T04).
+builder.Services.AddAliasDbContext<CrmDbContext>(CrmDbContext.MigrationsHistoryTable, CrmDbContext.Schema);
+builder.Services.AddAliasDbContext<ConnectDbContext>(ConnectDbContext.MigrationsHistoryTable, ConnectDbContext.Schema);
+
 await using var app = builder.Build();
 
 app.UseAliasWebSecurity();
@@ -42,6 +49,7 @@ app.MapHealthChecks("/health/live", new() { Predicate = static _ => false })
 var api = app.MapGroup("/api/v1");
 api.MapAliasAuthEndpoints();
 api.MapAliasUserSessionEndpoints();
+api.MapAliasAuditEndpoints();
 
 try
 {

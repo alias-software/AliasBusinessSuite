@@ -111,6 +111,28 @@ public sealed class HostStartupSafetyExtendedTests
         }
     }
 
+    // T03 follow-up N-1 (implemented in T04, QA probe made permanent): only schemas whose name starts with "pg_" are
+    // system schemas; a schema named pgx…, pg1… or PG_… is an ordinary schema and CREATE on it must be refused.
+    [Theory(DisplayName = "AT-M1-18 N-1 host refuses CREATE on a schema whose name starts with pg but not with pg_")]
+    [InlineData("pgxqa")]
+    [InlineData("pg1qa")]
+    [InlineData("PG_qa")]
+    public async Task HostRefusesCreateOnPgLikeSchema(string schema)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "create"));
+        try
+        {
+            await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "grant"));
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "CREATE on schema");
+            Assert.Contains(schema, messages, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), PgLikeSchema(schema, "drop"));
+        }
+    }
+
     [Theory(DisplayName = "AT-M1-18 host refuses to start when alias_app has CREATE or TEMPORARY on the database")]
     [InlineData("CREATE")]
     [InlineData("TEMPORARY")]
@@ -126,6 +148,33 @@ public sealed class HostStartupSafetyExtendedTests
         finally
         {
             await Sql.ExecAsync(_db.Admin(Db), DatabaseGrant(privilege, grant: false));
+        }
+    }
+
+    // T03 review round 3 follow-up R3-1 (implemented in T04): SET or ALTER SYSTEM on session_replication_role would let
+    // the runtime role switch the audit and company-id triggers off (replica mode). Parameter privileges are cluster-wide
+    // (pg_parameter_acl), hence this non-parallel collection; revoked in finally.
+    [Theory(DisplayName = "AT-M1-18 R3-1 host refuses to start when alias_app may SET or ALTER SYSTEM the parameter session_replication_role")]
+    [InlineData("SET")]
+    [InlineData("ALTER SYSTEM")]
+    public async Task HostRefusesSessionReplicationRoleParameterPrivilege(string privilege)
+    {
+        await DedicatedDatabase.EnsureAsync(_db, Db);
+        await Sql.ExecAsync(_db.Admin(Db), ParameterGrant(privilege, grant: true));
+        try
+        {
+            Assert.True(
+                await Sql.ScalarAsync<bool>(
+                    _db.Admin(Db),
+                    "SELECT has_parameter_privilege('alias_app', 'session_replication_role', @privilege)",
+                    ("privilege", privilege)),
+                "the grant did not take effect");
+            var messages = await AssertRefusesToStartAsync(_db.App(Db), "session_replication_role");
+            Assert.Contains(privilege, messages, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            await Sql.ExecAsync(_db.Admin(Db), ParameterGrant(privilege, grant: false));
         }
     }
 
@@ -187,6 +236,20 @@ public sealed class HostStartupSafetyExtendedTests
         _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "Unknown schema."),
     };
 
+    private static string PgLikeSchema(string schema, string step) => (schema, step) switch
+    {
+        ("pgxqa", "create") => "CREATE SCHEMA pgxqa",
+        ("pgxqa", "grant") => "GRANT CREATE ON SCHEMA pgxqa TO alias_app",
+        ("pgxqa", "drop") => "DROP SCHEMA pgxqa CASCADE",
+        ("pg1qa", "create") => "CREATE SCHEMA pg1qa",
+        ("pg1qa", "grant") => "GRANT CREATE ON SCHEMA pg1qa TO alias_app",
+        ("pg1qa", "drop") => "DROP SCHEMA pg1qa CASCADE",
+        ("PG_qa", "create") => "CREATE SCHEMA \"PG_qa\"",
+        ("PG_qa", "grant") => "GRANT CREATE ON SCHEMA \"PG_qa\" TO alias_app",
+        ("PG_qa", "drop") => "DROP SCHEMA \"PG_qa\" CASCADE",
+        _ => throw new ArgumentOutOfRangeException(nameof(schema), schema, "Unknown probe schema."),
+    };
+
     private static string DatabaseGrant(string privilege, bool grant) => (privilege, grant) switch
     {
         ("CREATE", true) => $"GRANT CREATE ON DATABASE {Db} TO alias_app",
@@ -194,6 +257,15 @@ public sealed class HostStartupSafetyExtendedTests
         ("TEMPORARY", true) => $"GRANT TEMPORARY ON DATABASE {Db} TO alias_app",
         ("TEMPORARY", false) => $"REVOKE TEMPORARY ON DATABASE {Db} FROM alias_app",
         _ => throw new ArgumentOutOfRangeException(nameof(privilege), privilege, "Unknown database privilege."),
+    };
+
+    private static string ParameterGrant(string privilege, bool grant) => (privilege, grant) switch
+    {
+        ("SET", true) => "GRANT SET ON PARAMETER session_replication_role TO alias_app",
+        ("SET", false) => "REVOKE SET ON PARAMETER session_replication_role FROM alias_app",
+        ("ALTER SYSTEM", true) => "GRANT ALTER SYSTEM ON PARAMETER session_replication_role TO alias_app",
+        ("ALTER SYSTEM", false) => "REVOKE ALTER SYSTEM ON PARAMETER session_replication_role FROM alias_app",
+        _ => throw new ArgumentOutOfRangeException(nameof(privilege), privilege, "Unknown parameter privilege."),
     };
 
     private async Task<string> AssertRefusesToStartAsync(string appConnectionString, string token)

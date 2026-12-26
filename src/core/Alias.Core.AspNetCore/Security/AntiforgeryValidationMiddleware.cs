@@ -35,8 +35,7 @@ internal sealed class AntiforgeryValidationMiddleware
 
         if (!await antiforgery.IsRequestValidAsync(context).ConfigureAwait(false))
         {
-            using var auditTimeout = AuditTimeouts.ForDenial();
-            await audit.AppendAsync(
+            await audit.AppendDenialAsync(
                     new AuditEntry(
                         AuditActions.AntiforgeryRejected,
                         AuditOutcomes.Denied,
@@ -44,8 +43,7 @@ internal sealed class AntiforgeryValidationMiddleware
                         context.User.Identity?.Name ?? AuditActors.Anonymous,
                         company.CompanyId,
                         ObjectType: "endpoint",
-                        ObjectId: endpoint.DisplayName),
-                    auditTimeout.Token)
+                        ObjectId: endpoint.DisplayName))
                 .ConfigureAwait(false);
             await Problems.WriteAsync(context, Problems.AntiforgeryRejected()).ConfigureAwait(false);
             return;
