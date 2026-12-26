@@ -498,7 +498,7 @@ describe("problem details → typed errors (ADR-0008)", () => {
         status: 400,
         traceId: "00-trace",
         errors: [
-          { field: "Name", messageKey: "validation.minLength", params: { min: 2, bad: {} } },
+          { field: "Name", messageKey: "validation.min_length", params: { min: 2, bad: {} } },
           { field: "$.ice", messageKey: "validation.ice" },
           { field: "email" },
         ],
@@ -510,7 +510,7 @@ describe("problem details → typed errors (ADR-0008)", () => {
     expect(error.problemType).toBe("validation-failed");
     expect(error.traceId).toBe("00-trace");
     expect(error.fieldErrors).toEqual([
-      { field: "name", messageKey: "validation.minLength", params: { min: 2 } },
+      { field: "name", messageKey: "validation.min_length", params: { min: 2 } },
       { field: "ice", messageKey: "validation.ice" },
     ]);
   });
@@ -518,13 +518,13 @@ describe("problem details → typed errors (ADR-0008)", () => {
   it("maps validation errors in the ASP.NET dictionary form", async () => {
     const { fetch } = scripted(
       problem(400, {
-        errors: { Name: ["validation.required"], CountryCode: ["validation.countryCode"] },
+        errors: { Name: ["validation.required"], CountryCode: ["validation.country_code"] },
       }),
     );
     const error = await caught(client(fetch).listAccounts({}));
     expect(error.fieldErrors).toEqual([
       { field: "name", messageKey: "validation.required" },
-      { field: "countryCode", messageKey: "validation.countryCode" },
+      { field: "countryCode", messageKey: "validation.country_code" },
     ]);
   });
 
@@ -533,7 +533,7 @@ describe("problem details → typed errors (ADR-0008)", () => {
     [404, { type: "/problems/not-found" }, {}, "not-found"],
     [
       409,
-      { type: "/problems/duplicate-code", messageKey: "crm.accounts.codeDuplicate" },
+      { type: "/problems/duplicate-code", messageKey: "crm.accounts.code_duplicate" },
       {},
       "conflict",
     ],
@@ -551,12 +551,12 @@ describe("problem details → typed errors (ADR-0008)", () => {
 
   it("keeps Retry-After and the message key", async () => {
     const { fetch } = scripted(
-      problem(409, { type: "/problems/duplicate-code", messageKey: "crm.accounts.codeDuplicate" }),
+      problem(409, { type: "/problems/duplicate-code", messageKey: "crm.accounts.code_duplicate" }),
       problem(409, { type: "/problems/idempotency-request-in-flight" }, { "Retry-After": "3" }),
     );
     const instance = client(fetch);
     const duplicate = await caught(instance.getAccount(account.id));
-    expect(duplicate.messageKey).toBe("crm.accounts.codeDuplicate");
+    expect(duplicate.messageKey).toBe("crm.accounts.code_duplicate");
     expect(duplicate.retryAfter).toBeUndefined();
     expect((await caught(instance.getAccount(account.id))).retryAfter).toBe(3);
   });

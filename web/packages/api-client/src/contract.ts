@@ -211,14 +211,14 @@ export interface ProblemDetails {
   readonly errors?: readonly ProblemFieldError[] | Readonly<Record<string, readonly string[]>>;
 }
 
-/** Message keys the server may send; the web app maps each to a translation. */
+/** Message keys the server may send (dotted snake_case, D-34); the web app maps each to a translation. */
 export const serverMessageKeys = {
   required: "validation.required",
-  minLength: "validation.minLength",
-  maxLength: "validation.maxLength",
+  minLength: "validation.min_length",
+  maxLength: "validation.max_length",
   email: "validation.email",
   ice: "validation.ice",
-  countryCode: "validation.countryCode",
-  pageSize: "validation.pageSize",
-  duplicateCode: "crm.accounts.codeDuplicate",
+  countryCode: "validation.country_code",
+  pageSize: "validation.page_size",
+  duplicateCode: "crm.accounts.code_duplicate",
 } as const;
