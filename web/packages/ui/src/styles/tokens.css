@@ -244,7 +244,10 @@
   --alias-shell-header-height: 4rem;
   /* Header controls (menu button, company switcher, language switcher, user menu): 44 x 44 px targets at
      every width and density (QA round 4 H1; touch target of docs/UI-UX.md, WCAG 2.5.5 enhanced size). */
-  --alias-shell-header-control-size: 2.75rem;
+  /* The vw cap only acts on phones with large text (200 % at 320 px): still above 44 px, and three fit in a row. */
+  --alias-shell-header-control-size: min(2.75rem, 22vw);
+  /* Below this width for the brand, the header controls go to a second row instead of out of the screen (T09b). */
+  --alias-shell-brand-min-width: 5rem;
   /* Space taken by the sticky header (scroll padding, navigation offset). AppShell overrides it on <html>
      with the measured height, which includes the offline banner when it is shown. */
   --alias-shell-header-offset: var(--alias-shell-header-height);
@@ -263,6 +266,8 @@
   --alias-dialog-width: 32rem;
   --alias-drawer-width: 30.5rem;
   --alias-drawer-inset: 0.75rem;
+  /* The content keeps this height; when the sheet is shorter (large text, zoom), the whole sheet scrolls (T09b). */
+  --alias-drawer-body-min-height: 12rem;
   --alias-toast-width: 24rem;
   /* Dropdown menus (header switchers, user menu): width cap; long item text wraps (QA round 5 D2) */
   --alias-menu-max-width: min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem);

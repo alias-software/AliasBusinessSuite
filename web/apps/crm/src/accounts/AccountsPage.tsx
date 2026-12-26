@@ -296,9 +296,10 @@ function AccountsList() {
                   to={`${paths.account(account.id)}${listSuffix}`}
                   className="max-w-full self-start font-semibold text-fg-strong hover:underline"
                 >
-                  <AccountName name={account.name} />
+                  {/* Wrapped, not cut: a phone has no tooltip, and large text leaves little room. */}
+                  <bdi className="block wrap-anywhere">{account.name}</bdi>
                 </Link>
-                <span className="truncate text-sm text-fg-muted">
+                <span className="text-sm wrap-anywhere text-fg-muted">
                   {account.city
                     ? t("accounts.detail.place", {
                         city: isolateText(account.city),
@@ -309,7 +310,7 @@ function AccountsList() {
               </span>
             </span>
             <span className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border pt-(--alias-card-gap)">
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <SourceBadge source={account.source} />
                 {account.id === justCreated?.id ? (
                   <Badge tone="success" icon={Sparkles}>

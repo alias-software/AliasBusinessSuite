@@ -80,6 +80,9 @@
   --radius-overlay: var(--alias-radius-overlay);
   --radius-arch-foot: var(--alias-radius-arch-foot);
 
+  /* Breakpoint "2xs": no phone is this narrow at the default text size (256 px); a 390 px phone is, with the
+     browser's text size at 200 % (media queries follow that setting). Layouts drop what is decorative. */
+  --breakpoint-2xs: 16rem;
   /* Breakpoint "wide" (1440 px, the desktop reference width) between xl and 2xl, for table columns. */
   --breakpoint-wide: 90rem;
   --radius-full: var(--alias-radius-round);

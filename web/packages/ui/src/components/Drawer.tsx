@@ -82,7 +82,7 @@ export function DrawerContent({
       <DialogPrimitive.Content
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-50 flex w-full max-w-(--alias-drawer-width) flex-col overflow-hidden border-border bg-surface text-fg shadow-overlay",
+          "fixed inset-y-0 z-50 flex w-full max-w-(--alias-drawer-width) flex-col overflow-x-hidden overflow-y-auto border-border bg-surface text-fg shadow-overlay",
           "md:inset-y-(--alias-drawer-inset) md:rounded-overlay md:border",
           sideClasses[side],
           className,
@@ -92,9 +92,9 @@ export function DrawerContent({
         onCloseAutoFocus={returnFocus}
       >
         <ZelligeStrip />
-        <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-border px-6 pt-5 pb-4 max-2xs:px-3">
           {media ? (
-            <div data-drawer-media="" aria-hidden="true" className="shrink-0">
+            <div data-drawer-media="" aria-hidden="true" className="shrink-0 max-2xs:hidden">
               {media}
             </div>
           ) : null}
@@ -112,9 +112,11 @@ export function DrawerContent({
             <IconButton label={t("drawer.close")} icon={<X />} size="sm" className="-me-2" />
           </DialogPrimitive.Close>
         </div>
-        <div className="flex-1 overflow-y-auto px-6 py-4">{children}</div>
+        <div className="min-h-(--alias-drawer-body-min-height) flex-1 overflow-y-auto px-6 py-4 max-2xs:px-3">
+          {children}
+        </div>
         {footer ? (
-          <div className="flex flex-wrap justify-end gap-2.5 border-t border-border px-6 py-3.5">
+          <div className="flex flex-wrap justify-end gap-2.5 border-t border-border px-6 py-3.5 max-2xs:px-3">
             {footer}
           </div>
         ) : null}

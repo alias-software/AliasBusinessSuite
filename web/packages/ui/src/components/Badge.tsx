@@ -48,13 +48,13 @@ export function Badge({ tone = "neutral", icon, children, className }: BadgeProp
   return (
     <span
       className={cn(
-        "inline-flex h-6.5 max-w-full items-center gap-1.5 rounded-full ps-2.5 pe-3 text-xs font-semibold whitespace-nowrap",
+        "inline-flex h-6.5 max-w-full items-center gap-1.5 rounded-full ps-2.5 pe-3 text-xs font-semibold whitespace-nowrap max-2xs:h-auto max-2xs:py-0.5 max-2xs:whitespace-normal",
         toneClasses[tone],
         className,
       )}
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.5} />
-      <span className="truncate">{children}</span>
+      <span className="truncate max-2xs:wrap-anywhere max-2xs:whitespace-normal">{children}</span>
     </span>
   );
 }

@@ -210,12 +210,15 @@ describe("design tokens (DRAFT) — WCAG 2.2 AA contrast", () => {
       if (!match?.[1]) throw new Error(`Expected rem for ${token}`);
       return Number(match[1]) * 16;
     };
-    expect(rem("--alias-shell-header-control-size")).toBeGreaterThanOrEqual(44);
+    // T09b: 2.75rem, capped by the viewport width for large text; at 320 px the cap is still above 44 px.
+    const [, size, cap] =
+      /^min\(([\d.]+)rem, ([\d.]+)vw\)$/.exec(resolve("--alias-shell-header-control-size")) ?? [];
+    const control = Number(size) * 16;
+    expect(control).toBeGreaterThanOrEqual(44);
+    expect((Number(cap) / 100) * 320).toBeGreaterThanOrEqual(44);
     expect(compact.has("--alias-shell-header-control-size")).toBe(false);
     // The controls fit inside the band.
-    expect(rem("--alias-shell-header-control-size")).toBeLessThanOrEqual(
-      rem("--alias-shell-header-height"),
-    );
+    expect(control).toBeLessThanOrEqual(rem("--alias-shell-header-height"));
     for (const file of [
       "../components/AppShell.tsx",
       "../components/CompanySwitcher.tsx",

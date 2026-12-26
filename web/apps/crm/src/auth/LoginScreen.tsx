@@ -101,7 +101,7 @@ export function LoginScreen({ reason }: LoginScreenProps) {
         className="relative flex shrink-0 flex-col overflow-hidden bg-surface px-6 pt-6 pb-8 text-fg lg:w-(--alias-auth-panel-width) lg:px-12 lg:py-12"
       >
         <ZelligeLattice className="absolute inset-0 h-full w-full" />
-        <div className="relative flex items-center gap-2.5">
+        <div className="relative flex flex-wrap items-center gap-2.5">
           <Logo />
           <span className="text-base font-medium text-fg-muted">{t("app.product")}</span>
         </div>

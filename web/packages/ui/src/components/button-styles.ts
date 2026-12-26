@@ -4,8 +4,10 @@ import { cn } from "../cn";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md" | "lg";
 
+// A button is as wide as its text on one line. Only when that is wider than its container (large text on a phone,
+// WCAG 1.4.4) does the text wrap, and the button gets taller; it never leaves the screen (T09b).
 const base =
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-semibold whitespace-nowrap " +
+  "inline-flex max-w-full shrink-0 items-center justify-center gap-2 rounded-control font-semibold " +
   "transition-colors duration-(--alias-motion-fast) select-none " +
   "disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 " +
   "[&_svg]:size-4 [&_svg]:shrink-0";
@@ -29,9 +31,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-(--alias-control-height-sm) px-3 text-sm",
-  md: "h-(--alias-control-height-md) px-(--alias-control-padding-x) text-sm",
-  lg: "h-(--alias-control-height-lg) px-5 text-base",
+  sm: "min-h-(--alias-control-height-sm) px-3 text-sm",
+  md: "min-h-(--alias-control-height-md) py-1 px-(--alias-control-padding-x) text-sm",
+  lg: "min-h-(--alias-control-height-lg) py-1 px-5 text-base",
 };
 
 /** Class names of a button, for links styled as buttons (`<a className={buttonClassName()}>`). */

@@ -161,9 +161,10 @@ export function AppShell({
 
         <header ref={headerRef} data-surface="ink" className="sticky top-0 z-30 bg-surface text-fg">
           {/* Never overflow-hidden (QA round 4 H1): the end-side controls keep their size and the brand is
-              the only item that shrinks, so nothing interactive is ever clipped at 320 px or in RTL. The
+              the only item that shrinks, so nothing interactive is ever clipped at 320 px or in RTL. With large
+              text the brand reaches its minimum width and the controls take a second row (T09b, WCAG 1.4.4). The
               lattice is an <svg> sized inside the row (max 60 %), so it needs no clipping either. */}
-          <div className="relative flex h-(--alias-shell-header-height) items-center gap-2 px-3 md:px-4">
+          <div className="relative flex min-h-(--alias-shell-header-height) flex-wrap content-center items-center gap-2 px-3 py-1 md:px-4">
             <ZelligeLattice className="absolute inset-y-0 end-0 h-full w-(--alias-zellige-band-width) max-w-[60%]" />
             {hasNavigation ? (
               <Drawer open={menuOpen} onOpenChange={setMenuOpen}>
@@ -182,27 +183,29 @@ export function AppShell({
                 </DrawerContent>
               </Drawer>
             ) : null}
-            <a
-              href={homeHref}
-              aria-label={
-                productName ? t("brand.homeProduct", { product: productName }) : t("brand.home")
-              }
-              className="relative inline-flex h-(--alias-shell-header-control-size) min-w-0 items-center gap-2.5 overflow-x-clip rounded-control px-2"
-            >
-              {/* Below 640 px: the mark and the product name ("CRM"), so the header controls fit at 320 px
+            <div className="flex min-w-(--alias-shell-brand-min-width) flex-1">
+              <a
+                href={homeHref}
+                aria-label={
+                  productName ? t("brand.homeProduct", { product: productName }) : t("brand.home")
+                }
+                className="relative inline-flex h-(--alias-shell-header-control-size) min-w-0 items-center gap-2.5 overflow-x-clip rounded-control px-2"
+              >
+                {/* Below 640 px: the mark and the product name ("CRM"), so the header controls fit at 320 px
                   (QA round 4 H1); the link's name stays "ALIAS CRM — accueil", which contains the visible
                   text (WCAG 2.5.3). Without a product name the wordmark stays at every width. */}
-              <Logo {...(productName ? { wordmarkClassName: "hidden sm:inline" } : {})} />
-              {/* The space keeps the visible text "ALIAS CRM" a prefix of the label (WCAG 2.5.3, review F1). */}
-              {productName ? (
-                <>
-                  {" "}
-                  <span className="truncate text-base font-medium text-fg-muted">
-                    {productName}
-                  </span>
-                </>
-              ) : null}
-            </a>
+                <Logo {...(productName ? { wordmarkClassName: "hidden sm:inline" } : {})} />
+                {/* The space keeps the visible text "ALIAS CRM" a prefix of the label (WCAG 2.5.3, review F1). */}
+                {productName ? (
+                  <>
+                    {" "}
+                    <span className="truncate text-base font-medium text-fg-muted">
+                      {productName}
+                    </span>
+                  </>
+                ) : null}
+              </a>
+            </div>
             <div className="relative ms-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               {headerEnd}
             </div>

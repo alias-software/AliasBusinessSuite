@@ -6,6 +6,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
 import { renderWithI18n } from "../test/render";
+import { AppShell } from "./AppShell";
+import { Button } from "./Button";
 import { DensityProvider } from "./DensityProvider";
 import { Drawer, DrawerContent } from "./Drawer";
 import { Monogram } from "./Monogram";
@@ -312,5 +314,47 @@ describe("direction of user data in the header (T09b)", () => {
     const item = screen.getByRole("menuitemradio", { name: new RegExp("SARL") });
     expect(within(item).getByText(arabicName).tagName).toBe("BDI");
     expect(within(item).getByText("Commercial").tagName).toBe("BDI");
+  });
+});
+
+// jsdom has no layout: these pin the classes; the browser run of T09b measured them (T09b handover).
+describe("large text, 200 % at 320 px (T09b, WCAG 1.4.4)", () => {
+  const classesOf = (element: Element | null | undefined) =>
+    (element?.getAttribute("class") ?? "").split(/\s+/);
+
+  it("lets the header controls take a second row, and the header grow", () => {
+    renderWithI18n(
+      <AppShell headerEnd={<LanguageSwitcher />}>
+        <p>Contenu</p>
+      </AppShell>,
+    );
+    const row = screen.getByRole("banner").firstElementChild;
+    expect(classesOf(row)).toEqual(
+      expect.arrayContaining(["flex-wrap", "min-h-(--alias-shell-header-height)"]),
+    );
+  });
+
+  it("lets a button wrap its text instead of leaving its container", () => {
+    renderWithI18n(<Button>Nouveau compte</Button>);
+    const classes = classesOf(screen.getByRole("button"));
+    expect(classes).toEqual(
+      expect.arrayContaining(["max-w-full", "min-h-(--alias-control-height-md)"]),
+    );
+    expect(classes).not.toContain("whitespace-nowrap");
+  });
+
+  it("scrolls the whole sheet when it is too short for its header, content and footer", () => {
+    renderWithI18n(
+      <Drawer open>
+        <DrawerContent title="Fiche" footer={<Button>Créer</Button>}>
+          <p>Contenu</p>
+        </DrawerContent>
+      </Drawer>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(classesOf(dialog)).toContain("overflow-y-auto");
+    expect(classesOf(screen.getByText("Contenu").parentElement)).toContain(
+      "min-h-(--alias-drawer-body-min-height)",
+    );
   });
 });
