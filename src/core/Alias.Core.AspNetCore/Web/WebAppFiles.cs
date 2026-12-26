@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Net.Http.Headers;
 
@@ -51,33 +52,32 @@ internal sealed partial class WebAppFiles
     /// <exception cref="InvalidDataException">The folder is not a complete web build; the message says why.</exception>
     public static WebAppFiles Load(string folder)
     {
-        if (!Directory.Exists(folder))
+        // Only entries found by listing the folder are opened; no path is built from a name.
+        var root = new DirectoryInfo(folder);
+        if (!root.Exists)
         {
             throw new InvalidDataException($"the folder '{folder}' does not exist");
         }
 
-        var entryPath = Path.Combine(folder, EntryPageName);
-        if (!File.Exists(entryPath))
+        var topLevel = root.EnumerateFiles().ToDictionary(static file => file.Name, StringComparer.Ordinal);
+        if (!topLevel.TryGetValue(EntryPageName, out var entryFile))
         {
             throw new InvalidDataException($"the folder '{folder}' contains no {EntryPageName}");
         }
 
         var assets = new Dictionary<string, WebAppFile>(StringComparer.Ordinal);
-        var assetsPath = Path.Combine(folder, AssetsFolder);
-        if (Directory.Exists(assetsPath))
+        foreach (var file in root.EnumerateDirectories().Where(static directory => directory.Name == AssetsFolder)
+            .SelectMany(static directory => directory.EnumerateFiles()))
         {
-            foreach (var path in Directory.EnumerateFiles(assetsPath))
+            if (!file.Name.StartsWith('.') && AssetTypes.TryGetValue(file.Extension, out var type))
             {
-                var name = Path.GetFileName(path);
-                if (!name.StartsWith('.') && AssetTypes.TryGetValue(Path.GetExtension(name), out var type))
-                {
-                    assets[name] = Read(path, type, HashedName().IsMatch(name));
-                }
+                assets[file.Name] = Read(file, type, HashedName().IsMatch(file.Name));
             }
         }
 
         // A page whose script is missing would only show up as a blank screen in the browser.
-        var missing = AssetReference().Matches(File.ReadAllText(entryPath))
+        var entryPage = Read(entryFile, "text/html; charset=utf-8", immutable: false);
+        var missing = AssetReference().Matches(Encoding.UTF8.GetString(entryPage.Content))
             .Select(static match => match.Groups[1].Value)
             .FirstOrDefault(name => !assets.ContainsKey(name));
         if (missing is not null)
@@ -85,16 +85,15 @@ internal sealed partial class WebAppFiles
             throw new InvalidDataException($"{EntryPageName} refers to /{AssetsFolder}/{missing}, which is missing or not a servable file");
         }
 
-        var faviconPath = Path.Combine(folder, FaviconName);
         return new WebAppFiles(
-            Read(entryPath, "text/html; charset=utf-8", immutable: false),
-            File.Exists(faviconPath) ? Read(faviconPath, AssetTypes[".svg"], immutable: false) : null,
+            entryPage,
+            topLevel.TryGetValue(FaviconName, out var favicon) ? Read(favicon, AssetTypes[".svg"], immutable: false) : null,
             assets.ToFrozenDictionary(StringComparer.Ordinal));
     }
 
-    private static WebAppFile Read(string path, string contentType, bool immutable)
+    private static WebAppFile Read(FileInfo file, string contentType, bool immutable)
     {
-        var content = File.ReadAllBytes(path);
+        var content = File.ReadAllBytes(file.FullName);
         var tag = new EntityTagHeaderValue("\"" + Convert.ToHexStringLower(SHA256.HashData(content)) + "\"");
         return new WebAppFile(content, contentType, tag, immutable);
     }
