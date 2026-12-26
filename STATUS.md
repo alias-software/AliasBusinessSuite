@@ -310,6 +310,12 @@
     - Code: **CHANGES REQUIRED**. M-1 Medium: the idempotency filter completes on `RequestAborted`, so a client disconnect loses the record (affects T06b). M-2: the empty-key test is red (QA).
     - QA: running.
     - Fix round 1 dispatched on `m1/05-fix1`: M-1, plus the format-character rules below.
+  - **T05 ready: PR #25 open** (head 491d100), waiting for CI and the owner's merge.
+    - Round 2: security **APPROVE**, code **APPROVE WITH NITS**; QA **PASS WITH NOTES** at 7d1f089 (998/998 .NET, 694 web), before the fixes were combined.
+    - Combined branch (lead): full .NET suite 1168/1168, build 0 warnings, Semgrep p/csharp 0 errors, gitleaks no leaks (19 commits). Not run locally: `scripts/ci.sh` as a whole, Trivy, fresh clone.
+    - Accepted for M1: a stored account value that breaks the new rules sends that account's next ERP change to the dead letters.
+    - More backlog: other invisible characters in codes (variation selectors, fillers); minimum name length counts invisible characters; character rules in the web form (T09); log a warning when the 10 s completion limit is hit; test a timeout during commit; N-06 test reads registered policies directly; case-sensitive codes (`CLI-1` and `cli-1` can coexist): product question for the owner.
+  - T06b is rebased onto the T05 branch so that coding can start before the merge; it moves to `main` afterwards.
   - **D-39 (lead), T05:**
     - Format characters (Cf, U+2028, U+2029): refused in `code` and `email`; bidi controls stripped from `phone`, other Cf refused; `name`, `city` and `search` accept only U+200C to U+200F and U+061C; `name` needs a visible character.
     - The Connect port applies the same rules, including the ISO country list; refused ERP records go to dead letters (for example Kosovo, `XK`).
