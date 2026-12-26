@@ -77,6 +77,8 @@ Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgre
 
 ## 5. ERP sync with the mock adapter (development and demo, synthetic data)
 
+**To show the product, use the ready-made demo: [DEMO.md](DEMO.md).** It sets up everything below by itself. The steps here are for running the host from source.
+
 The mock adapter is the only adapter in M1. It serves fictitious customers and accepts any credential, so it runs only in the environments `Development`, `Test` and `Demo` (exact spelling) and only with the flag below. With the flag in any other environment, the host refuses to start.
 
 1. Seed the database: `dotnet run --project tools/Alias.Seed` (needs `ConnectionStrings__AliasApp`; database `alias_dev_*` or `alias_demo_*`). It creates one connection per company, with a fixed id. Ids are not secrets.

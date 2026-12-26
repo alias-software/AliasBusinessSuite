@@ -17,6 +17,8 @@
     <Project Path="src/crm/Alias.Crm/Alias.Crm.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Alias.DemoSetup/Alias.DemoSetup.csproj" />
+    <Project Path="tools/Alias.HealthProbe/Alias.HealthProbe.csproj" />
     <Project Path="tools/Alias.Seed/Alias.Seed.csproj" />
   </Folder>
   <Folder Name="/tests/">

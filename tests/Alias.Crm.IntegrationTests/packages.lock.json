@@ -742,6 +742,12 @@
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )"
         }
       },
+      "alias.demosetup": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Seed": "[1.0.0, )"
+        }
+      },
       "alias.seed": {
         "type": "Project",
         "dependencies": {

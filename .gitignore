@@ -58,3 +58,6 @@ Thumbs.db
 # --- Playwright MCP output ---
 .playwright-mcp/
 .claude/state/
+
+# --- Local demo (deploy/demo.*): exported public certificate ---
+deploy/.demo/

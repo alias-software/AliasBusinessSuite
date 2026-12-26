@@ -1,0 +1,191 @@
+# ALIAS CRM demo on this computer: synthetic data only (docs/runbooks/DEMO.md).
+# Use it through deploy/demo.ps1 or deploy/demo.sh, which also generate the two mock ERP credentials for each start.
+#
+# - No service has a restart policy: the demo never starts by itself.
+# - Only the host publishes a port, on 127.0.0.1. The database network has no way out of Docker.
+# - The secrets are in the volume "secrets". Each container mounts only its own folder of it, read-only.
+name: alias-crm-demo
+
+x-hardening: &hardening
+  restart: "no"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+  mem_limit: 512m
+
+x-host-image: &host-image
+  image: alias-crm-host:demo
+  pull_policy: never
+  build:
+    context: ..
+    dockerfile: deploy/crm-host.Dockerfile
+    target: host
+
+x-tools-image: &tools-image
+  image: alias-crm-demo-tools:demo
+  pull_policy: never
+  build:
+    context: ..
+    dockerfile: deploy/crm-host.Dockerfile
+    target: demo-tools
+
+services:
+  # Passwords and certificate, generated at the first start and kept.
+  secrets:
+    <<: [*hardening, *tools-image]
+    command: ["prepare", "db", "alias_demo_crm"]
+    network_mode: none
+    volumes:
+      - secrets:/secrets
+
+  db:
+    <<: *hardening
+    # The image of the integration tests (PostgresFixture.Image).
+    image: postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    user: "70:70"
+    # Group of the secrets files; only the password file is readable by the group.
+    group_add: ["1654"]
+    environment:
+      POSTGRES_DB: alias_demo_crm
+      POSTGRES_PASSWORD_FILE: /run/alias/superuser-password
+      POSTGRES_INITDB_ARGS: --auth=scram-sha-256
+    networks: [database]
+    volumes:
+      - data:/var/lib/postgresql
+      - type: volume
+        source: secrets
+        target: /run/alias
+        read_only: true
+        volume: { subpath: db }
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0750
+      - /tmp:uid=70,gid=70,mode=0700
+    healthcheck:
+      # Over TCP: during the first initialisation the server listens only on its socket.
+      test:
+        ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=alias_demo_crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 30s
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+
+  provision-roles:
+    <<: [*hardening, *host-image]
+    command: ["db", "provision-roles"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+    networks: [database]
+    volumes:
+      - type: volume
+        source: secrets
+        target: /opt/alias/app/appsettings.Demo.json
+        read_only: true
+        volume: { subpath: provision/appsettings.Demo.json }
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  migrate:
+    <<: [*hardening, *host-image]
+    command: ["db", "migrate"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+    networks: [database]
+    volumes:
+      - type: volume
+        source: secrets
+        target: /opt/alias/app/appsettings.Demo.json
+        read_only: true
+        volume: { subpath: migrate/appsettings.Demo.json }
+    healthcheck: { disable: true }
+    depends_on:
+      provision-roles: { condition: service_completed_successfully }
+
+  # Does nothing when the data is already there.
+  seed:
+    <<: [*hardening, *tools-image]
+    command: ["seed"]
+    networks: [database]
+    volumes:
+      - type: volume
+        source: secrets
+        target: /secrets/seed
+        read_only: true
+        volume: { subpath: seed }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  host:
+    <<: [*hardening, *host-image]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Demo
+      ASPNETCORE_HTTP_PORTS: ""
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      Kestrel__Certificates__Default__Path: /run/alias/localhost.crt
+      Kestrel__Certificates__Default__KeyPath: /run/alias/localhost.key
+      Connect__Adapters__Mock__Enabled: "true"
+      # Synthetic; the mock ERP accepts any value. The host reads ERP credentials from the environment only.
+      ALIAS_ERP_019AD00000007000800000000000C71A_CREDENTIAL: ${ALIAS_DEMO_ERP_ATLAS:-}
+      ALIAS_ERP_019AD00000007000800000000000C45A_CREDENTIAL: ${ALIAS_DEMO_ERP_OASIS:-}
+      # The health check verifies the self-signed certificate.
+      ALIAS_HEALTH_URL: https://localhost:8443/health/live
+      SSL_CERT_FILE: /run/alias/localhost.crt
+    ports:
+      - "127.0.0.1:${ALIAS_DEMO_PORT:-5443}:8443"
+    networks: [database, web]
+    volumes:
+      - type: volume
+        source: secrets
+        target: /run/alias
+        read_only: true
+        volume: { subpath: app }
+      - type: volume
+        source: secrets
+        target: /opt/alias/app/appsettings.Demo.json
+        read_only: true
+        volume: { subpath: app/appsettings.Demo.json }
+    tmpfs:
+      - /tmp:uid=1654,gid=1654,mode=0700,size=32m
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+  # On request only: "demo sync" and "demo audit", through the API like a browser.
+  scenario:
+    <<: [*hardening, *tools-image]
+    profiles: [scenario]
+    network_mode: service:host
+    environment:
+      SSL_CERT_FILE: /secrets/app/localhost.crt
+    volumes: &shown-files
+      - type: volume
+        source: secrets
+        target: /secrets/seed/demo-password
+        read_only: true
+        volume: { subpath: seed/demo-password }
+      - type: volume
+        source: secrets
+        target: /secrets/app/localhost.crt
+        read_only: true
+        volume: { subpath: app/localhost.crt }
+
+  # On request only: "demo password" and "demo certificate". No log is kept of what it prints.
+  show:
+    <<: [*hardening, *tools-image]
+    profiles: [show]
+    network_mode: none
+    logging: { driver: none }
+    volumes: *shown-files
+
+networks:
+  database:
+    internal: true
+  web: {}
+
+volumes:
+  data:
+  secrets:

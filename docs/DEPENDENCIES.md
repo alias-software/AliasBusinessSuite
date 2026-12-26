@@ -265,3 +265,18 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 ### 7.13 T06b — Connect HTTP endpoints and host composition (2026-12-26, branch `m1/06b-connect-api`)
 
 **No new package.** `Directory.Packages.props` is unchanged. `Alias.Connect.Runtime` now references `Alias.Core.Audit`, and `Alias.Crm.Host` references `Alias.Connect.Adapters.Mock` (renamed from `Alias.Connect.Mock`, ADR-0014). The lock files change for these project references only.
+
+### 7.14 T09a — container image and demo (2026-12-26, branch `m1/09a-demo-package`)
+
+**No new NuGet or npm package.** Two new projects: `tools/Alias.HealthProbe` (in the image, no package) and `tools/Alias.DemoSetup` (demo only).
+
+| Image (pinned in `deploy/crm-host.Dockerfile`) | Digest | Image built | License | Ships? | Purpose |
+|---|---|---|---|---|---|
+| `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra` | `sha256:34effe1d…3252b6` | 2026-12-02 | .NET: MIT; Ubuntu packages: see below | **yes** | runtime with ICU and time zones; no shell, no package manager, non-root |
+| `mcr.microsoft.com/dotnet/sdk:10.0.404-noble` | `sha256:cf3f65c8…32eff` | 2026-12-03 | MIT; Ubuntu packages | build only | same SDK as `global.json` |
+| `node:24.14.0-alpine3.23` | `sha256:7fddd9dd…df114` | 2026-02-24 | MIT; Alpine packages | build only | same Node.js as `.node-version`; pnpm 12.8.1 from npm |
+
+- The demo's database is the `postgres` image of §7.6, same digest.
+- **Known vulnerabilities (open):** 9 HIGH in the shipped image, 8 in the .NET runtime 10.0.15 and 1 in glibc, all fixed in `10.0.16-noble-chiseled-extra` (`sha256:d423e62c…a400a8`). That image was built on 2026-12-15, so the two-week rule allows it from 2026-12-29. Not accepted as an exception; details in the T09a2 handover.
+- **Licences (open):** the Ubuntu packages of the runtime image (glibc, GCC runtime libraries and others) carry GPL and LGPL licences, which the policy in `trivy.yaml` refuses. That policy was written for application dependencies. The owner decides before an image is given to a customer.
+- When the SDK or Node.js pin changes, change these images too. Dependabot does not cover them.

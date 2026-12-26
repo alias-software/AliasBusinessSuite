@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Local demo only (deploy/compose.demo.yml): generates the demo's secrets and starts the seeder. Never in the product image. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Alias.Seed\Alias.Seed.csproj" />
+  </ItemGroup>
+
+</Project>
