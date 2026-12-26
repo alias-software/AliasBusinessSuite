@@ -105,6 +105,8 @@ describe("characters of the server's AccountFormatCharacterTests.cs", () => {
     expect(allowedInNames).toContain("\u061C");
     expect(bidiControls).toContain("\u2069");
     expect(alwaysRefused).toContain("\u{E0067}");
+    expect(inlineData("InvisibleNameIsRequired").length).toBeGreaterThanOrEqual(9);
+    expect(inlineData("VisibleNameIsAccepted").length).toBeGreaterThanOrEqual(7);
     expect(all.every((character) => Array.from(character).length === 1)).toBe(true);
   });
 
