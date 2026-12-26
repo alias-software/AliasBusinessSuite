@@ -8,7 +8,7 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 - Set `CompanyId` only from the validated `ICompanyContext`, never from the request body or headers.
 - Never `Attach`/`Update`/`Remove` a stub built from route values; load through a filtered query first.
 - No `IgnoreQueryFilters`, `ExecuteUpdate`/`ExecuteDelete` or raw SQL in request paths without a lead decision.
-- Cross-company access answers 404 (not 403), with one `core.company.scope_violation` denial.
+- Cross-company access answers 404 (not 403). A refused write adds one `core.company.scope_violation` denial. A read cannot tell a foreign id from an unknown one (query filter), so it writes no denial.
 
 ## Audit
 - Writes go through `IUnitOfWork`: begin → change → `IAuditWriter.AppendAsync` → idempotency record → commit.
@@ -19,7 +19,7 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 
 ## API conventions (ADR-0008, D-34)
 - Wire `messageKey`s are dotted snake_case (`validation.page_size`, `crm.accounts.code_duplicate`). Client translation keys stay camelCase.
-- Validation failures: 400 `validation-failed` with `errors: { <field>: [<key>] }`.
+- Validation failures: 400 `validation-failed` with the list form `errors: [{ field, messageKey, params? }]` (settled in T05).
 - Count lengths in Unicode code points where the database does (`varchar(n)`); truncate on rune boundaries, never splitting a surrogate pair.
 - Refuse control and format characters (Cc/Cf, U+2028/U+2029) in identifiers and filters.
 

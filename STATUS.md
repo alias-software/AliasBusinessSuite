@@ -289,6 +289,15 @@
     4. User names are stored in clear in audit rows; interim personal-data rule until the legal review.
     5. Bulk updates and raw SQL bypass the write guard; ERP sync contexts are not covered until T06b.
   - #24 marked ready for the owner to merge.
+- **26 Dec: owner merged #24 (T04, b99faaa). T05 and T06b under way.**
+  - **T05 tests-first done** (QA, 7 commits, rebased onto b99faaa). QA's results before the rebase: .NET 907 total, 645 passed, 262 failed as intended (feature missing); all 624 existing tests pass. Web api-client 136 passed, 5 failed as intended.
+  - **D-37 (lead), answers to QA's T05 questions:**
+    - the audit API keeps its T04 top-level message keys and gains the list-form `errors`;
+    - a non-GUID id or unknown path gives a signed-in user the deny-by-default 403;
+    - cross-company reads give 404 with no denial row;
+    - QA's pinned details (validation keys, idempotency, OpenAPI, policy guard) are confirmed;
+    - backend updates the server keys in the web `contract.ts`.
+  - T05 backend implementation and T06b tests-first (QA) dispatched. T06b runs filtered tests only, to avoid port exhaustion.
 - **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
   1. **Lows go to the backlog.**
      - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
