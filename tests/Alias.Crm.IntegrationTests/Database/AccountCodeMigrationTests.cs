@@ -142,6 +142,87 @@ public sealed class AccountCodeMigrationTests
         await Sql.FailsWithAsync(Sql.UniqueViolation, () => TestData.AccountAsync(app, company, "cli-1"));
     }
 
+    [Fact(DisplayName = "AT-M1-14 D-40 the collision error names every account to correct, and no code")]
+    public async Task CollisionErrorNamesTheAccounts()
+    {
+        const string Name = "alias_test_d40_message";
+        await Sql.ExecAsync(_db.Admin(), "CREATE DATABASE alias_test_d40_message");
+        await PreviousSchemaAsync(Name);
+        var app = _db.App(Name);
+        var companyA = await TestData.CompanyAsync(app);
+        var companyB = await TestData.CompanyAsync(app);
+        var colliding = new[]
+        {
+            await CustomerAsync(app, companyA, "Prive-1"),
+            await CustomerAsync(app, companyA, "PRIVE-1"),
+            await CustomerAsync(app, companyA, "prive-1"),
+            await CustomerAsync(app, companyB, "\u00DF"),
+            await CustomerAsync(app, companyB, "SS")
+        };
+        var clean = await CustomerAsync(app, companyA, "Prive-2");
+
+        var (_, _, error) = await MigrateAsync(Name);
+
+        Assert.NotNull(error);
+        Assert.All(colliding, id => Assert.Contains(id.ToString("D"), error, StringComparison.Ordinal));
+        Assert.Contains(companyA.ToString("D"), error, StringComparison.Ordinal);
+        Assert.Contains(companyB.ToString("D"), error, StringComparison.Ordinal);
+        Assert.Contains("2 group(s)", error, StringComparison.Ordinal);
+        Assert.DoesNotContain(clean.ToString("D"), error, StringComparison.Ordinal);
+        Assert.DoesNotContain("prive-", error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact(DisplayName = "AT-M1-14 D-40 a code that does not fit in 30 characters in NFC stops the upgrade with a clear error and nothing changes")]
+    public async Task CodeTooLongInNfcStopsTheUpgrade()
+    {
+        const string Name = "alias_test_d40_long";
+        await Sql.ExecAsync(_db.Admin(), "CREATE DATABASE alias_test_d40_long");
+        await PreviousSchemaAsync(Name);
+        var app = _db.App(Name);
+        var company = await TestData.CompanyAsync(app);
+        await TestData.AccountAsync(app, company, "E\u03019");
+        var fits = await TestData.AccountAsync(app, company, new string('\u0958', 15));
+        var tooLong = await CustomerAsync(app, company, new string('\u0958', 16));
+        var rows = await RowsAsync(Name);
+        var schema = await SchemaAsync(Name);
+
+        var (_, _, error) = await MigrateAsync(Name);
+
+        Assert.NotNull(error);
+        Assert.Contains("30 characters", error, StringComparison.Ordinal);
+        Assert.Contains(company.ToString("D"), error, StringComparison.Ordinal);
+        Assert.Contains(tooLong.ToString("D"), error, StringComparison.Ordinal);
+        Assert.DoesNotContain(fits.ToString("D"), error, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u0958", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u0915", error, StringComparison.Ordinal);
+        Assert.Equal(rows, await RowsAsync(Name));
+        Assert.Equal(schema, await SchemaAsync(Name));
+    }
+
+    [Fact(DisplayName = "AT-M1-14 D-40 the upgrade stores existing codes in NFC without touching updated_at, and a rollback keeps that form")]
+    public async Task ExistingCodesAreStoredInNfc()
+    {
+        const string Name = "alias_test_d40_rewrite";
+        await Sql.ExecAsync(_db.Admin(), "CREATE DATABASE alias_test_d40_rewrite");
+        await PreviousSchemaAsync(Name);
+        var app = _db.App(Name);
+        var account = await TestData.AccountAsync(app, await TestData.CompanyAsync(app), "e\u0301T-1");
+        const string Code = "SELECT code FROM crm.accounts WHERE id = @id";
+        const string Updated = "SELECT updated_at::text FROM crm.accounts WHERE id = @id";
+        var updated = await Sql.ScalarAsync<string>(app, Updated, ("id", account));
+
+        var (exitCode, _, error) = await MigrateAsync(Name);
+
+        Assert.True(error is null, "the upgrade failed: " + error);
+        Assert.Equal(0, exitCode);
+        Assert.Equal("\u00E9T-1", await Sql.ScalarAsync<string>(app, Code, ("id", account)));
+        Assert.Equal(updated, await Sql.ScalarAsync<string>(app, Updated, ("id", account)));
+
+        await MigrateCrmToPreviousAsync(Name);
+
+        Assert.Equal("\u00E9T-1", await Sql.ScalarAsync<string>(app, Code, ("id", account)));
+    }
+
     /// <summary>Roles, Core and Connect as today, CRM as it was before D-40.</summary>
     private async Task PreviousSchemaAsync(string database)
     {

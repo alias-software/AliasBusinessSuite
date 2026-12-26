@@ -162,8 +162,9 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         return AccountUpsertResult.Updated(account.Id);
     }
 
+    /// <summary>True when another account of the company has the same code, whatever its case (D-40).</summary>
     private static Task<bool> CodeTakenAsync(CrmDbContext db, Account account, CancellationToken cancellationToken) =>
-        db.Accounts.AnyAsync(a => a.CompanyId == account.CompanyId && a.Code == account.Code && a.Id != account.Id, cancellationToken);
+        db.Accounts.WithCode(account.CompanyId, account.Code!).AnyAsync(a => a.Id != account.Id, cancellationToken);
 
     private static ConnectAuditRecord Audit(AccountUpsertRequest request, string action, Guid accountId, Dictionary<string, AuditFieldChange> changes) =>
         new(request.CompanyId, action, AuditObjectType, accountId, request.SyncRunId.ToString(), changes);
@@ -177,6 +178,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
             var value = field.Field switch
             {
                 AccountField.CountryCode => AccountRules.NormalizeCountry(field.Value),
+                AccountField.Code => AccountRules.NormalizeCode(field.Value),
                 AccountField.Phone => AccountRules.NormalizePhone(field.Value),
                 _ => AccountRules.NormalizeText(field.Value),
             };

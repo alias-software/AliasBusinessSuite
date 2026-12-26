@@ -360,6 +360,22 @@ public sealed class AccountCodeCaseTests
         Assert.Equal("Compte cherch\u00E9", item.GetProperty("name").GetString());
     }
 
+    [Fact(DisplayName = "AT-M1-05 D-40 a decomposed search finds a code stored in NFC, and names in either form")]
+    public async Task DecomposedSearchFindsTheCode()
+    {
+        await using var s = await T05.SalesRepAsync(_db);
+        await T05.SeedAccountAsync(_db.App(), s.Company, "A code", "\u00C9T-1");
+        await T05.SeedAccountAsync(_db.App(), s.Company, "B \u00E9t\u00E9");
+        await T05.SeedAccountAsync(_db.App(), s.Company, "C e\u0301te\u0301"); // names are stored as typed
+        await T05.SeedAccountAsync(_db.App(), s.Company, "D ete", "ET-1");
+
+        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString("e\u0301t"));
+
+        using var json = await Api.AssertOkJsonAsync(response);
+        var names = json.RootElement.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString());
+        Assert.Equal("A code|B \u00E9t\u00E9|C e\u0301te\u0301", string.Join('|', names));
+    }
+
     /// <summary>Runs every request under the given culture, as a server configured for that language would.</summary>
     private sealed class CultureFilter : IStartupFilter
     {

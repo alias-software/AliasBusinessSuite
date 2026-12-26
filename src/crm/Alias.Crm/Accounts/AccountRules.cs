@@ -56,15 +56,15 @@ public static partial class AccountRules
     public const string DefaultCountry = CountryCodes.Morocco;
 
     /// <summary>
-    /// Trims every value; a blank value becomes null; the phone loses its bidirectional controls; the country is upper-cased,
-    /// <see cref="DefaultCountry"/> when missing.
+    /// Trims every value; a blank value becomes null; the code is put in Unicode NFC and keeps its case (D-40); the phone loses
+    /// its bidirectional controls; the country is upper-cased, <see cref="DefaultCountry"/> when missing.
     /// </summary>
     public static AccountInput Normalize(AccountInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         return new AccountInput(
             NormalizeText(input.Name),
-            NormalizeText(input.Code),
+            NormalizeCode(input.Code),
             NormalizeText(input.Ice),
             NormalizeText(input.Email),
             NormalizePhone(input.Phone),
@@ -72,8 +72,11 @@ public static partial class AccountRules
             NormalizeCountry(input.CountryCode));
     }
 
-    /// <summary>One value of <see cref="Normalize"/> (any field but the phone and the country).</summary>
+    /// <summary>One value of <see cref="Normalize"/> (any field but the code, the phone and the country).</summary>
     public static string? NormalizeText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>The code of <see cref="Normalize"/>: trimmed and in NFC. Which codes are the same code is decided by the database.</summary>
+    public static string? NormalizeCode(string? value) => NormalizeText(value) is { } text ? UnicodeText.ToNfc(text) : null;
 
     /// <summary>
     /// The phone of <see cref="Normalize"/>. Numbers copied from a right-to-left page or a contact list often carry invisible

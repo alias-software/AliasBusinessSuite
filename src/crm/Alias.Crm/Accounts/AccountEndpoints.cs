@@ -130,7 +130,7 @@ public static class AccountEndpoints
 
         // The common case, without a database error; the unique index still decides between concurrent creates.
         if (input.Code is not null
-            && await db.Accounts.AnyAsync(a => a.CompanyId == companyId && a.Code == input.Code, cancellationToken).ConfigureAwait(false))
+            && await db.Accounts.WithCode(companyId, input.Code).AnyAsync(cancellationToken).ConfigureAwait(false))
         {
             return CrmProblems.DuplicateCode();
         }
@@ -209,7 +209,8 @@ public static class AccountEndpoints
             errors.Add(new ProblemFieldError("pageSize", MessageKeys.ValidationPageSize));
         }
 
-        var search = query["search"].ToString().Trim();
+        var typed = query["search"].ToString().Trim();
+        var search = UnicodeText.ToNfc(typed);
         if (AccountRules.HasInvalidNameCharacter(search))
         {
             errors.Add(new ProblemFieldError("search", MessageKeys.ValidationInvalidCharacters));
@@ -227,9 +228,13 @@ public static class AccountEndpoints
         var accounts = db.Accounts.AsNoTracking();
         if (search.Length > 0)
         {
+            // Codes are stored in NFC (D-40), names as typed: a name is also searched with the text as typed.
             var pattern = "%" + EscapeLike(search) + "%";
+            var typedPattern = "%" + EscapeLike(typed) + "%";
             accounts = accounts.Where(a =>
-                EF.Functions.ILike(a.Name, pattern, LikeEscape) || (a.Code != null && EF.Functions.ILike(a.Code, pattern, LikeEscape)));
+                EF.Functions.ILike(a.Name, pattern, LikeEscape)
+                || EF.Functions.ILike(a.Name, typedPattern, LikeEscape)
+                || (a.Code != null && EF.Functions.ILike(a.Code, pattern, LikeEscape)));
         }
 
         var totalCount = await accounts.CountAsync(cancellationToken).ConfigureAwait(false);
