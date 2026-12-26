@@ -171,9 +171,12 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         var values = new Dictionary<AccountField, AccountFieldValue>();
         foreach (var field in fields)
         {
-            var value = field.Field == AccountField.CountryCode
-                ? AccountRules.NormalizeCountry(field.Value)
-                : AccountRules.NormalizeText(field.Value);
+            var value = field.Field switch
+            {
+                AccountField.CountryCode => AccountRules.NormalizeCountry(field.Value),
+                AccountField.Phone => AccountRules.NormalizePhone(field.Value),
+                _ => AccountRules.NormalizeText(field.Value),
+            };
             values[field.Field] = field with { Value = value };
         }
 
@@ -196,7 +199,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
 
     /// <summary>
     /// The port's reason codes, stored in dead letters and unchanged by the shared rules: <c>invalid:&lt;field&gt;:&lt;rule&gt;</c>.
-    /// Fields with a format (ICE, e-mail, country) report every failure as <c>format</c>; a control character in another
+    /// Fields with a format (ICE, e-mail, country) report every failure as <c>format</c>; a control or format character in another
     /// field uses the runtime's own code for it.
     /// </summary>
     private static string ReasonCode(AccountRuleViolation violation) => violation.Field switch

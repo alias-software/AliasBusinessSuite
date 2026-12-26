@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Alias.Core.Domain;
@@ -49,4 +50,56 @@ public static class UnicodeText
 
         return false;
     }
+
+    /// <summary>
+    /// True when <paramref name="value"/> holds a format character (Unicode Cf: zero-width space, soft hyphen, bidirectional
+    /// controls, language tags…) or a line or paragraph separator (U+2028, U+2029). They are invisible, so two values that
+    /// look the same would differ. <paramref name="allowJoinersAndMarks"/> accepts the joiners and direction marks that
+    /// Arabic, Persian and emoji text needs (U+200C to U+200F, U+061C).
+    /// </summary>
+    public static bool HasFormatCharacter(string value, bool allowJoinersAndMarks)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (category is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
+                && !(allowJoinersAndMarks && rune.Value is (>= 0x200C and <= 0x200F) or 0x061C))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Removes the bidirectional controls (U+200E, U+200F, U+061C, U+202A to U+202E, U+2066 to U+2069).</summary>
+    public static string RemoveBidiControls(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return string.Concat(value.Where(static c => !IsBidiControl(c)));
+    }
+
+    /// <summary>
+    /// True when at least one character can be seen: not a space, a separator, a control or format character, a combining
+    /// mark on its own, or one of the letters and symbols that Unicode defines as blank.
+    /// </summary>
+    public static bool HasVisibleCharacter(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.EnumerateRunes().Any(static rune => !IsInvisible(rune));
+    }
+
+    private static bool IsBidiControl(char c) =>
+        c is '\u200E' or '\u200F' or '\u061C' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+
+    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) switch
+    {
+        UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.SpaceSeparator or UnicodeCategory.LineSeparator
+            or UnicodeCategory.ParagraphSeparator or UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+            or UnicodeCategory.EnclosingMark => true,
+
+        // Hangul fillers and the blank Braille pattern.
+        _ => rune.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0 or 0x2800,
+    };
 }

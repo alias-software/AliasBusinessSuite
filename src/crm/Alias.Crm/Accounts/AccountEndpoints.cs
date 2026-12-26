@@ -210,7 +210,7 @@ public static class AccountEndpoints
         }
 
         var search = query["search"].ToString().Trim();
-        if (UnicodeText.HasControlOrInvalidCharacter(search))
+        if (AccountRules.HasInvalidNameCharacter(search))
         {
             errors.Add(new ProblemFieldError("search", MessageKeys.ValidationInvalidCharacters));
         }

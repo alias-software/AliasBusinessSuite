@@ -55,7 +55,10 @@ public static partial class AccountRules
 
     public const string DefaultCountry = CountryCodes.Morocco;
 
-    /// <summary>Trims every value; a blank value becomes null; the country is upper-cased, <see cref="DefaultCountry"/> when missing.</summary>
+    /// <summary>
+    /// Trims every value; a blank value becomes null; the phone loses its bidirectional controls; the country is upper-cased,
+    /// <see cref="DefaultCountry"/> when missing.
+    /// </summary>
     public static AccountInput Normalize(AccountInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -64,13 +67,26 @@ public static partial class AccountRules
             NormalizeText(input.Code),
             NormalizeText(input.Ice),
             NormalizeText(input.Email),
-            NormalizeText(input.Phone),
+            NormalizePhone(input.Phone),
             NormalizeText(input.City),
             NormalizeCountry(input.CountryCode));
     }
 
-    /// <summary>One value of <see cref="Normalize"/> (any field but the country).</summary>
+    /// <summary>One value of <see cref="Normalize"/> (any field but the phone and the country).</summary>
     public static string? NormalizeText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// The phone of <see cref="Normalize"/>. Numbers copied from a right-to-left page or a contact list often carry invisible
+    /// bidirectional controls: they are removed rather than refused.
+    /// </summary>
+    public static string? NormalizePhone(string? value) => value is null ? null : NormalizeText(UnicodeText.RemoveBidiControls(value));
+
+    /// <summary>
+    /// True when <paramref name="value"/> holds a character that a name, a city or a search does not accept: control
+    /// characters, unpaired surrogates, and format characters other than joiners and direction marks.
+    /// </summary>
+    public static bool HasInvalidNameCharacter(string value) =>
+        UnicodeText.HasControlOrInvalidCharacter(value) || UnicodeText.HasFormatCharacter(value, allowJoinersAndMarks: true);
 
     /// <summary>The country of <see cref="Normalize"/>: trimmed, upper-cased (invariant culture), defaulted.</summary>
     public static string NormalizeCountry(string? value) => NormalizeText(value)?.ToUpperInvariant() ?? DefaultCountry;
@@ -80,33 +96,34 @@ public static partial class AccountRules
     {
         ArgumentNullException.ThrowIfNull(normalized);
         var violations = new List<AccountRuleViolation>();
-        if (string.IsNullOrWhiteSpace(normalized.Name))
+        if (normalized.Name is null || !UnicodeText.HasVisibleCharacter(normalized.Name))
         {
             violations.Add(new AccountRuleViolation("name", AccountRule.Required));
         }
-        else if (!AddTextViolation(violations, "name", normalized.Name, NameMax)
+        else if (!AddTextViolation(violations, "name", normalized.Name, NameMax, HasInvalidNameCharacter)
             && UnicodeText.CountCodePoints(normalized.Name) < NameMin)
         {
             violations.Add(new AccountRuleViolation("name", AccountRule.MinLength, NameMin));
         }
 
-        AddTextViolation(violations, "code", normalized.Code, CodeMax);
-        if (!AddTextViolation(violations, "ice", normalized.Ice, null) && normalized.Ice is { } ice && !IsIce(ice))
+        AddTextViolation(violations, "code", normalized.Code, CodeMax, HasInvalidIdentifierCharacter);
+        if (!AddTextViolation(violations, "ice", normalized.Ice, null, UnicodeText.HasControlOrInvalidCharacter) && normalized.Ice is { } ice && !IsIce(ice))
         {
             violations.Add(new AccountRuleViolation("ice", AccountRule.Ice));
         }
 
         // The length is checked before the pattern, so the pattern only ever runs on a short value.
-        if (!AddTextViolation(violations, "email", normalized.Email, EmailMax)
+        if (!AddTextViolation(violations, "email", normalized.Email, EmailMax, HasInvalidIdentifierCharacter)
             && normalized.Email is { } email
             && !EmailPattern().IsMatch(email))
         {
             violations.Add(new AccountRuleViolation("email", AccountRule.Email));
         }
 
-        AddTextViolation(violations, "phone", normalized.Phone, PhoneMax);
-        AddTextViolation(violations, "city", normalized.City, CityMax);
-        if (!AddTextViolation(violations, "countryCode", normalized.CountryCode, null) && !CountryCodes.IsAssigned(normalized.CountryCode))
+        AddTextViolation(violations, "phone", normalized.Phone, PhoneMax, HasInvalidIdentifierCharacter);
+        AddTextViolation(violations, "city", normalized.City, CityMax, HasInvalidNameCharacter);
+        if (!AddTextViolation(violations, "countryCode", normalized.CountryCode, null, UnicodeText.HasControlOrInvalidCharacter)
+            && !CountryCodes.IsAssigned(normalized.CountryCode))
         {
             violations.Add(new AccountRuleViolation("countryCode", AccountRule.CountryCode));
         }
@@ -115,14 +132,19 @@ public static partial class AccountRules
     }
 
     /// <summary>Adds the character or maximum-length violation of an optional value; true when one was added.</summary>
-    private static bool AddTextViolation(List<AccountRuleViolation> violations, string field, string? value, int? max)
+    private static bool AddTextViolation(
+        List<AccountRuleViolation> violations,
+        string field,
+        string? value,
+        int? max,
+        Func<string, bool> hasInvalidCharacter)
     {
         if (value is null)
         {
             return false;
         }
 
-        if (UnicodeText.HasControlOrInvalidCharacter(value))
+        if (hasInvalidCharacter(value))
         {
             violations.Add(new AccountRuleViolation(field, AccountRule.InvalidCharacters));
             return true;
@@ -136,6 +158,10 @@ public static partial class AccountRules
 
         return false;
     }
+
+    /// <summary>Code, e-mail and phone: no invisible character at all, or two different values could look the same.</summary>
+    private static bool HasInvalidIdentifierCharacter(string value) =>
+        UnicodeText.HasControlOrInvalidCharacter(value) || UnicodeText.HasFormatCharacter(value, allowJoinersAndMarks: false);
 
     /// <summary>Exactly 15 ASCII digits (<c>^[0-9]{15}$</c>): Arabic-Indic and full-width digits are not accepted.</summary>
     private static bool IsIce(string value) => value.Length == IceLength && value.All(char.IsAsciiDigit);
