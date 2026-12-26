@@ -394,7 +394,11 @@
         - Not run yet: the full .NET suite on this branch (waits for the end of the database measurements of #33). One test (Unix file modes) is skipped on Windows and must run on Linux CI.
         - **9 HIGH vulnerabilities in the image** (8 in .NET runtime 10.0.15, 1 in glibc). **Lead decision:** no exception. Review now; move the base image to `aspnet:10.0.16-noble-chiseled-extra` (0 HIGH, built 2026-12-15) on 2026-12-29, when the 14-day rule allows it; test the demo on it; merge only then.
         - **For the owner, before an image goes to a customer** (does not block the demo): the licence policy refuses the Ubuntu packages of the image (GPL/LGPL, for example glibc).
-        - Code review and security review of 9f042a9 started, in separate contexts.
+        - Code review and security review of 9f042a9: **stopped by the pause before any result; start both again from the beginning.**
+    - **PAUSED by the owner, 2026-12-26 (evening).** No agent is running, the demo is stopped, all worktrees are committed. To resume:
+      1. **#33** (worktree `sort-names`; three local commits after the pushed 56507e1, the last one documentation). Measurements finished and saved in `sort-names-handover.md`: removing the statistics (A) makes the list slower (first page up to 236 ms, page 590 687 ms); the new form of the two lookups (B) reads 3 or 4 pages at most in every case measured. **Direction: B.** Then tests, code re-review, rebase onto `main`, full suite. **Auto-merge is on: push only after all of that.**
+      2. **T09a step 2** (9f042a9, worktree `m1-09a2`): code review in `r-t05-code`, security review in `r-t04-sec`, both already at 9f042a9; full .NET suite, not at the same time as another one; base image 10.0.16 from 2026-12-29; then the PR.
+      3. Then T09c (Playwright suites) and T10 (review gate #2 and demo).
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
