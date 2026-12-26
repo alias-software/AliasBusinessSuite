@@ -6,8 +6,8 @@ const popIsolate = "\u2069";
 
 /** Embeddings, overrides and isolates: a value that holds one could end the isolation around it, or reorder the text. */
 const embeddingsAndIsolates = /[\u202A-\u202E\u2066-\u2069]/g;
-/** Characters that end a paragraph for the bidirectional algorithm, and with it every open isolate. */
-const paragraphSeparators = /[\n\r\u001C-\u001E\u0085\u2029]+/g;
+/** Holds every character that ends a paragraph for the bidirectional algorithm, and with it every open isolate. */
+const controlsAndSeparators = /[\p{Cc}\u2029]+/gu;
 
 /**
  * A user-supplied value (company, city, search term) made safe to interpolate into a translated string: its own
@@ -19,6 +19,6 @@ const paragraphSeparators = /[\n\r\u001C-\u001E\u0085\u2029]+/g;
  * drawn there.
  */
 export function isolateText(value: string): string {
-  const inner = value.replace(embeddingsAndIsolates, "").replace(paragraphSeparators, " ");
+  const inner = value.replace(embeddingsAndIsolates, "").replace(controlsAndSeparators, " ");
   return `${firstStrongIsolate}${inner}${popIsolate}`;
 }
