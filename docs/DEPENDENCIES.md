@@ -261,3 +261,7 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 | Microsoft.OpenApi (transitive) | 2.13.0 (lowest version of the range `[2.13.0, 3.0.0)`) | 2026-10-19 | MIT | Crm.Host | OpenAPI document model and JSON writer |
 
 `Alias.Crm` now references the ASP.NET Core shared framework and `Alias.Core.AspNetCore` (project reference, allowed by ADR-0002), because its endpoints live in the module. Its lock file and those of the projects above it change for that reason; no other package was added.
+
+### 7.13 T06b — Connect HTTP endpoints and host composition (2026-12-26, branch `m1/06b-connect-api`)
+
+**No new package.** `Directory.Packages.props` is unchanged. `Alias.Connect.Runtime` now references `Alias.Core.Audit`, and `Alias.Crm.Host` references `Alias.Connect.Adapters.Mock` (renamed from `Alias.Connect.Mock`, ADR-0014). The lock files change for these project references only.
