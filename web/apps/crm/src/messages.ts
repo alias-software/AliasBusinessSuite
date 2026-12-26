@@ -10,8 +10,30 @@ const fieldMessages: Readonly<Record<string, string>> = {
   [serverMessageKeys.email]: "validation.email",
   [serverMessageKeys.ice]: "validation.ice",
   [serverMessageKeys.countryCode]: "validation.countryCode",
+  [serverMessageKeys.invalidCharacters]: "validation.invalidCharacters",
   [serverMessageKeys.duplicateCode]: "crm:accounts.errors.codeDuplicate",
 };
+
+// Keys about the request itself, or about the search, not about a field of a form: shown as the explanation of a
+// failed load or create (`problemMessageKey`).
+const requestMessages: Readonly<Record<string, string>> = {
+  [serverMessageKeys.page]: "common:validation.page",
+  [serverMessageKeys.invalidCharacters]: "common:validation.invalidCharacters",
+  [serverMessageKeys.malformedBody]: "common:validation.malformedBody",
+  [serverMessageKeys.idempotencyKey]: "common:validation.idempotencyKey",
+};
+
+/** Translation key of the first of these server message keys that explains the request; else undefined. */
+export function requestMessageKey(
+  messageKeys: readonly (string | undefined)[],
+): string | undefined {
+  for (const messageKey of messageKeys) {
+    if (messageKey !== undefined && Object.hasOwn(requestMessages, messageKey)) {
+      return requestMessages[messageKey];
+    }
+  }
+  return undefined;
+}
 
 // Length messages are plural forms (ICU categories, e.g. Arabic two/few/many, review F5): `count` selects one,
 // so they need the numeric bound named here. Without it there is no translation to show (review F-R2-2).
