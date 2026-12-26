@@ -56,15 +56,15 @@ public static partial class AccountRules
     public const string DefaultCountry = CountryCodes.Morocco;
 
     /// <summary>
-    /// Trims every value; a blank value becomes null; the phone loses its bidirectional controls; the country is upper-cased,
-    /// <see cref="DefaultCountry"/> when missing.
+    /// Trims every value; a blank value becomes null; the code is put in Unicode NFC and keeps its case (D-40); the phone loses
+    /// its bidirectional controls; the country is upper-cased, <see cref="DefaultCountry"/> when missing.
     /// </summary>
     public static AccountInput Normalize(AccountInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         return new AccountInput(
             NormalizeText(input.Name),
-            NormalizeText(input.Code),
+            NormalizeCode(input.Code),
             NormalizeText(input.Ice),
             NormalizeText(input.Email),
             NormalizePhone(input.Phone),
@@ -72,8 +72,14 @@ public static partial class AccountRules
             NormalizeCountry(input.CountryCode));
     }
 
-    /// <summary>One value of <see cref="Normalize"/> (any field but the phone and the country).</summary>
+    /// <summary>One value of <see cref="Normalize"/> (any field but the code, the phone and the country).</summary>
     public static string? NormalizeText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// The code of <see cref="Normalize"/>: trimmed and in NFC, or only trimmed when it cannot fit in <see cref="CodeMax"/>. Which
+    /// codes are the same code is decided by the database.
+    /// </summary>
+    public static string? NormalizeCode(string? value) => NormalizeText(value) is { } text ? UnicodeText.ToNfc(text, CodeMax) : null;
 
     /// <summary>
     /// The phone of <see cref="Normalize"/>. Numbers copied from a right-to-left page or a contact list often carry invisible
@@ -159,7 +165,10 @@ public static partial class AccountRules
         return false;
     }
 
-    /// <summary>Code, e-mail and phone: no invisible character at all, or two different values could look the same.</summary>
+    /// <summary>
+    /// Code, e-mail and phone: no control, format or line or paragraph separator character (Cc, Cf, U+2028, U+2029), and no
+    /// unpaired surrogate. Other invisible characters, such as U+3164 or a combining grapheme joiner, are accepted.
+    /// </summary>
     private static bool HasInvalidIdentifierCharacter(string value) =>
         UnicodeText.HasControlOrInvalidCharacter(value) || UnicodeText.HasFormatCharacter(value, allowJoinersAndMarks: false);
 

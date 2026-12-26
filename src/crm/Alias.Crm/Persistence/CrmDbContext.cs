@@ -18,7 +18,7 @@ public sealed class CrmDbContext : DbContext
 
     public const string MigrationsHistoryTable = "__ef_migrations_crm";
 
-    /// <summary>Unique index on (company, code): names the constraint of a duplicate-code violation.</summary>
+    /// <summary>Unique index on (company, code key): names the constraint of a duplicate-code violation (D-40).</summary>
     public const string AccountCodeIndex = "ux_accounts_company_id_code";
 
     private static readonly ValueConverter<AccountSource, string> AccountSourceConverter = new(
@@ -58,6 +58,7 @@ public sealed class CrmDbContext : DbContext
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.MapCoreCompanyReference();
         modelBuilder.MapCoreUserReference();
+        AccountCodes.MapKeyFunction(modelBuilder);
 
         modelBuilder.Entity<Account>(account =>
         {
@@ -73,6 +74,13 @@ public sealed class CrmDbContext : DbContext
             HasCompanyQueryFilter(account);
             account.Property(a => a.Name).HasMaxLength(200);
             account.Property(a => a.Code).HasMaxLength(30);
+
+            // No length limit: a folded code can be longer than the code.
+            account.Property<string>(AccountCodes.KeyProperty)
+                .HasColumnType("text")
+                .UseCollation("C")
+                .HasComputedColumnSql(AccountCodes.KeySql, stored: true)
+                .IsRequired(false);
             account.Property(a => a.Ice).HasColumnType("text");
             account.Property(a => a.Email).HasMaxLength(254);
             account.Property(a => a.Phone).HasMaxLength(30);
@@ -81,7 +89,7 @@ public sealed class CrmDbContext : DbContext
             account.Property(a => a.Source).HasConversion(AccountSourceConverter).HasMaxLength(16);
             account.HasOne<UserReference>().WithMany().HasForeignKey(a => a.CreatedBy).OnDelete(DeleteBehavior.Restrict);
             account.HasOne<UserReference>().WithMany().HasForeignKey(a => a.UpdatedBy).OnDelete(DeleteBehavior.Restrict);
-            account.HasIndex(a => new { a.CompanyId, a.Code })
+            account.HasIndex(nameof(Account.CompanyId), AccountCodes.KeyProperty)
                 .IsUnique()
                 .HasFilter("code IS NOT NULL")
                 .HasDatabaseName(AccountCodeIndex);

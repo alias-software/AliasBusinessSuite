@@ -26,7 +26,7 @@ Rules confirmed by the owner: ICE optional, **exactly 15 digits when provided, s
 | id | UUIDv7 | server-generated |
 | company_id | UUID | from company context only |
 | name | text | required, 2–200 chars |
-| code | text | optional, ≤ 30, unique per company |
+| code | text | optional, ≤ 30, kept as typed (NFC), unique per company ignoring case (D-40) |
 | ice | text | optional, Moroccan ICE: exactly 15 digits, stored as text |
 | email | text | optional, valid email, ≤ 254 |
 | phone | text | optional, ≤ 30 |

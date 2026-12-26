@@ -26,7 +26,7 @@ public sealed class Account : ICompanyOwned
     /// <summary>Required, 2–200 characters.</summary>
     public required string Name { get; set; }
 
-    /// <summary>Optional, at most 30 characters, unique per company.</summary>
+    /// <summary>Optional, at most 30 characters, kept as typed in NFC; unique per company whatever the case (D-40).</summary>
     public string? Code { get; set; }
 
     /// <summary>Moroccan ICE: exactly 15 digits when provided, stored as text (leading zeros preserved).</summary>

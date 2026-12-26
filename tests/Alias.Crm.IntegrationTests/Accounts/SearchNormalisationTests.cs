@@ -1,0 +1,55 @@
+using System.Text.RegularExpressions;
+using Alias.Crm.Accounts;
+using Alias.Crm.IntegrationTests.Auth;
+using Alias.Crm.IntegrationTests.Database;
+using Alias.Crm.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Alias.Crm.IntegrationTests.Accounts;
+
+/// <summary>D-40: how the account search treats a text that is, or is not, in NFC.</summary>
+public sealed class SearchNormalisationTests
+{
+    private const string Decomposed = "\u03B1\u0313\u0300\u0345"; // U+1F82
+
+    private readonly PostgresFixture _db;
+
+    public SearchNormalisationTests(PostgresFixture db)
+    {
+        _db = db;
+    }
+
+    [Theory(DisplayName = "AT-M1-05 D-40 the search compares a name twice only when the text typed is not in NFC")]
+    [InlineData("\u00E9t\u00E9", "\u00E9t\u00E9", 2)]
+    [InlineData("e\u0301te\u0301", "\u00E9t\u00E9", 3)]
+    public async Task SecondNamePatternOnlyWhenNeeded(string typed, string nfc, int comparisons)
+    {
+        var options = (DbContextOptionsBuilder<CrmDbContext>)CrmDbContext.Configure(new DbContextOptionsBuilder<CrmDbContext>(), _db.App());
+        await using var db = new CrmDbContext(options.Options);
+
+        var sql = AccountEndpoints.Matching(db.Accounts, typed, nfc).ToQueryString();
+
+        Assert.Equal(comparisons, Regex.Count(sql, " ILIKE "));
+    }
+
+    [Fact(DisplayName = "AT-M1-05 D-40 a search of 100 letters is accepted in its longest decomposed form, and refused beyond it")]
+    public async Task LimitCountsTheNfcForm()
+    {
+        await using var s = await T05.SalesRepAsync(_db);
+        var name = new string('\u1F82', T05Contract.SearchMax);
+        await T05.SeedAccountAsync(_db.App(), s.Company, name);
+        var typed = T05.Repeat(Decomposed, T05Contract.SearchMax);
+
+        using var accepted = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed));
+        using var refused = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed + "a"));
+
+        using (var json = await Api.AssertOkJsonAsync(accepted))
+        {
+            Assert.Equal(name, Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
+        }
+
+        using var problem = await T05.AssertValidationAsync(
+            refused,
+            new FieldError("search", T05Contract.FieldKeys.MaxLength, T05Contract.Params.Max, T05Contract.SearchMax));
+    }
+}

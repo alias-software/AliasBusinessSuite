@@ -18,7 +18,7 @@ namespace Alias.Crm.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("crm")
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -69,7 +69,15 @@ namespace Alias.Crm.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("code");
 
+                    b.Property<string>("CodeKey")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("code_key")
+                        .HasComputedColumnSql("normalize(casefold(normalize(code) COLLATE \"pg_unicode_fast\"))", true)
+                        .UseCollation("C");
+
                     b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
 
@@ -134,7 +142,7 @@ namespace Alias.Crm.Persistence.Migrations
                     b.HasIndex("UpdatedBy")
                         .HasDatabaseName("ix_accounts_updated_by");
 
-                    b.HasIndex("CompanyId", "Code")
+                    b.HasIndex("CompanyId", "CodeKey")
                         .IsUnique()
                         .HasDatabaseName("ux_accounts_company_id_code")
                         .HasFilter("code IS NOT NULL");
