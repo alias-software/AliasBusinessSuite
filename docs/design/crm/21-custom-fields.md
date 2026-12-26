@@ -1,13 +1,13 @@
 # Custom fields
 
-Status: **Written from the owner's decision of 2026-12-26 (D-45).** O-20 and O-21 (section 11) are new and open. No implementation before the owner has seen this file.
+Status: **Approved by the product owner on 2026-12-26 (D-45, D-46).** O-20 and O-21 are decided (section 11). The legal adviser still has to confirm the points at the end of section 11.
 
 ## 1. Scope and non-goals
 An administrator adds a field in Settings, for example a date on quotes, without a developer and without an update. Each company has its own fields; other companies never see them.
 
 | | V1 | After V1 |
 |---|---|---|
-| Where | customers, contacts, leads, opportunities, tasks, activities, quotes | quote lines (**O-20**) |
+| Where | customers, contacts, leads, opportunities, tasks, activities, quotes | quote lines (O-20; section 6 keeps the way open) |
 | Types | text, number, amount, date, yes/no, drop-down list | multiple choice, link to a record, file |
 | Options | required, default value, names in fr, en and ar, order, personal data, printed on quotes | conditional and calculated fields |
 | Shown in | forms, detail pages, CSV, printed quote | list columns, filters, sorting, search, dashboard |
@@ -17,7 +17,7 @@ An administrator adds a field in Settings, for example a date on quotes, without
 
 | Place | Reason |
 |---|---|
-| Quote lines | each field needs room in the editor and in a printed table that is already full; **O-20** |
+| Quote lines | each field needs room in the editor and in a printed table that is already full; after V1 (O-20) |
 | Companies, users, roles | they belong to Core and have no administration screens yet |
 | Settings (VAT codes, stages, templates, numbering) | program rules depend on their exact content |
 | Privacy requests, audit trail | evidence; its content must stay fixed |
@@ -77,6 +77,8 @@ An empty field is not stored. An unanswered yes/no is therefore different from "
 
 **Limits per company and object**: 30 active fields, of which 5 on several lines; 100 including archived ones; 50 active options per list; 10 fields printed on a quote. They keep forms usable, requests small and audit events under their 8 KB limit.
 
+**One source for the limits (TD-116, D-46).** The values live in one server class, `CustomFieldLimits`, with one set per object type. Every server rule reads it. The definitions endpoint returns the limits, and the web app uses those, never its own numbers. They are not a customer setting in V1: raising one also means checking the body limit and the audit event size, and a test fails if the largest allowed record no longer fits in either. No database constraint contains a limit.
+
 ## 3. Permissions, scope, audit
 - `crm.custom_fields.manage`: TenantAdmin only. Definitions are readable by anyone who may read the object.
 - **No permission per field in V1.** Who may see or change the record may see or change its custom fields. The settings screen says so, so that nobody hides a confidential value there.
@@ -96,7 +98,7 @@ The existing safety net on field names (e-mail, phone, `cin`, passwords) also ap
 
 | Method and path | Permission |
 |---|---|
-| `GET /crm/custom-fields/{objectType}?archived=` | read of the object; ordered definitions, options, `version`, `schemaVersion` |
+| `GET /crm/custom-fields/{objectType}?archived=` | read of the object; ordered definitions, options, `version`, `schemaVersion`, `limits` |
 | `POST /crm/custom-fields/{objectType}` | manage; `alsoFor` creates the same field, with the same key, on other objects in one transaction |
 | `PUT /crm/custom-fields/{objectType}/{id}` | manage; names, required, default, personal, print, longer length, more decimals, options |
 | `PUT /crm/custom-fields/{objectType}/order` | manage |
@@ -124,6 +126,8 @@ All writes carry the set's `version`; a stale one answers 409 `stale-version`.
 - **Values of archived fields** are not returned, and the server keeps them untouched on `PUT`.
 - Error paths are stable: `customFields.date_livraison`, `customFields.budget.amount`, `account.customFields.zone` in a conversion. They use the key, never the name.
 - The body limit of these endpoints becomes 128 KB (TD-03); quotes keep 256 KB.
+
+**CLI and MCP (ADR-0012, ADR-0013).** Nothing here is reserved for the web app. The endpoints call application services that hold the permissions, company scope, validation and audit; later CLI commands and MCP tools call the same ones. A client can first read the definitions, with their keys, types, names and limits, and then build valid values without knowing the company's fields in advance. Exposing the definitions or values through MCP follows ADR-0012: read-only first, and never more than the user may see.
 
 Errors: 409 `custom-fields-changed`, `stale-version`, `custom-field-limit`; 400 `crm.custom_fields.unknown`, `.option_retired`, `.name_in_use`, `.type_fixed`, and the usual validation errors.
 
@@ -188,6 +192,12 @@ Nothing is lost silently.
 ## 6. Data ownership
 CRM owns the definitions and the values. The parts without tables are shared: value types, rules and audit handling in the Core packages, the form and display components in `web/packages/ui`. Another product can then use them with **its own tables**, as ADR-0002 requires. No accepted ADR has to change.
 
+**Ready for quote lines (O-20, D-46).** Lines are not in V1, but adding them must stay a small change:
+- `CustomFieldRules`, the value parser, the snapshot format and the form components work on a set of definitions and a set of values. None of them assumes one of the seven objects or a record of its own.
+- A line would be a new object type with its own definitions and limits, `customFields` on each line of the request, and error paths such as `lines[2].customFields.date_livraison`.
+- The migration would add one value to the list of object types, and to `quote_lines` one `custom_fields` column and the two snapshots. Existing data does not change, and issued quotes stay as they are.
+- `custom_fields` on a line would be protected by the quote's `version`, as the line itself is.
+
 **The ERP sync never reads or writes custom fields in V1.** The account port does not know the column; a sync leaves the values as they are.
 
 CSV rules: [CSV](19-csv-import-export.md) §4, "Custom fields". Search text, dashboard and board do not use custom fields.
@@ -248,15 +258,30 @@ Fixtures: in Atlas Démo one field of each type on every object, one archived, o
 | AT-M2-1118 | Erasure clears all custom values of the person's records, archived fields included; personal snapshot erasable alone (with P2) | integration |
 | AT-M2-1119 | Contract: `crm.v1.json` identical before and after a customer defines fields; every table with the column is registered as a personal data holder | architecture |
 | AT-M2-1120 | Form with 30 fields: keyboard only, error summary, fr and ar, three widths, axe | e2e |
+| AT-M2-1121 | Limits: the API returns them; each one is refused at limit + 1; the largest allowed record fits the body limit and one audit event | integration |
+| AT-M2-1122 | Rules, parser and snapshot run with an object type that exists only in the test, with values nested in a list: no change to the shared code is needed (readiness for lines) | unit |
 
 CSV cases: AT-M2-913 to 916.
 
-## 11. Open decisions
+## 11. Decisions
 
-| # | Question | Options | Recommendation | Who |
-|---|---|---|---|---|
-| **O-20** | Custom fields on quote **lines** too (for example a delivery date per line)? | A. after V1 · B. in V1, at most 3 per company, about half an accounts module more (M), on the longest chain | **A.** The seven objects cover the example you gave. Adding lines later needs one new column and no change to existing data. Choose B if a first customer needs it | owner |
-| **O-21** | If time runs short, may some custom field work wait? | A. yes: first tasks and activities, then the CSV columns, right after global search in the order of cuts · B. no, custom fields are never cut | **A.** Customers, contacts, leads, opportunities and quotes keep them. Little is saved, but nothing is lost: the storage is there from the start | owner |
+| # | Question | Decision of the owner (D-46) |
+|---|---|---|
+| **O-20** | Custom fields on quote **lines** too? | After V1. The design must allow them without a major change (section 6). Fields on the quote itself, printed ones included, are in V1 |
+| **O-21** | If time runs short, may some custom field work wait? | Yes, in this order: global search, then custom fields on tasks and activities, then custom fields in CSV files. Customers, contacts, leads, opportunities and quotes keep them |
+
+**Where each requirement of D-46 is met**
+
+| Requirement | Section |
+|---|---|
+| Stable technical identifiers | 2: `id` and `key`, never changed or reused |
+| Names in fr, en, ar; order; default; required | 2, 5 |
+| Server-side validation | 5, TD-113 |
+| Company isolation and object permissions | 2, 3 |
+| Audit of definitions and values | 3. Every change of a value is recorded. For personal and text fields the event says that the field changed, without the value, as the privacy rules require (D-42) |
+| REST, later CLI and MCP | 4 |
+| Issued quotes keep definitions and values | 5, TD-115 |
+| Limits not spread through the code | 2, TD-116 |
 
 **For the legal adviser (D-12):** sensitive categories and the warning text; whether clearing all custom values is right in every erasure.
 

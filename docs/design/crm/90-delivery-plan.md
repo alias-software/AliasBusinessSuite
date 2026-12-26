@@ -1,6 +1,6 @@
 # CRM V1 — Delivery plan
 
-Status: **Validated by the product owner on 2026-12-26 (D-41), then re-estimated for the owner's accounting and privacy requirements (D-42).** The owner has seen those sizes (D-44). **Re-estimated again for custom fields (D-45); the owner has not seen these sizes yet.** All sizes remain estimates.
+Status: **Validated by the product owner on 2026-12-26 (D-41), then re-estimated for the owner's accounting and privacy requirements (D-42).** The owner has seen those sizes (D-44). **Re-estimated again for custom fields (D-45); the owner approved that design on 2026-12-26 (D-46).** All sizes remain estimates.
 
 ## 1. Sizes
 Reference: M1 accounts (API, rules, idempotency, screens, reviews) = **L**. S is about a quarter of L, M about half, XL about double. These are estimates from one completed module, not measurements.
@@ -45,7 +45,7 @@ Reference: M1 accounts (API, rules, idempotency, screens, reviews) = **L**. S is
 
 (S = 0.25, M = 0.5, L = 1, XL = 2 times the accounts module.)
 
-D-45 adds 1.75, about an eighth of the total. All of it is in the demonstration. The erasure of custom values is part of P2 and adds no separate size. Custom fields on quote lines (O-20) are not included: M more if chosen.
+D-45 adds 1.75, about an eighth of the total. All of it is in the demonstration. The erasure of custom values is part of P2 and adds no separate size. Custom fields on quote lines (O-20) are not included; they come after V1 (D-46).
 
 **What can wait until just before the first real customer**, without blocking a demonstration on synthetic data: P2, P3, P4 and B4, together 2.25. P1 must not wait: adding its rules to finished modules would mean opening each of them again. The Sage rounding comparison (AT-M2-626) also waits, for the sandbox.
 
@@ -113,7 +113,7 @@ D-35 speaks of one migration per track. This plan has several, because a migrati
 | 301…310 | leads, conversion | 701…708 | dashboard |
 | 401…410 | opportunities, pipeline | 801…807 | search |
 | 1001…1020 | privacy and retention | 901…916 | CSV |
-| 1101…1120 | custom fields | | |
+| 1101…1122 | custom fields | | |
 
 Mapping to `products/CRM.md`: lead conversion → 301 to 310; stage history and permissions → 401 to 404, 005; duplicate sync prevented → M1 tests AT-M1-11 and 19, still run, plus 103; quote totals → 601 to 603, 615 and 616.
 
@@ -142,17 +142,19 @@ I considered full scope by the end of February unlikely before D-42. **With abou
 A demonstration with synthetic data depends on none of point 3.
 
 ## 6. If time runs short
-Order of cuts decided by the owner (**O-16**, D-41). Each can follow right after V1 without redesign.
+Order of cuts decided by the owner (**O-16**, D-41; **O-21**, D-46). Each can follow right after V1 without redesign.
 
 | Cut | Saves | Consequence |
 |---|---|---|
 | 1. Global search | S | list search in every screen remains |
-| 2. Import of leads; export of opportunities and quotes | S | customers and contacts stay, which pilots need to start |
-| 3. Dashboard reduced to tasks, open opportunities and pending quotes | S | fewer figures |
-| 4. Board view | S to M | list with stage filter and "Move to…" remains |
-| 5. Document discount on quotes | S | line discounts remain; simpler VAT |
+| 2. Custom fields on tasks and activities | S together with cut 3 | the other objects keep them; no later migration, because every table has the column |
+| 3. Custom fields in CSV files | see cut 2 | built-in columns stay |
+| 4. Import of leads; export of opportunities and quotes | S | customers and contacts stay, which pilots need to start |
+| 5. Dashboard reduced to tasks, open opportunities and pending quotes | S | fewer figures |
+| 6. Board view | S to M | list with stage filter and "Move to…" remains |
+| 7. Document discount on quotes | S | line discounts remain; simpler VAT |
 
-**Proposed addition (O-21, not decided):** after cut 1, custom fields on tasks and activities, then custom columns in CSV files. Together they save about S. They can be added later without a migration, because every table has the column from the start. **X1 is not a cut**: without it, adding custom fields later means reopening every module.
+**Never cut (D-46):** custom fields on customers, contacts, leads, opportunities and quotes, so X1 stays. Security and quality requirements are not reduced to meet a date. The launch target of June 30, 2027 does not change.
 
 D-42 does not change this order. Within the new scope, extra template layouts could go first (one layout instead of two), a small saving. The owner's list does not name P2 to P4 as cuts: they can move after the demonstration, but not after the first real customer.
 
