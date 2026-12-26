@@ -39,6 +39,7 @@ Invariants: 1 to 10 open stages, exactly one `won`, exactly one `lost`. Kind nev
 | `lost_reason` | varchar(500) | required when lost |
 | `description` | varchar(2000) | optional |
 | `source_lead_id` | uuid | set by conversion only, unique |
+| `custom_fields` | jsonb | [custom fields](21-custom-fields.md); a required one is not checked by a stage move |
 | shared | | `version`, archive columns, `search_text`, created/updated |
 
 **`crm.opportunity_stage_history`**, append-only: `opportunity_id`, `from_stage_id` (null for the first row), `to_stage_id`, both stage names as they were, `changed_at`, `changed_by`. The runtime role gets `SELECT` and `INSERT` only.

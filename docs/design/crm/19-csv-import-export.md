@@ -21,7 +21,7 @@ Not included: native Excel files (`CRM-V1-INPUTS.md` asks for "Excel/CSV"; see *
 
 The original file is never stored. Row contents are personal data: the chunks are deleted at commit, at discard, or after 24 hours. Every new upload also removes the company's expired chunks, so the rule does not depend on the future job runner.
 
-**Limits** (configurable downwards): 5 MB; 10,000 data rows; 50 columns; 10,000 characters per cell; one open batch per user and object type. The provisional pilot P1 has 30,000 contacts, which means three files. The row limit is confirmed by AT-M2-912 and lowered if the commit is too slow.
+**Limits** (configurable downwards): 5 MB; 10,000 data rows; 80 columns (built-in and custom, amounts take two); 10,000 characters per cell; one open batch per user and object type. The provisional pilot P1 has 30,000 contacts, which means three files. The row limit is confirmed by AT-M2-912 and lowered if the commit is too slow.
 
 ## 3. Permissions, scope, audit
 - `crm.data.import` **and** the create permission of the object, checked at upload and again at commit.
@@ -36,7 +36,7 @@ Audit: `crm.import.uploaded`, `crm.import.committed`, `crm.import.discarded` (ty
 | Method and path | Notes |
 |---|---|
 | `GET /crm/imports/templates/{objectType}?lang=` | header row only |
-| `POST /crm/imports?objectType=&encoding=&separator=` | body `text/csv`; 201 batch with counts |
+| `POST /crm/imports?objectType=&encoding=&separator=&decimalSeparator=` | body `text/csv`; 201 batch with counts |
 | `GET /crm/imports/{id}` | status and counts |
 | `GET /crm/imports/{id}/rows?filter=all\|invalid\|duplicate&page=&pageSize=` | row number, values, errors |
 | `POST /crm/imports/{id}/commit` | `{ version }` |
@@ -58,6 +58,17 @@ Errors: 413 `file-too-large`; 400 with `csv.encoding`, `csv.separator`, `csv.mal
 - Type is checked by content (valid text, header), not by the file name.
 
 Contacts refer to their customer by `account_code` (without case) or `account_id`. `owner_email` may name a member of the company; any other address gives the same error, whether or not that user exists elsewhere.
+
+### Custom fields
+[Custom fields](21-custom-fields.md) of the active company are ordinary columns, in the template, the import and the export.
+- **Header**: `cf_<key>`, or the field's name in French, English or Arabic. No built-in column starts with `cf_`. If a name also belongs to a built-in column, the built-in one wins and the preview says so; `cf_<key>` always works. The export uses names, and `cf_<key>` for such a case. Headers are neutralised like text cells.
+- **Amount**: two columns, `cf_<key>` and `cf_<key>_currency`. Because of this, a key ending in `_currency` is refused.
+- **Number**: no thousands separator. The decimal sign, point or comma, is chosen at upload; the other one is an error, because `1,234` has two meanings.
+- **Date**: `YYYY-MM-DD` or `DD/MM/YYYY`, nothing else. The preview shows how each date and number was understood.
+- **Yes/no**: oui/non, yes/no, نعم/لا, true/false, 1/0. **List**: option key or name in any of the three languages.
+- Missing column → default value. Empty cell → empty, and an error if the field is required.
+- Archived fields are neither imported nor exported. If the definitions change after the preview, the commit answers 409 `import-outdated`.
+- Issued quotes export their frozen values under the current definitions; values of fields archived since are left out.
 
 ### Duplicates
 
@@ -130,7 +141,11 @@ Fixtures: generated synthetic files: valid UTF-8, Windows-1252, Windows-1256, ea
 | AT-M2-909 | Export equals the list with the same filters; permissions; audit written first | integration |
 | AT-M2-910 | Expired chunks removed by the next upload | integration |
 | AT-M2-911 | Import with errors in fr and ar; export from a filtered list | e2e |
-| AT-M2-912 | 10,000 rows: commit time measured, under 60 s | performance |
+| AT-M2-912 | 10,000 rows, with 10 custom fields: commit time measured, under 60 s | performance |
+| AT-M2-913 | Custom columns of each type, by key and by name in three languages; each error with row and column | integration |
+| AT-M2-914 | Decimal sign and date formats: the wrong sign is an error, never another value | unit |
+| AT-M2-915 | Export with custom fields imports back unchanged; names and values neutralised | integration |
+| AT-M2-916 | Field archived or made required between preview and commit → 409 `import-outdated` | integration |
 
 ## 11. Open decisions
 **O-14**: CSV only, and create only. **O-13**: legal view on exports.

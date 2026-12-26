@@ -5,7 +5,7 @@ Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as r
 ## 1. Scope and non-goals
 Implements "search" of `products/CRM.md`: one box in the header that finds a customer, person, lead, opportunity or quote. List filters are in the feature files.
 
-Not included: tasks and activity text; typo tolerance; saved searches; a separate search engine.
+Not included: tasks and activity text; [custom fields](21-custom-fields.md); typo tolerance; saved searches; a separate search engine.
 
 ## 2. Domain entities
 No new table. Uses `search_text` (TD-07):

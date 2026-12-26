@@ -25,6 +25,7 @@ Not included: lead scoring, web forms, automatic assignment, campaigns, undoing 
 | `processing_restricted_at`, `marketing_objection_at`, `anonymised_at` | timestamptz | privacy marks ([privacy](20-privacy-and-retention.md) §5) |
 | `owner_id` | uuid | creator by default |
 | `converted_account_id`, `converted_contact_id`, `converted_opportunity_id`, `converted_at`, `converted_by` | | account, opportunity, time and user set exactly when `status = converted` |
+| `custom_fields` | jsonb | [custom fields](21-custom-fields.md) |
 | shared | | `version`, archive columns, `search_text`, created/updated |
 
 `crm.opportunities.source_lead_id` has a unique index per company: the database itself refuses a second opportunity for the same lead.
@@ -67,7 +68,7 @@ Convert request:
   "opportunity": { "title": "…", "amount": { "amount": "120000.00", "currency": "MAD" }, "stageId": "…", "expectedCloseDate": "2027-03-31" }
 }
 ```
-`account.mode` is `create` or `existing` (with `id`). `contact.mode` is `create`, `existing` or `none`. Answer 200: `{ leadId, accountId, contactId, opportunityId }`.
+`account.mode` is `create` or `existing` (with `id`). `contact.mode` is `create`, `existing` or `none`. Each block to create may hold `customFields`. Answer 200: `{ leadId, accountId, contactId, opportunityId, customFieldsNotCopied }`.
 
 Errors: 409 `lead-already-converted` with the ids of the result that the user may read; 409 `duplicate-code` with `existingAccountId` when the user has `crm.accounts.read`; 409 `record-archived` for an archived customer; the usual validation errors with paths such as `account.code`.
 
@@ -97,6 +98,8 @@ Any failure rolls back all of it, so there is never a customer without its oppor
 
 **Existing customer with the same code.** Codes ignore case (D-40). `mode: create` with `cli-1` when `CLI-1` exists gives 409 `duplicate-code`; the screen then offers "use this customer". Its data is never overwritten by lead data.
 
+**Custom fields.** A value is copied to a created record that has a field with the same key and type. Everything else stays on the lead and is listed on the convert page and in the answer; nothing is lost silently. Existing customers and contacts are never changed. Full rule: [custom fields](21-custom-fields.md) §5 (TD-114).
+
 The lead's activities and tasks stay linked to the lead and also get the customer's id, so they show in the customer's history.
 
 ## 6. Data ownership
@@ -112,7 +115,7 @@ Migration `CrmLeads`, after opportunities: table, check constraints (name presen
   1. Customer: candidates first, or "new customer" prefilled from the lead.
   2. Contact: new, existing, or none.
   3. Opportunity: title, amount, stage, expected date.
-  It ends with a summary of what will be created. At 390 px the parts stack, and the button stays visible.
+  It ends with a summary of what will be created and of the custom values that stay on the lead. At 390 px the parts stack, and the button stays visible.
 - **Disqualify dialog** with a reason.
 - If a permission is missing, the page explains which part cannot be done and disables the button.
 

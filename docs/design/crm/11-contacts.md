@@ -25,7 +25,9 @@ Not included: a contact shared by several customers; contacts without a customer
 
 E-mail is **not** unique: families and offices share addresses. The form warns when another contact of the company has the same e-mail.
 
-There is no free-text field on a contact. Remarks go into activities, where they have an author and a date.
+There is no built-in free-text field on a contact. Remarks go into activities, where they have an author and a date.
+
+`custom_fields`: [custom fields](21-custom-fields.md). An administrator can add a text field here; its content is masked in the audit trail and cleared by an erasure, like every custom value of a contact.
 
 ## 3. Permissions, scope, audit
 `crm.contacts.read/create/update/archive`. Writes follow the owner of the account. Erasure and privacy marks need the `crm.privacy.*` permissions.

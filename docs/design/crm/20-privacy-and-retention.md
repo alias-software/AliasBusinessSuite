@@ -93,7 +93,7 @@ Prefix `/api/v1/crm/privacy`. All writes follow shared §5 and §6.
 
 Errors: 409 `identity-not-verified`, `legal-hold-active`, `impact-changed`, `invalid-transition`, `processing-restricted`; 400 `crm.privacy.refusal_reason_required`.
 
-**Export of a person's data**: one JSON file and one readable page, with the contact or lead fields, linked activities and tasks, opportunities, quotes that name the person, and marks. Texts about the person may also mention other people, so the approver reads the content before it is handed over. The file is not stored on the server.
+**Export of a person's data**: one JSON file and one readable page, with the contact or lead fields, linked activities and tasks, opportunities, quotes that name the person, marks, and all custom fields with their names. Texts about the person may also mention other people, so the approver reads the content before it is handed over. The file is not stored on the server.
 
 ## 5. State transitions and rules
 
@@ -121,7 +121,7 @@ Errors: 409 `identity-not-verified`, `legal-hold-active`, `impact-changed`, `inv
 | Marketing objection | a badge on the record, a column in the contact and lead exports. The CRM sends no marketing, so it can only inform |
 
 ### Erasure (TD-101)
-Erasing means **anonymising**: identity fields are emptied, the record keeps its id and links, so deals and quotes stay whole. One service does it for requests and for retention. It calls every registered **personal data holder**, a small interface implemented by each module, in one transaction. An architecture test fails when a field classified `Personal` belongs to no holder.
+Erasing means **anonymising**: identity fields are emptied, the record keeps its id and links, so deals and quotes stay whole. One service does it for requests and for retention. It calls every registered **personal data holder**, a small interface implemented by each module, in one transaction. An architecture test fails when a field classified `Personal` belongs to no holder. Custom fields are defined by customers, so no build can check them one by one: the holder covers the whole column, and the test checks that every table with this column has it.
 
 | Record | Effect |
 |---|---|
@@ -135,6 +135,7 @@ Erasing means **anonymising**: identity fields are emptied, the record keeps its
 |---|---|
 | Search text | recomputed in the same transaction |
 | Free text (activities, tasks, descriptions, notes) | no automatic cleaning: a program cannot tell who a sentence is about. The impact list shows every linked text; the approver chooses "clear" or "keep" for each, and cannot execute before all are answered |
+| [Custom fields](21-custom-fields.md) | on the person's own records (contact, lead, individual customer): all cleared, archived fields included. On linked records: personal and text values are on the impact list, to clear or keep. On issued quotes: personal and text values are kept apart (`custom_personal_snapshot`) and can be erased alone; same provisional default as the contact's name |
 | Issued quotes | customer data and amounts are kept as protected business history. The contact's name (`contact_snapshot`) can be erased alone; provisional default: kept, with the reason recorded |
 | Audit trail | nothing to change by design: names, contact details and free text were never written in it (shared §4). The rest is **O-19** |
 | Idempotency records (response bodies) | expire after 24 hours and are then purged. The request stays `executing` until this has happened |
@@ -248,5 +249,6 @@ Fixtures: an invented person present as lead, contact and in a dead letter; an i
 5. Period for audit events, dead letters, closed requests and server logs.
 6. Declarations or authorisations with the CNDP, and transfers abroad (compliance plan C3, C6).
 7. What must be kept to respect a marketing objection after an erasure.
+8. Custom fields: which sensitive categories to warn about, the wording, and the clearing of all custom values on an erasure.
 
 **References named by the owner:** Law 09-08, CNDP guidance, and Articles 99, 145 and 211 of the General Tax Code. This file does not state what they require. The CNDP publishes the [text of the law](https://www.cndp.ma/wp-content/uploads/2023/11/Loi-09-08-Fr.pdf); our tools could not read it, and no official source for the 3-year and 12-month periods was found.

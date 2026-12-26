@@ -20,6 +20,7 @@ Not included: e-mail, SMS or push reminders (Core has no notification service ye
 | `assignee_id` | uuid | required, creator by default |
 | `completed_at`, `completed_by` | | set exactly when done |
 | `account_id`, `contact_id`, `lead_id`, `opportunity_id` | uuid | optional links, see below |
+| `custom_fields` | jsonb | [custom fields](21-custom-fields.md); a required one is not checked by the one-step "done" |
 | shared | | `version`, archive columns, created/updated |
 
 **Links (same rule for activities, TD-50).** Real foreign keys, not a "type + id" pair, so that the database can guarantee the company:

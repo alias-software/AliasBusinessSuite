@@ -18,6 +18,7 @@ A task is something to do; an activity is something done. Not included: sending 
 | `body` | varchar(4000) | optional, multi-line, plain text |
 | `author_id` | uuid | the creating user, never editable |
 | links | | as [tasks](14-tasks.md) §2, but **at least one is required** |
+| `custom_fields` | jsonb | [custom fields](21-custom-fields.md); quick add shows only the required ones |
 | shared | | `version`, archive columns, created/updated |
 
 `email` means "I exchanged an e-mail"; the CRM sends nothing.
