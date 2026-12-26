@@ -349,6 +349,8 @@
     - **T06b ready: PR #28 open** (head e7257e7, on `main` after #27), waiting for CI and the owner's merge. Round 2: code **APPROVE WITH NITS**, security **APPROVE**, QA **PASS WITH NOTES**. Final code: 1296/1296 .NET; Semgrep 0 errors; gitleaks no leaks (27 commits). Not run locally: `scripts/ci.sh` as a whole, Trivy, fresh clone.
       - More backlog. Before a real multi-company deployment: a cap per user across companies (SEC-9). Before the first real adapter: redact JSON-escaped credentials in logs (SEC-12). Others: the 503 text when a run may exist (CR-11, SEC-10), user and company in the limit log (SEC-11), shutdown tests (CR-13), a misplaced comment (CR-14).
   - **D-40 started:** branch `m1/d40-account-codes`, on top of T06b. QA writes the tests first, then `database` does the migration and the rules.
+  - #28: owner enabled auto-merge.
+  - **T09 brief written** (`docs/milestones/M1-tasks/T09-e2e-and-demo.md`), in three parts. **Gap found:** the CRM host serves no web files, and the web app has only run against its fake server; T09a closes this first. T09b (web backlog) started on `m1/09b-web-backlog`.
     - **T06b backlog:**
       - Before the first real ERP adapter: an allow-list for the hosts a credential may be sent to (SEC-7); no mock assembly in production artefacts (ADR-0014 gate).
       - Audit scope violations that happen during a run (SEC-3); rate limit on sequential starts (SEC-4).
