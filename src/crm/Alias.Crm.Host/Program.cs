@@ -6,7 +6,9 @@ using Alias.Core.AspNetCore.Endpoints;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.Identity;
 using Alias.Crm;
+using Alias.Crm.Accounts;
 using Alias.Crm.Host.Database;
+using Alias.Crm.Host.OpenApi;
 using Alias.Crm.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -36,6 +38,9 @@ builder.Services.AddAliasWebSecurity(
 builder.Services.AddAliasDbContext<CrmDbContext>(CrmDbContext.MigrationsHistoryTable, CrmDbContext.Schema);
 builder.Services.AddAliasDbContext<ConnectDbContext>(ConnectDbContext.MigrationsHistoryTable, ConnectDbContext.Schema);
 
+// OpenAPI document generator for the committed contract openapi/crm.v1.json; no endpoint serves it.
+builder.Services.AddCrmOpenApiDocument();
+
 await using var app = builder.Build();
 
 app.UseAliasWebSecurity();
@@ -50,6 +55,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAliasAuthEndpoints();
 api.MapAliasUserSessionEndpoints();
 api.MapAliasAuditEndpoints();
+api.MapCrmAccountEndpoints();
 
 try
 {

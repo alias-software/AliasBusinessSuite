@@ -13,3 +13,5 @@
 pnpm-lock.yaml
 **/dist/
 **/coverage/
+# Generated and normalised by the OpenAPI drift test (docs/milestones/M1-tasks/T05-handover.md).
+/openapi/
