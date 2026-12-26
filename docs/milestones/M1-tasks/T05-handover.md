@@ -38,8 +38,8 @@
 ### Lead decision 8 (404 mapping of `DbUpdateConcurrencyException`)
 Accounts are only added and read in T05, so they cannot raise it. The one path that can is the deletion of an expired idempotency record by two requests at once. `IdempotencyClaims.TrySaveAsync` catches it. With that handling removed, the test for the race gets 404 instead of 201.
 
-## Known failing test (QA or lead decision)
-`AccountValidationTests.InvalidIdempotencyKeyIs400(key: "")` expects 400 and gets 201. TestServer drops a request header with an empty value, so the host never sees it; a throwaway probe showed that Kestrel does pass it on. The host's refusal of an empty key is covered by the unit test `IdempotencyRequestTests.InvalidKeyIsRefused("")`. Proposal: QA removes this case or runs it over Kestrel. **The branch's CI will be red until this is settled.**
+## Empty `Idempotency-Key` test (settled by QA, abc9ab0)
+TestServer drops a request header with an empty value; Kestrel passes it on. QA confirmed this and moved the case to `AccountKestrelTests`, which runs the real host on Kestrel. No test fails any more; see "Combined branch".
 
 ## Limits and follow-ups
 - Unicode format characters: decided and implemented in fix round 1 (below).
@@ -117,3 +117,17 @@ Security review: APPROVE. Code review: CHANGES REQUIRED (M-1, and the empty-key 
 | Semgrep `p/csharp`, `--strict --error` | 0 findings, 0 errors, 214 files |
 
 `openapi/crm.v1.json` is unchanged; the drift test passes. Not run in this round: the full integration suite (lead instruction), the web gates (no web change), the Semgrep ALIAS rules, gitleaks and Trivy.
+
+## Combined branch and review results (2026-12-26, code at 00e0db2)
+
+QA's commits (abc9ab0, 7d1f089) and fix round 1 are now on `m1/05-accounts-api`. The fixes were cherry-picked, so df54cb5 is a947c2c and e3deb35 is 00e0db2.
+
+| Check | Result |
+|---|---|
+| Security review, round 2 | APPROVE |
+| Code review, round 2 | APPROVE WITH NITS |
+| QA, at 7d1f089 (before the fixes were combined) | PASS WITH NOTES; 998/998 .NET, 694 web |
+| `dotnet build -c Release --no-incremental` | 0 warnings, 0 errors |
+| Full `dotnet test --solution AliasBusinessSuite.slnx -c Release` | exit 0: 1168 total, 1168 passed, 0 skipped |
+
+Rules for T06b when it reuses `WithIdempotentWrite`: the handler uses its own host-bounded token for everything, including the `connect.sync_run.started` audit row, and never `RequestAborted`. The request transaction stays open for the whole run, so size the connection pool for it.
