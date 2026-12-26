@@ -246,12 +246,7 @@ public sealed class SyncConnectionPoolTests
         var request = s.StartRunAsync(connection, client: client);
         if (connectionsReturn)
         {
-            while (!s.Logs.AllText.Contains("ConnectRunFinishRetry", StringComparison.Ordinal))
-            {
-                Assert.False(request.IsCompleted, "the run ended without a failed attempt to record its end");
-                await Task.Delay(20, TestContext.Current.CancellationToken);
-            }
-
+            await WaitForFinishRetryAsync(s, request);
             await taken.ReturnAsync();
         }
 
@@ -270,6 +265,51 @@ public sealed class SyncConnectionPoolTests
             await taken.ReturnAsync();
             using var next = await s.StartRunAsync(connection, client: client);
             Assert.Equal(stored.Id, await T06b.AssertAlreadyRunningAsync(next));
+        }
+    }
+
+    [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 a run that loses the pool while a page is applied ends failed with a fixed text, and only the log has the detail")]
+    public async Task AFailedPageOnAnEmptyPoolIsRecorded()
+    {
+        await using var s = await T06bSession.StartAsync(_db);
+        var connection = await s.ConnectionAsync();
+        await using var host = Host(s, new MockErpAdapter(s.Erp));
+        await using var taken = new TakenConnections(host);
+        using var client = host.NewClient();
+        await client.StartSessionAsync(s.User);
+        var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        s.Erp.Faults.HoldCalls[1] = hold.Task;
+
+        var request = s.StartRunAsync(connection, client: client);
+        try
+        {
+            await s.WaitForErpCallAsync(1, request);
+            await taken.TakeAsync(int.MaxValue);
+        }
+        finally
+        {
+            hold.TrySetResult();
+        }
+
+        await WaitForFinishRetryAsync(s, request);
+        await taken.ReturnAsync();
+        using var response = await request.WaitAsync(TestContext.Current.CancellationToken);
+
+        var (run, _) = await T06b.AssertRunCreatedAsync(response);
+        Assert.Equal("failed", T06b.Status(run));
+        const string Expected = "database-unavailable: The database did not answer in time. The next run continues from the watermark.";
+        Assert.Equal(Expected, run.GetProperty("errorSummary").GetString());
+        Assert.Equal(Expected, Assert.Single(await s.RunsAsync(connection)).ErrorSummary);
+        Assert.Contains(s.Logs.Entries, e => e.Contains("ConnectRunFailed", StringComparison.Ordinal)
+            && e.Contains("pool has been exhausted", StringComparison.Ordinal));
+    }
+
+    private static async Task WaitForFinishRetryAsync(T06bSession s, Task request)
+    {
+        while (!s.Logs.AllText.Contains("ConnectRunFinishRetry", StringComparison.Ordinal))
+        {
+            Assert.False(request.IsCompleted, "the run ended without a failed attempt to record its end");
+            await Task.Delay(20, TestContext.Current.CancellationToken);
         }
     }
 

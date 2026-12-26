@@ -105,7 +105,9 @@ public sealed class SyncSafetyTests
         Assert.Equal(5, await h.LinkCountAsync(connection));
         Assert.Equal(5, (await h.AuditEventsAsync()).Count);
         Assert.Equal("2026-11-02T08:05:00.0000000+00:00|C0005", await h.WatermarkAsync(connection));
-        Assert.Contains("Simulated audit store failure", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.StartsWith("internal-error: ", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Simulated audit store failure", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.Contains("Simulated audit store failure", h.Logs.AllText, StringComparison.Ordinal);
 
         h.Audit.FailOnCall = null;
         var recovered = await h.RunToEndAsync(connection);

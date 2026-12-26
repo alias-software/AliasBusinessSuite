@@ -37,7 +37,8 @@ public sealed class SyncRedactionTests
         h.Erp.Faults.UnavailableFromCall = h.Erp.CallCount + 1;
         var failed = await h.RunToEndAsync(connection);
         Assert.Equal("failed", failed.Status);
-        Assert.Contains("[REDACTED]", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.Equal("erp-call-failed: ERP call failed after 3 attempt(s) (transient error).", failed.ErrorSummary);
+        Assert.Contains(h.Logs.Entries, e => e.Contains("ConnectRunFailed", StringComparison.Ordinal) && e.Contains("[REDACTED]", StringComparison.Ordinal));
 
         // Non-vacuous: the credential was really used, and the failures were really logged.
         Assert.Equal(h.Erp.Customers.Count - 1, await h.AccountCountAsync());

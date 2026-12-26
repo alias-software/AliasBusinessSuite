@@ -203,10 +203,11 @@ public sealed class SyncRunner
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // Never pass the exception object to the logger or the record: its message may carry the credential.
+            // Never pass the exception object to the logger: its message may carry the credential. The record and the API get
+            // only text the runtime wrote itself (review SEC-2).
             status = SyncRunStatuses.Failed;
-            summary = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
-            LogRunFailed(_logger, run.Id, summary, null);
+            summary = run.Redactor.Redact(PublicSummary(exception), ErrorSummaryMaxLength);
+            LogRunFailed(_logger, run.Id, run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength), null);
         }
 
         return await FinishAsync(run, status, summary).ConfigureAwait(false)
@@ -964,6 +965,30 @@ public sealed class SyncRunner
     }
 
     /// <summary>"Type: message" for the exception and its inner exceptions (at most 4 levels). Redact before use.</summary>
+    /// <summary>
+    /// What the run record says about a failure. The runtime's own messages are kept; anything written by the database, the
+    /// adapter or a library becomes a stable code with a fixed text, and its detail is only in the log.
+    /// </summary>
+    private static string PublicSummary(Exception exception)
+    {
+        if (exception is SyncConfigurationException or SyncNoProgressException or SyncSystemicDatabaseException)
+        {
+            return exception.Message;
+        }
+
+        if (exception is ErpCallFailedException)
+        {
+            return "erp-call-failed: " + exception.Message;
+        }
+
+        if (IsDatabaseTimeout(exception) || IsTransient(exception))
+        {
+            return "database-unavailable: The database did not answer in time. The next run continues from the watermark.";
+        }
+
+        return "internal-error: The run stopped on an unexpected error. The details are in the server log.";
+    }
+
     private static string Describe(Exception exception)
     {
         var parts = new List<string>();
