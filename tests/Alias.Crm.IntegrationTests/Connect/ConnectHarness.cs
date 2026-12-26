@@ -7,9 +7,16 @@ using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Adapters;
 using Alias.Connect.Mock;
 using Alias.Connect.Runtime;
+using Alias.Core.AspNetCore.Audit;
+using Alias.Core.AspNetCore.Persistence;
+using Alias.Core.AspNetCore.Security;
+using Alias.Core.Audit;
 using Alias.Crm.Connect;
+using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Alias.Crm.IntegrationTests.Connect;
@@ -35,6 +42,16 @@ internal sealed class ConnectHarness : IAsyncDisposable
         Erp = MockErp.SyntheticV1();
         Erp.ExpectedCredential = Credential;
         _dataSource = NpgsqlDataSource.Create(db.App(database));
+        Audit = new RecordingAuditPort(new CoreAuditWriter(
+            new RequestUnitOfWork(_dataSource),
+            _dataSource,
+            Clock,
+            new HttpContextAccessor(),
+            NullLoggerFactory.Instance,
+            new DenialFloodControl(Microsoft.Extensions.Options.Options.Create(new DenialFloodControlOptions())),
+            Microsoft.Extensions.Options.Options.Create(new AuditClientIpOptions()),
+            Microsoft.Extensions.Options.Options.Create(new DenialFloodControlOptions()),
+            new CompanyContext()));
     }
 
     public PostgresFixture Db { get; }
@@ -52,7 +69,7 @@ internal sealed class ConnectHarness : IAsyncDisposable
 
     public CapturingLoggerProvider Logs { get; } = new();
 
-    public RecordingAuditPort Audit { get; } = new();
+    public RecordingAuditPort Audit { get; }
 
     public ConnectRuntimeOptions Options { get; } = new()
     {
@@ -251,17 +268,28 @@ internal sealed class ManualClock : TimeProvider
 }
 
 /// <summary>
-/// Stand-in for the T04 audit service: writes <c>core.audit_events</c> on the caller's transaction (ADR-0006, same
-/// transaction as the change). Can be told to fail on the n-th call to prove page atomicity.
+/// Fault injection around the audit port of the runtime tests. Rows are written by the real T04 audit writer on the caller's
+/// transaction: through the production Connect audit port (<see cref="T06bContract.AuditPortType"/>) once it exists, until
+/// then through a minimal test adapter with the same mapping. Can be told to fail on the n-th call to prove page atomicity.
 /// </summary>
 internal sealed class RecordingAuditPort : IConnectAuditPort
 {
+    private readonly IConnectAuditPort _port;
     private int _calls;
-    private Guid _lastId;
+
+    public RecordingAuditPort(IAuditWriter writer)
+    {
+        var production = T06bContract.CreateAuditPort(writer);
+        UsesProductionPort = production is not null;
+        _port = production ?? new StandInAuditPort(writer);
+    }
+
+    /// <summary>False while the production port does not exist (pinned by <see cref="ConnectAuditPortTests"/>).</summary>
+    public bool UsesProductionPort { get; }
 
     public int? FailOnCall { get; set; }
 
-    /// <summary>The n-th call reuses the previous event id, so PostgreSQL raises a unique violation (23505).</summary>
+    /// <summary>The n-th call also inserts one event id twice, so PostgreSQL raises a unique violation (23505).</summary>
     public int? DuplicateIdOnCall { get; set; }
 
     /// <summary>When set, every call raises a database error with this SQLSTATE (a systemic fault, review T06a-5).</summary>
@@ -286,27 +314,57 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
             throw new InvalidOperationException("Simulated audit store failure.");
         }
 
-        // A real integrity error (23505) inside the page transaction: the id of the previous event is reused.
-        var id = call == DuplicateIdOnCall ? _lastId : Guid.CreateVersion7();
-        _lastId = id;
+        await _port.RecordAsync(record, transaction, cancellationToken);
+        if (call == DuplicateIdOnCall)
+        {
+            await InsertSameIdTwiceAsync(record.CompanyId, transaction, cancellationToken);
+        }
+    }
 
+    /// <summary>A real integrity error (23505) inside the page transaction.</summary>
+    private static async Task InsertSameIdTwiceAsync(Guid companyId, DbTransaction transaction, CancellationToken cancellationToken)
+    {
         await using var command = new NpgsqlCommand(
             """
-            INSERT INTO core.audit_events (id, occurred_at, actor_display, company_id, action, object_type, object_id, outcome, correlation_id, changes)
-            VALUES (@id, now(), @actor, @company, @action, @type, @object, @outcome, @correlation, @changes::jsonb)
+            INSERT INTO core.audit_events (id, occurred_at, actor_display, company_id, action, outcome)
+            VALUES (@id, now(), 'system:test', @company, 'test.duplicate', 'success'),
+                   (@id, now(), 'system:test', @company, 'test.duplicate', 'success')
             """,
             (NpgsqlConnection)transaction.Connection!,
             (NpgsqlTransaction)transaction);
-        command.Parameters.AddWithValue("id", id);
-        command.Parameters.AddWithValue("actor", ConnectAudit.Actor);
-        command.Parameters.AddWithValue("company", record.CompanyId);
-        command.Parameters.AddWithValue("action", record.Action);
-        command.Parameters.AddWithValue("type", record.ObjectType);
-        command.Parameters.AddWithValue("object", record.ObjectId.ToString());
-        command.Parameters.AddWithValue("outcome", ConnectAudit.Success);
-        command.Parameters.AddWithValue("correlation", record.CorrelationId);
-        command.Parameters.AddWithValue("changes", JsonSerializer.Serialize(record.Changes));
+        command.Parameters.AddWithValue("id", Guid.CreateVersion7());
+        command.Parameters.AddWithValue("company", companyId);
         await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Used only until <see cref="T06bContract.AuditPortType"/> exists.</summary>
+    private sealed class StandInAuditPort : IConnectAuditPort
+    {
+        private readonly IAuditWriter _writer;
+
+        public StandInAuditPort(IAuditWriter writer)
+        {
+            _writer = writer;
+        }
+
+        public Task RecordAsync(ConnectAuditRecord record, DbTransaction transaction, CancellationToken cancellationToken) =>
+            _writer.AppendAsync(
+                new AuditEntry(
+                    record.Action,
+                    AuditOutcomes.Success,
+                    ActorId: null,
+                    ConnectAudit.Actor,
+                    record.CompanyId,
+                    record.ObjectType,
+                    record.ObjectId.ToString("D"),
+                    record.CorrelationId,
+                    record.Changes.Select(c => new Alias.Core.Audit.AuditFieldChange(
+                        c.Key,
+                        c.Value.Before,
+                        c.Value.After,
+                        c.Key is "email" or "phone" ? AuditFieldClassification.Personal : AuditFieldClassification.Plain)).ToList()),
+                transaction,
+                cancellationToken);
     }
 }
 
