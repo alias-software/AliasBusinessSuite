@@ -284,6 +284,9 @@
   8. **Owner side (requested, not imposed):**
      - enable "auto-merge when green" on PRs, or merge once a day at a fixed time;
      - when pausing, let running agents finish their current step.
+  - **Done:**
+    - the owner enabled "Allow auto-merge" in the repository settings (verified `allow_auto_merge: true`). The protect-main ruleset requires "deterministic gates", so auto-merge waits for green;
+    - pitfalls checklist written: `docs/milestones/PITFALLS.md`.
   - **Estimate:** full CRM V1 scope around end of February 2027 for the pilot gate, if parallel tracks hold and owner validation and merges keep pace. Not guaranteed. Reviewed weekly; slips are recorded with their cause.
 
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
