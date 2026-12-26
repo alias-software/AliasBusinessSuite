@@ -122,7 +122,7 @@ internal sealed class ApiClient : IDisposable
     /// unvalidated header value; <paramref name="headers"/> adds further request headers unvalidated (e.g.
     /// <c>traceparent</c>, <c>X-Forwarded-For</c>).
     /// </summary>
-    public async Task<HttpResponseMessage> SendAsync(
+    public Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string path,
         object? body = null,
@@ -130,18 +130,39 @@ internal sealed class ApiClient : IDisposable
         bool antiforgery = true,
         string? antiforgeryToken = null,
         string? rawCompanyHeader = null,
-        IReadOnlyDictionary<string, string>? headers = null)
+        IReadOnlyDictionary<string, string>? headers = null) =>
+        SendContentAsync(
+            method,
+            path,
+            body is null ? null : JsonContent.Create(body, body.GetType()),
+            company,
+            antiforgery,
+            antiforgeryToken,
+            rawCompanyHeader,
+            headers?.ToList());
+
+    /// <summary>
+    /// Like <see cref="SendAsync"/> with an exact request body (e.g. raw or malformed JSON, another media type) and
+    /// headers given as a list, so that one header can be sent with several values (T05 <c>Idempotency-Key</c> tests).
+    /// The content is disposed with the request.
+    /// </summary>
+    public async Task<HttpResponseMessage> SendContentAsync(
+        HttpMethod method,
+        string path,
+        HttpContent? content,
+        Guid? company = null,
+        bool antiforgery = true,
+        string? antiforgeryToken = null,
+        string? rawCompanyHeader = null,
+        IReadOnlyList<KeyValuePair<string, string>>? headers = null)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative));
-        foreach (var (name, value) in headers ?? new Dictionary<string, string>())
+        foreach (var (name, value) in headers ?? new List<KeyValuePair<string, string>>())
         {
             request.Headers.TryAddWithoutValidation(name, value);
         }
 
-        if (body is not null)
-        {
-            request.Content = JsonContent.Create(body, body.GetType());
-        }
+        request.Content = content;
 
         if (_cookies.Count > 0)
         {
