@@ -1,9 +1,12 @@
 using System.Net;
+using Alias.Core.AspNetCore.Web;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Alias.Crm.IntegrationTests.Web;
 
@@ -203,7 +206,7 @@ public sealed class WebAppTests
     [InlineData("missing-folder", null, "does not exist")]
     [InlineData(null, "index.html", "index.html")]
     [InlineData(null, "assets/" + WebBuild.Script, WebBuild.Script)]
-    public async Task IncompleteBuildRefusesTheStart(string? folder, string? deleted, string reason)
+    public void IncompleteBuildRefusesTheStart(string? folder, string? deleted, string reason)
     {
         using var build = new WebBuild();
         if (deleted is not null)
@@ -211,18 +214,18 @@ public sealed class WebAppTests
             build.Delete(deleted);
         }
 
-        var settings = build.Settings;
-        if (folder is not null)
-        {
-            settings[T09aContract.PathKey] = Path.Combine(build.Path, folder);
-        }
+        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(null);
+        builder.Configuration[T09aContract.PathKey] = folder is null ? build.Path : Path.Combine(build.Path, folder);
+        builder.Services.AddAliasWebApp();
+        using var host = builder.Build();
 
-        await using var host = new CrmHost(_db.App(), settings: settings);
-        var exception = Record.Exception(() => host.Services);
+        // The check the host runs before it starts. Not through CrmHost: its factory may report a refused start as
+        // ObjectDisposedException when the entry point has already ended.
+        var validator = host.Services.GetRequiredService<IStartupValidator>();
+        var exception = Assert.Throws<OptionsValidationException>(validator.Validate);
 
-        Assert.NotNull(exception);
-        Assert.Contains(T09aContract.PathKey, exception.ToString(), StringComparison.Ordinal);
-        Assert.Contains(reason, exception.ToString(), StringComparison.Ordinal);
+        Assert.Contains(T09aContract.PathKey, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
     }
 
     private async Task<TestUser> UserAsync()
