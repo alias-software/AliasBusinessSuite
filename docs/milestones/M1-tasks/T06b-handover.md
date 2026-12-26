@@ -102,3 +102,20 @@ Two of my own T06a tests pinned the old text and now check the log instead: `Syn
 | Semgrep 1.185.0 (67518c174185), `p/csharp` and `.semgrep/alias.yml` | 0 findings, 0 errors, 397 files |
 
 Not tested over HTTP: the summary of a run stopped by a host shutdown (the in-memory server disposes the host without waiting for the request). Not run: `scripts/ci.sh`, gitleaks, Trivy, `pnpm` (no web change).
+
+## Final review results (2026-12-26, code and tests at 9c99ad6)
+
+| Check | Result |
+|---|---|
+| Code review, round 2 (at 6a7f984) | APPROVE WITH NITS |
+| Security review, round 2 (at 6a7f984) | APPROVE |
+| QA | PASS WITH NOTES |
+| Full `dotnet test --solution AliasBusinessSuite.slnx -c Release` | exit 0: 1296 total, 1296 passed, 0 skipped |
+| Release build | 0 warnings, 0 errors |
+
+QA adapted the five cases that pinned the old behaviour (dc536df, 9c99ad6); the failures listed above no longer apply. Commit ids change when the branch is rebased for the PR.
+
+Known behaviour to keep in mind:
+- A 201 with status `running` is stored under its idempotency key, so a replay keeps showing `running`. Clients read the current state with `GET /connect/sync-runs/{id}`.
+- If the end of a run cannot be recorded and the record cannot be read back either, the answer is 503 although a run exists. A retry gets 409 until the lease expires.
+- One user with the permission in two companies can fill all sync slots of a host. Only sync starts are affected. Add a cap per user before a real multi-company deployment.
