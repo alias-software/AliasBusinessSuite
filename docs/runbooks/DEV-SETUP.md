@@ -96,8 +96,23 @@ A run starts only when a signed-in, authorised user calls `POST /api/v1/connect/
 
 A database seeded before T06b has references that are no longer accepted. Seed a new database.
 
-**Connection pool.** Each run started over HTTP uses two pooled connections: the request's transaction for the whole run, and the runner's own. Set `Maximum Pool Size` in `ConnectionStrings__AliasApp` to at least twice the number of simultaneous runs, plus normal traffic (the Npgsql default is 100). If no connection is free within the pool `Timeout`, a start answers 503 `sync-unavailable`; a run already started ends as failed.
+**Connection pool.** Each run started over HTTP uses two pooled connections: the request's transaction for the whole run, and the runner's own. The limits below keep sync runs from using up the pool. The host refuses to start unless `Maximum Pool Size` in `ConnectionStrings__AliasApp` is at least 2 × `MaxConcurrent` + 10 (the Npgsql default pool of 100 covers the defaults, which need 30).
 
 | Setting | Default | Allowed |
 |---|---|---|
+| `Connect:SyncRuns:MaxConcurrent` | 10 starts in progress, whole host | above the company limit; see the pool rule |
+| `Connect:SyncRuns:MaxConcurrentPerCompany` | 5 | at least 1, below `MaxConcurrent` |
 | `Connect:SyncRuns:MaxDuration` | 5 minutes | 1 second to 1 hour |
+| `Connect:Runtime:MaxRunDuration` | 80 % of `MaxDuration` | shorter than `MaxDuration` |
+
+The limits apply per host process. What a client sees when something is short:
+
+| Situation | Answer |
+|---|---|
+| A limit is reached | 503 `sync-unavailable` with `Retry-After`, at once; nothing is stored. The answer does not say which limit |
+| No connection for the run itself, before it starts | 503 `sync-unavailable` after the pool `Timeout`; no run |
+| No connection for the request (sign-in check or its own transaction) | 500 `internal-error` after the pool `Timeout`; no run |
+| No connection while a page is applied | 201, run `failed`, summary `database-unavailable: …` |
+| The end of a run cannot be recorded after 3 attempts | 201, run still `running`. The next start answers 409 until the lease expires (5 minutes by default), then marks the run interrupted |
+
+`errorSummary` holds only text written by the runtime. The detail of database, ERP adapter and unexpected errors is in the server log (event 6007), with the credential redacted.
