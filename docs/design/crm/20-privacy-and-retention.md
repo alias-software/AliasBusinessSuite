@@ -1,6 +1,6 @@
 # Privacy and retention
 
-Status: **Written from the owner's data protection requirements of 2026-12-26 (D-42).** It completes O-13. O-19 (section 11) is new and still open.
+Status: **Written from the owner's data protection requirements of 2026-12-26 (D-42).** It completes O-13. O-19 (section 11) decided as recommended, option A (D-44); the amendment of ADR-0006 still has to be written and approved.
 
 > The periods and deadlines below are **provisional defaults**, approved for development and synthetic data only. They are not legal advice. Validation by the legal adviser (D-12) is mandatory before any real personal data.
 

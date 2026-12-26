@@ -1,6 +1,6 @@
 # Alias CRM V1 — Overview for the product owner
 
-Status: **Validated on 2026-12-26 (D-41), then completed with your Moroccan accounting and data protection requirements (D-42).** Three new questions, O-17 to O-19, wait for your answer. Your accountant and legal adviser still have to confirm the provisional values before a real customer uses the product.
+Status: **Validated on 2026-12-26 (D-41), then completed with your Moroccan accounting and data protection requirements (D-42).** O-17 to O-19 decided as recommended (D-44). Your accountant and legal adviser still have to confirm the provisional values before a real customer uses the product.
 
 ## What you will get
 
@@ -20,8 +20,8 @@ Status: **Validated on 2026-12-26 (D-41), then completed with your Moroccan acco
 
 **Always true:** each company sees only its own data; every change is recorded; French, English and Arabic; computer, tablet and phone; works without Sage. Common rules: [01-shared-rules.md](01-shared-rules.md). Build order: [90-delivery-plan.md](90-delivery-plan.md).
 
-## New questions for you
-You can answer "all as recommended".
+## Questions decided on 2026-12-26 (D-44): all as recommended
+The amendment of ADR-0006 for O-19 is still to be written and shown to you before it applies.
 
 | # | Question | Recommendation | If you choose otherwise |
 |---|---|---|---|
@@ -37,7 +37,7 @@ None of them blocks the start of the work.
 - **Personal data.** Your periods are recorded as provisional. **Nothing is ever erased by itself**: the system proposes, a person approves. After a backup is restored, the product refuses to start until the approved erasures are applied again.
 - **Safety lock.** By default, a deployment refuses to issue quotes with unconfirmed values. Demonstrations use a special mode that prints "DÉMONSTRATION".
 
-**Please check four readings of your text:** "validated quotation" means an issued quote; "commercial reference" is a free text; a customer relationship ends when the customer is archived; "tax classification" describes the VAT code (taxable, exempt, out of scope).
+**Four readings of your text, confirmed (D-44):** "validated quotation" means an issued quote; "commercial reference" is a free text; a customer relationship ends when the customer is archived; "tax classification" describes the VAT code (taxable, exempt, out of scope).
 
 ## What you should know about the date
 The roadmap aims for the CRM pilot in February 2027. Before D-42 we already thought the full scope by the end of February unlikely. **Your requirements add about a third to the work** (from about 10 to about 14 times the accounts module), so it is now more unlikely still.

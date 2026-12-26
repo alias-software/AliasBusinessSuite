@@ -1,6 +1,6 @@
 # CRM V1 — Delivery plan
 
-Status: **Validated by the product owner on 2026-12-26 (D-41), then re-estimated for the owner's accounting and privacy requirements (D-42).** The new sizes have not been validated yet.
+Status: **Validated by the product owner on 2026-12-26 (D-41), then re-estimated for the owner's accounting and privacy requirements (D-42).** The owner has seen the new sizes (D-44); they remain estimates.
 
 ## 1. Sizes
 Reference: M1 accounts (API, rules, idempotency, screens, reviews) = **L**. S is about a quarter of L, M about half, XL about double. These are estimates from one completed module, not measurements.

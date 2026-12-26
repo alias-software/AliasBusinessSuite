@@ -1,6 +1,6 @@
 # Quotes
 
-Status: **Validated by the product owner on 2026-12-26 (D-41), then extended the same day with the owner's Moroccan accounting requirements (D-42).** O-17 and O-18 (section 11) are new and still open.
+Status: **Validated by the product owner on 2026-12-26 (D-41), then extended the same day with the owner's Moroccan accounting requirements (D-42).** O-17 and O-18 (section 11) decided as recommended: option A for both (D-44).
 
 > The VAT codes, rounding, numbering and document content below are the owner's **provisional defaults**, approved for development and synthetic data only. They are not a legal or accounting certification. The accountant's validation (D-12, gate PP-18) is mandatory before a real customer uses them.
 
@@ -391,7 +391,7 @@ Fixtures: the four codes loaded from the starter file, an exemption reason "Moti
 | # | Question | Options | Recommendation | Who |
 |---|---|---|---|---|
 | **O-17** | How is a revision numbered? | A. same number with "rév. 1" · B. a new number each time | **A**: the customer recognises the quote, and the history is clear. B uses the normal counter | owner, confirmed by the accountant |
-| **O-18** | May the logo be accepted without a malware scanner? | A. yes, with the strict PNG check, for administrators only · B. add a scanner such as ClamAV (an extra component to run; licence to verify) | **A**, as a written exception to `docs/SECURITY.md`, reviewed by `security-reviewer`; a scanner comes with real file storage (GED). Until decided, the upload stays off in `live` mode | owner |
+| **O-18** | May the logo be accepted without a malware scanner? | A. yes, with the strict PNG check, for administrators only · B. add a scanner such as ClamAV (an extra component to run; licence to verify) | **A**, as a written exception to `docs/SECURITY.md`, reviewed by `security-reviewer`; a scanner comes with real file storage (GED). Until that review of the implementation, the upload stays off in `live` mode | owner |
 
 **For the accountant (D-12, gate PP-18):**
 1. VAT codes, rates, start dates and earlier rates.
