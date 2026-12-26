@@ -735,6 +735,7 @@
       "alias.crm.host": {
         "type": "Project",
         "dependencies": {
+          "Alias.Connect.Adapters.Mock": "[1.0.0, )",
           "Alias.Connect.Runtime": "[1.0.0, )",
           "Alias.Core.AspNetCore": "[1.0.0, )",
           "Alias.Crm": "[1.0.0, )",

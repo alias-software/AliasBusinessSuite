@@ -139,6 +139,10 @@
           "auth.required",
           "company.access_denied",
           "company.header_invalid",
+          "connect.connection.disabled",
+          "connect.sync.already_running",
+          "connect.sync.object_unsupported",
+          "connect.sync.unavailable",
           "crm.accounts.code_duplicate",
           "error.bad_request",
           "error.conflict",
@@ -173,6 +177,11 @@
       "AliasProblem": {
         "description": "RFC 9457 problem details.",
         "properties": {
+          "activeRunId": {
+            "description": "Only with sync-already-running: the run in progress.",
+            "format": "uuid",
+            "type": "string"
+          },
           "errors": {
             "description": "Field errors of a validation problem.",
             "items": {
@@ -216,6 +225,7 @@
           "bad-request",
           "company-header-invalid",
           "conflict",
+          "connection-disabled",
           "duplicate-code",
           "forbidden",
           "idempotency-key-reused",
@@ -225,6 +235,8 @@
           "method-not-allowed",
           "not-found",
           "rate-limited",
+          "sync-already-running",
+          "sync-unavailable",
           "unauthenticated",
           "unsupported-media-type",
           "validation-failed"
@@ -320,6 +332,63 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/AuditEventItem"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "ConnectionItem": {
+        "properties": {
+          "adapterProfile": {
+            "type": "string"
+          },
+          "adapterType": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "adapterType",
+          "adapterProfile",
+          "isEnabled"
+        ],
+        "type": "object"
+      },
+      "ConnectionPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionItem"
             },
             "type": "array"
           },
@@ -484,6 +553,109 @@
           "id",
           "userName",
           "displayName"
+        ],
+        "type": "object"
+      },
+      "StartSyncRunRequest": {
+        "properties": {
+          "connectionId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "object": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "connectionId",
+          "object"
+        ],
+        "type": "object"
+      },
+      "SyncRunCounters": {
+        "properties": {
+          "created": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "deadLettered": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "read": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unchanged": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "read",
+          "created",
+          "updated",
+          "unchanged",
+          "deadLettered"
+        ],
+        "type": "object"
+      },
+      "SyncRunResponse": {
+        "properties": {
+          "connectionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "counters": {
+            "$ref": "#/components/schemas/SyncRunCounters"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "connectionId",
+          "object",
+          "status",
+          "startedAt",
+          "finishedAt",
+          "counters",
+          "errorSummary"
         ],
         "type": "object"
       }
@@ -683,6 +855,329 @@
         ],
         "tags": [
           "Auth"
+        ]
+      }
+    },
+    "/api/v1/connect/connections": {
+      "get": {
+        "operationId": "listConnections",
+        "parameters": [
+          {
+            "description": "Active company; the user must be a member of it.",
+            "in": "header",
+            "name": "X-Alias-Company",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number, from 1.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Connections per page.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "aliasSession": []
+          }
+        ],
+        "tags": [
+          "Connect"
+        ]
+      }
+    },
+    "/api/v1/connect/sync-runs": {
+      "post": {
+        "operationId": "startSyncRun",
+        "parameters": [
+          {
+            "description": "Active company; the user must be a member of it.",
+            "in": "header",
+            "name": "X-Alias-Company",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Antiforgery request token from GET /api/v1/auth/antiforgery.",
+            "in": "header",
+            "name": "X-XSRF-TOKEN",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional. The same key with the same request returns the first response again for 24 hours; with a different request it is refused (422).",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[!-~]\u002B$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartSyncRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunResponse"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "aliasSession": []
+          }
+        ],
+        "tags": [
+          "Connect"
+        ]
+      }
+    },
+    "/api/v1/connect/sync-runs/{id}": {
+      "get": {
+        "operationId": "getSyncRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Active company; the user must be a member of it.",
+            "in": "header",
+            "name": "X-Alias-Company",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncRunResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/AliasProblem"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "aliasSession": []
+          }
+        ],
+        "tags": [
+          "Connect"
         ]
       }
     },
@@ -1197,6 +1692,9 @@
     },
     {
       "name": "Accounts"
+    },
+    {
+      "name": "Connect"
     }
   ]
 }

@@ -8,6 +8,8 @@
     <ProjectReference Include="..\Alias.Crm\Alias.Crm.csproj" />
     <ProjectReference Include="..\..\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
     <ProjectReference Include="..\..\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />
+    <!-- Composition root (ADR-0014): used only by Composition/ConnectAdapters.cs, never enabled in production. -->
+    <ProjectReference Include="..\..\connect\Alias.Connect.Adapters.Mock\Alias.Connect.Adapters.Mock.csproj" />
   </ItemGroup>
 
 </Project>

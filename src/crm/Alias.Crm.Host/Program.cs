@@ -7,9 +7,12 @@ using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.Identity;
 using Alias.Crm;
 using Alias.Crm.Accounts;
+using Alias.Crm.Host.Composition;
+using Alias.Crm.Host.Connect;
 using Alias.Crm.Host.Database;
 using Alias.Crm.Host.OpenApi;
 using Alias.Crm.Persistence;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -38,6 +41,10 @@ builder.Services.AddAliasWebSecurity(
 builder.Services.AddAliasDbContext<CrmDbContext>(CrmDbContext.MigrationsHistoryTable, CrmDbContext.Schema);
 builder.Services.AddAliasDbContext<ConnectDbContext>(ConnectDbContext.MigrationsHistoryTable, ConnectDbContext.Schema);
 
+// Connect runtime (sync runs, credentials, CRM and audit ports) and the ERP adapters this environment may use (ADR-0014).
+builder.Services.AddConnectRuntime();
+builder.Services.AddConnectAdapters(builder.Configuration, builder.Environment);
+
 // OpenAPI document generator for the committed contract openapi/crm.v1.json; no endpoint serves it.
 builder.Services.AddCrmOpenApiDocument();
 
@@ -56,13 +63,14 @@ api.MapAliasAuthEndpoints();
 api.MapAliasUserSessionEndpoints();
 api.MapAliasAuditEndpoints();
 api.MapCrmAccountEndpoints();
+api.MapConnectEndpoints();
 
 try
 {
     await app.RunAsync().ConfigureAwait(false);
     return 0;
 }
-catch (Exception ex) when (ex is InvalidOperationException or AggregateException
+catch (Exception ex) when (ex is InvalidOperationException or AggregateException or OptionsValidationException
     && Assembly.GetEntryAssembly() == typeof(Program).Assembly)
 {
     // Startup refused (e.g. AT-M1-18 safety assertions) while this host is the process: exit code 1 with the reason on
