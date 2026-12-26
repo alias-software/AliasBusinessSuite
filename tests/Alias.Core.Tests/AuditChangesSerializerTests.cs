@@ -265,7 +265,7 @@ public sealed class AuditChangesSerializerTests
             AuditChangesSerializer.StoredSize(single));
     }
 
-    [Theory(DisplayName = "AT-M1-08 unit F-04: the safety net matches normalised names (NFKC, lowercase, separators and format characters stripped) and the extended list")]
+    [Theory(DisplayName = "AT-M1-08 unit F-04: the safety net matches normalised names (NFKD since P-05, lowercase, separators and format characters stripped) and the extended list")]
     [InlineData("pwd")]
     [InlineData("user_pwd")]
     [InlineData("passwd")]
@@ -339,6 +339,104 @@ public sealed class AuditChangesSerializerTests
     public void TelMatchesWholeWordsOnly(string field)
     {
         Assert.False(AuditChangesSerializer.IsPersonalName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit P-05: the secret net matches NFKD names with combining marks dropped and the French terms (mdp whole token; motdepasse, jeton anywhere)")]
+    [InlineData("pa\u0301ssword")]
+    [InlineData("pássword")]
+    [InlineData("mdp")]
+    [InlineData("MDP")]
+    [InlineData("nouveau_mdp")]
+    [InlineData("mdpHash")]
+    [InlineData("Mdp2")]
+    [InlineData("motdepasse")]
+    [InlineData("motDePasse")]
+    [InlineData("mot_de_passe")]
+    [InlineData("Mot-de-passe")]
+    [InlineData("ancienMotDePasse")]
+    [InlineData("jeton")]
+    [InlineData("jetonAcces")]
+    [InlineData("jeton_d_acces")]
+    [InlineData("OTPCode")]
+    public void SecretNetFrenchAndDecomposedNames(string field)
+    {
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+
+        Assert.True(AuditChangesSerializer.IsSecretName(field));
+        Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit P-05: short secret terms (mdp, pin) do not match inside a token or across tokens")]
+    [InlineData("cmdParser")]
+    [InlineData("cmd_param")]
+    [InlineData("pinned")]
+    [InlineData("pinterest_url")]
+    [InlineData("hairpin")]
+    public void ShortSecretTermsMatchWholeTokensOnly(string field)
+    {
+        Assert.False(AuditChangesSerializer.IsSecretName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit P-05: the personal net matches accented and French names (tél, N° Tél, courriel, mail; gsm, fax, cin whole tokens)")]
+    [InlineData("tél")]
+    [InlineData("Tél.")]
+    [InlineData("N° Tél")]
+    [InlineData("Nº Tél")]
+    [InlineData("numero_tel")]
+    [InlineData("TelPortable")]
+    [InlineData("courriel")]
+    [InlineData("adresse_courriel")]
+    [InlineData("Courriel2")]
+    [InlineData("mail")]
+    [InlineData("adresseMail")]
+    [InlineData("mail_pro")]
+    [InlineData("gsm")]
+    [InlineData("GSM_2")]
+    [InlineData("numeroGsm")]
+    [InlineData("fax")]
+    [InlineData("numFax")]
+    [InlineData("cin")]
+    [InlineData("CIN")]
+    [InlineData("numero_cin")]
+    [InlineData("CINNumber")]
+    public void PersonalNetFrenchAndAccentedNames(string field)
+    {
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+
+        var property = Assert.Single(Parse(text).GetProperty(field).EnumerateObject());
+        Assert.Equal("changed", property.Name);
+        Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
+        Assert.True(AuditChangesSerializer.IsPersonalName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit P-05: short personal terms (tel, gsm, fax, cin) do not match inside a token")]
+    [InlineData("hotel")]
+    [InlineData("Hôtel")]
+    [InlineData("hotelName")]
+    [InlineData("telemetry")]
+    [InlineData("television_channel")]
+    [InlineData("vaccine")]
+    [InlineData("vaccination_date")]
+    [InlineData("cinema")]
+    [InlineData("succinct")]
+    [InlineData("faxed_at")]
+    [InlineData("gsma_member")]
+    public void ShortPersonalTermsMatchWholeTokensOnly(string field)
+    {
+        Assert.False(AuditChangesSerializer.IsPersonalName(field));
+        Assert.False(AuditChangesSerializer.IsSecretName(field));
+    }
+
+    [Theory(DisplayName = "AT-M1-08 unit P-05: name tokens are NFKD, combining marks dropped, lowercase, split at non-alphanumerics, case changes (incl. acronym ends) and digits")]
+    [InlineData("N° Tél", "n|tel")]
+    [InlineData("pa\u0301ssword", "password")]
+    [InlineData("CINNumber", "cin|number")]
+    [InlineData("motDePasse", "mot|de|passe")]
+    [InlineData("phone_2", "phone|2")]
+    [InlineData("ｐａｓｓｗｏｒｄ", "password")]
+    public void NameTokens(string field, string expected)
+    {
+        Assert.Equal(expected, string.Join('|', AuditChangesSerializer.NameWords(field)));
     }
 
     [Fact(DisplayName = "AT-M1-08 unit F-06: the secret safety net wins over the personal one")]

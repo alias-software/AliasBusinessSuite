@@ -12,12 +12,18 @@ namespace Alias.Core.AspNetCore.Audit;
 /// <item><c>{ "&lt;field&gt;": { "before": v, "after": v } }</c> for <see cref="AuditFieldClassification.Plain"/>;</item>
 /// <item><see cref="AuditFieldClassification.Secret"/> → both values <see cref="Redacted"/> (the value never reaches the row);</item>
 /// <item>secret safety net (<see cref="IsSecretName"/>): a field whose normalised name contains one of
-/// <see cref="SecretNameFragments"/>, or has one of <see cref="SecretNameWords"/> as a whole word, is redacted like a secret
-/// whatever its classification, including <c>Personal</c>;</item>
+/// <see cref="SecretNameFragments"/>, or has one of <see cref="SecretNameWords"/> as a whole token, is redacted like a
+/// secret whatever its classification, including <c>Personal</c>;</item>
 /// <item><see cref="AuditFieldClassification.Personal"/> → <c>{ "changed": true }</c> without values (interim rule, owner
 /// and legal review to confirm: D-12, PP-06, PP-08); personal safety net (<see cref="IsPersonalName"/>): a field marked
-/// <c>Plain</c> whose normalised name contains <c>email</c>, <c>phone</c> or <c>mobile</c>, or has the word <c>tel</c>, is
-/// stored the same way (the secret safety net still wins);</item>
+/// <c>Plain</c> whose normalised name contains one of <see cref="PersonalNameFragments"/>, or has one of
+/// <see cref="PersonalNameWords"/> as a whole token, is stored the same way (the secret safety net still wins);</item>
+/// <item>token-based matching (security review round 3 P-05): the name is cut into tokens by <see cref="NameWords"/>.
+/// Distinctive terms (fragments) match anywhere in the tokens joined (<c>mot_de_passe</c> is <c>motdepasse</c>); short
+/// terms (words: <c>pin</c>, <c>otp</c>, <c>mdp</c>, <c>tel</c>, <c>gsm</c>, <c>fax</c>, <c>cin</c>, …) match only a whole
+/// token, never a substring nor a prefix, so <c>hotel</c>, <c>telemetry</c>, <c>vaccine</c>, <c>pinned</c> or
+/// <c>cmdParser</c> do not match. Known limit: a short term glued to another word without a separator or a case change
+/// (<c>numtel</c>, <c>nouveaumdp</c>) is not matched; the classification at the call site remains the primary rule.</item>
 /// <item>when the stored text (PostgreSQL <c>jsonb</c> output, measured by <see cref="StoredSize"/>, numbers in the fixed
 /// notation of <c>numeric</c>) would exceed <see cref="MaxBytes"/> UTF-8 bytes, every value is dropped:
 /// <c>{ "truncated": true, "fields": [names] }</c>; if even the names do not fit, the trailing names are dropped and
@@ -47,19 +53,26 @@ internal static class AuditChangesSerializer
     {
         "password", "passwd", "pwd", "passphrase", "secret", "token", "credential", "apikey", "privatekey",
         "connectionstring", "connstr", "securitystamp", "cookie", "authorization", "session", "pincode",
+        "motdepasse", "jeton",
     };
 
     /// <summary>
-    /// Short secret names that match only as a whole word of the field name (<c>pin</c>, <c>card_pin</c>, <c>otpCode</c>),
-    /// so that <c>shipping</c> or <c>footprint</c> are not redacted.
+    /// Short secret names that match only as a whole token of the field name (<c>pin</c>, <c>card_pin</c>, <c>otpCode</c>,
+    /// <c>nouveau_mdp</c>), so that <c>shipping</c>, <c>footprint</c>, <c>pinned</c> or <c>cmdParser</c> are not redacted.
     /// </summary>
-    public static IReadOnlyList<string> SecretNameWords { get; } = new[] { "pin", "otp", "totp", "hotp" };
+    public static IReadOnlyList<string> SecretNameWords { get; } = new[] { "pin", "otp", "totp", "hotp", "mdp" };
 
-    /// <summary>Fragments of a normalised field name that mark personal data (security review round 2 F-06).</summary>
-    public static IReadOnlyList<string> PersonalNameFragments { get; } = new[] { "email", "phone", "mobile" };
+    /// <summary>
+    /// Fragments of a normalised field name that mark personal data (security review round 2 F-06, round 3 P-05). <c>mail</c>
+    /// also matches inside a token (<c>adressemail</c>, <c>mailbox</c>): a false positive only hides a value.
+    /// </summary>
+    public static IReadOnlyList<string> PersonalNameFragments { get; } = new[] { "email", "phone", "mobile", "courriel", "mail" };
 
-    /// <summary>Short personal names that match only as a whole word (<c>tel</c>, not <c>hotel</c>).</summary>
-    public static IReadOnlyList<string> PersonalNameWords { get; } = new[] { "tel" };
+    /// <summary>
+    /// Short personal names that match only as a whole token (<c>tel</c>, <c>N° Tél</c>, <c>numero_cin</c>; not <c>hotel</c>,
+    /// <c>telemetry</c>, <c>vaccine</c>, <c>cinema</c>).
+    /// </summary>
+    public static IReadOnlyList<string> PersonalNameWords { get; } = new[] { "tel", "gsm", "fax", "cin" };
 
     public static string? Serialize(IReadOnlyList<AuditFieldChange>? changes)
     {
@@ -123,26 +136,30 @@ internal static class AuditChangesSerializer
     public static bool IsPersonalName(string field) => Matches(field, PersonalNameFragments, PersonalNameWords);
 
     /// <summary>
-    /// The lowercase words of a field name after NFKC normalisation: split at every character that is not a letter or a
-    /// digit (separators, punctuation and format characters such as U+200B or U+00AD are dropped), at lower-to-upper case
-    /// changes (<c>sessionId</c>) and between letters and digits. The safety nets match fragments on the words joined, and
-    /// short names on whole words.
+    /// The tokens of a field name (P-05): NFKD normalisation (compatibility forms such as full-width letters or <c>º</c>
+    /// become plain letters; accents are split off), combining marks (Mn) and format characters (Cf, e.g. U+200B, U+00AD)
+    /// dropped so they join their neighbours (<c>tél</c> is <c>tel</c>, <c>pa\u0301ssword</c> is <c>password</c>), lowercase,
+    /// only letters and digits kept. Tokens are split at every other character (separators, punctuation, <c>°</c>), at
+    /// lower-to-upper case changes (<c>sessionId</c>), before the last capital of a capital run followed by a lowercase letter
+    /// (<c>CINNumber</c> is <c>cin</c>, <c>number</c>) and between letters and digits. The safety nets match fragments on the
+    /// tokens joined, and short names on whole tokens.
     /// </summary>
     public static IReadOnlyList<string> NameWords(string field)
     {
         ArgumentNullException.ThrowIfNull(field);
-        var normalized = Clean(field).Normalize(NormalizationForm.FormKC);
+        var normalized = Clean(field).Normalize(NormalizationForm.FormKD);
         var words = new List<string>();
         var word = new StringBuilder();
         var previous = UnicodeCategory.OtherNotAssigned;
-        foreach (var character in normalized)
+        for (var i = 0; i < normalized.Length; i++)
         {
+            var character = normalized[i];
             var category = char.GetUnicodeCategory(character);
             if (!char.IsLetterOrDigit(character))
             {
                 if (category is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark)
                 {
-                    continue; // invisible: joins its neighbours ("pass\u200Bword" is "password").
+                    continue; // invisible: joins its neighbours ("pass\u200Bword" is "password", "te\u0301l" is "tel").
                 }
 
                 Flush(words, word);
@@ -150,8 +167,13 @@ internal static class AuditChangesSerializer
                 continue;
             }
 
+            var acronymEnd = previous == UnicodeCategory.UppercaseLetter
+                && category == UnicodeCategory.UppercaseLetter
+                && i + 1 < normalized.Length
+                && char.IsLower(normalized[i + 1]);
             var boundary = word.Length > 0
                 && ((previous == UnicodeCategory.LowercaseLetter && category == UnicodeCategory.UppercaseLetter)
+                    || acronymEnd
                     || (IsDigitCategory(category) != IsDigitCategory(previous)));
             if (boundary)
             {
