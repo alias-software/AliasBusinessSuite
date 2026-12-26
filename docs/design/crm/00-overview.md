@@ -1,6 +1,6 @@
 # Alias CRM V1 — Overview for the product owner
 
-Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as recommended.** O-07, O-08 and O-13 still need confirmation from the accountant and the legal adviser.
+Status: **Validated on 2026-12-26 (D-41), then completed with your Moroccan accounting and data protection requirements (D-42).** O-17 to O-19 decided as recommended (D-44). Your accountant and legal adviser still have to confirm the provisional values before a real customer uses the product.
 
 ## What you will get
 
@@ -12,43 +12,55 @@ Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as r
 | [Opportunities](13-opportunities-and-pipeline.md) | Deals moving through stages you configure, with the history of every move. |
 | [Tasks](14-tasks.md) | What to do, for whom, by when. |
 | [Activities](15-activities.md) | What happened: calls, visits, meetings, notes. |
-| [Quotes](16-quotes.md) | Lines, discounts, VAT, automatic number, printable document. |
+| [Quotes](16-quotes.md) | Lines, discounts, several VAT codes, automatic number, revisions, printable document with your logo. |
 | [Dashboard](17-dashboard.md) | Today's work and the state of sales. |
 | [Search](18-search.md) | One box that finds everything you are allowed to see. |
 | [CSV](19-csv-import-export.md) | Import with a preview of errors; export to Excel-readable files. |
+| [Privacy](20-privacy-and-retention.md) | Personal data requests, erasure approved by a person, retention periods. |
 
-**How they fit together:** a lead becomes a customer with an opportunity. The opportunity moves through the stages and carries quotes. Tasks and activities attach to any of them. The dashboard and search read them all.
+**Always true:** each company sees only its own data; every change is recorded; French, English and Arabic; computer, tablet and phone; works without Sage. Common rules: [01-shared-rules.md](01-shared-rules.md). Build order: [90-delivery-plan.md](90-delivery-plan.md).
 
-**Always true:** each company sees only its own data; every change is recorded; French, English and Arabic; computer, tablet and phone; works without Sage. The common rules are in [01-shared-rules.md](01-shared-rules.md), and the build order is in [90-delivery-plan.md](90-delivery-plan.md).
-
-## Your decisions
-You can answer "all as recommended", or list the numbers you want to change. **Decide O-01 first**: everything depends on it. O-07, O-08 and O-13 also need your accountant or legal adviser; building can start without their answers.
+## Questions decided on 2026-12-26 (D-44): all as recommended
+The amendment of ADR-0006 for O-19 is still to be written and shown to you before it applies.
 
 | # | Question | Recommendation | If you choose otherwise |
 |---|---|---|---|
-| **O-01** | Who sees and changes records? | Everyone in the company sees all. Sales reps change their own and unassigned records; managers change all. Only managers and administrators import, export and archive customers; only administrators set VAT. | Private records for each rep are possible, but reps may then create the same customer twice without knowing. Must be decided before the start. |
-| **O-02** | Sales teams? You listed them in November, but the CRM V1 scope does not. | Not in V1. Each record has a responsible person, and managers can filter by person. | Adds a medium-sized piece of work: teams, members, filters. |
-| **O-03** | Are the fields for contacts, leads and opportunities right? (section 2 of each file) | Yes, minimal lists, as you did for customers. | Adding a simple field now is cheap; later it needs a database change. |
-| **O-04** | When does a prospect become a customer? | When the lead is converted, as your specification says. | "Only after the first won deal" needs a prospect/customer status on each customer. |
-| **O-05** | May users edit fields that come from the ERP? | No, they are locked. The next sync would erase the change. | If allowed, users will see their corrections disappear. |
-| **O-06** | Default sales stages? | Qualification, Proposition, Négociation, then Gagnée or Perdue. Each company can change them. | Tell us your names. |
-| **O-07** | VAT rates, rounding, exemption wording, mandatory mentions on a quote? | Your accountant confirms the list and the worked example in the quotes file. We ship no rate by default. | Another rounding method changes one component and its tests. |
-| **O-08** | Quote number? | `DEV-2027-00001`, restarting each year, given when the quote is issued, without gaps. | Another format is a setting. No yearly restart is a small change. |
-| **O-09** | Dashboard figures? | My tasks, new leads, open opportunities by stage, won and lost this month, quotes waiting, quotes expiring. | Each extra figure is small, except targets and forecasts, which are outside V1. |
-| **O-10** | Currencies? | MAD by default, plus EUR and USD. Totals stay separate; no conversion. | Conversion needs exchange rates and a rule for their date. |
-| **O-11** | Task reminders? | Inside the application: a counter and an "overdue" list. | E-mail reminders need a mail service and a notification module first. |
-| **O-12** | Delete records? | Archive only. History stays, and archived records can be restored. | Real deletion breaks the history of deals and quotes. |
-| **O-13** | Personal data of contacts: how long to keep it, and what to erase on request? | The audit trail notes that a name or note changed, without its content. An administrator can anonymise a contact. **Your legal adviser sets the periods**; until then, nothing is deleted automatically. | Showing names in the audit trail is possible, but they could not be removed easily later. |
-| **O-14** | Import and export format? You mentioned Excel. | CSV only; Excel opens and saves it. Import creates new records and reports duplicates, but never overwrites. | Real `.xlsx` files need a library whose licence you must approve. Updating by import is a medium addition. |
-| **O-15** | How is the quote PDF made? | A print page that the browser saves as PDF: free, and correct in Arabic. | A PDF made by the server needs a library or an extra component, with a licence or maintenance cost. |
-| **O-16** | If time runs short, what goes first? | Search, then secondary imports and exports, then a smaller dashboard, then the board view. Never security or tests. | Give us your order. Removing quotes would save the most, but it changes your specification. |
+| **O-17** | How is a revised quote numbered? | It keeps its number and adds the version: `DEV-2027-00001 rév. 1`. The old version stays readable, marked as replaced. | A new number for each revision: possible, but the customer sees two unrelated quotes. |
+| **O-18** | The company logo is an uploaded file. Our security rules ask for a malware scan. May we do without it for the logo? | Yes: only administrators, only PNG images, strictly checked. A scanner comes later with document storage. | A scanner is an extra component to install and maintain at every customer. |
+| **O-19** | The audit trail can never be changed or deleted today, but the retention rules will require removing old entries. | Never edit an entry, never write personal details in it, and delete only whole expired periods. This changes an accepted architecture decision (ADR-0006), so we would bring you the text first. | Allowing edits of single entries weakens the proof that nobody tampered with the audit trail. |
+
+None of them blocks the start of the work.
+
+## How your requirements were applied
+- **VAT and calculation.** TVA20, TVA10, EXO and HORS are starting values that a company loads on request, marked "provisional". They are never fixed in the program. EXO and HORS stay separate on the quote. Three rounding methods are available. **We do not yet know which one matches Sage X3 or Sage 100**: it must be tested in a Sage sandbox.
+- **Quote document.** Everything on your list is included. Templates are choices (logo, colour, columns, texts), and the PDF is made by the browser, as you decided (O-15).
+- **Personal data.** Your periods are recorded as provisional. **Nothing is ever erased by itself**: the system proposes, a person approves. After a backup is restored, the product refuses to start until the approved erasures are applied again.
+- **Safety lock.** By default, a deployment refuses to issue quotes with unconfirmed values. Demonstrations use a special mode that prints "DÉMONSTRATION".
+
+**Four readings of your text, confirmed (D-44):** "validated quotation" means an issued quote; "commercial reference" is a free text; a customer relationship ends when the customer is archived; "tax classification" describes the VAT code (taxable, exempt, out of scope).
 
 ## What you should know about the date
-The roadmap aims for the CRM pilot in February 2027. **We think the full scope by the end of February is unlikely.** A demonstration on invented data can come earlier than a pilot with real customers, because a real pilot also needs:
-- the security gates already planned and the legal review;
-- screens to create companies, users and roles, which do not exist yet and are not in this pack.
+The roadmap aims for the CRM pilot in February 2027. Before D-42 we already thought the full scope by the end of February unlikely. **Your requirements add about a third to the work** (from about 10 to about 14 times the accounts module), so it is now more unlikely still.
+- **For a demonstration on invented data**, most of the privacy work and the logo can wait. The demonstration then grows only by about an eighth compared with the earlier plan.
+- **Before the first real customer**, the rest is mandatory, with the security gates, the two professional reviews, and screens to create companies, users and roles, which do not exist yet and are not in this pack.
 
-## After your answers
-We record them as numbered decisions, correct the pack, and write the tests first. No accepted architecture decision needs to change. If an answer required one, we would come back to you before building.
+## Decisions already made (D-41)
 
-**Validated on 2026-12-26: all recommendations accepted (D-41).** The table above keeps the questions and the alternatives for reference.
+| # | Decision |
+|---|---|
+| O-01 | Everyone in the company sees all; reps change their own and unassigned records, managers change all |
+| O-02 | No sales teams in V1 |
+| O-03 | Field lists as proposed |
+| O-04 | A prospect becomes a customer when the lead is converted |
+| O-05 | Fields that come from the ERP are locked |
+| O-06 | Stages: Qualification, Proposition, Négociation, Gagnée, Perdue; configurable |
+| O-07 | VAT and rounding: completed by D-42, accountant to confirm |
+| O-08 | Number `DEV-2027-00001`, yearly restart, given at issue, no gaps; accountant to confirm |
+| O-09 | Dashboard figures as proposed |
+| O-10 | MAD by default, plus EUR and USD; no conversion |
+| O-11 | Task reminders inside the application |
+| O-12 | Archive, not delete |
+| O-13 | Personal data: completed by D-42, legal adviser to confirm |
+| O-14 | CSV only; import creates, never overwrites |
+| O-15 | Quote PDF made by the browser's print function |
+| O-16 | If time runs short: search, secondary imports and exports, smaller dashboard, board view, then the discount on the whole quote |

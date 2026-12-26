@@ -16,6 +16,7 @@ Not included: address, RC, IF, Patente, credit terms (deferred by D-10); merging
 | `version` | integer | shared §6 |
 | `archived_at`, `archived_by` | timestamptz, uuid | both set or both null |
 | `search_text` | text | name, code, ICE, city |
+| `processing_restricted_at`, `marketing_objection_at`, `anonymised_at` | timestamptz | privacy marks, for customers who are individuals ([privacy](20-privacy-and-retention.md) §5) |
 
 `source` is not editable. The code is compared without case (**D-40**, separate task, prerequisite).
 
@@ -45,14 +46,14 @@ Errors: 409 `duplicate-code` (M1), `stale-version`, `record-archived`, `record-i
 | active | archived | no open opportunity, no draft quote, no issued quote awaiting an answer; else 409 `record-in-use` with the counts the user may read |
 | archived | active | none |
 
-An archived account still receives ERP updates on ERP-owned fields; the sync never restores it.
+An archived account still receives ERP updates on ERP-owned fields; the sync never restores it. An anonymised or restricted account is different: the sync skips it, otherwise the erased data would come back.
 
 ## 6. Data ownership
 CRM owns the account. Connect owns the link. The CRM learns which fields are ERP-managed through a new read-only port in `Alias.Connect.Abstractions`, `IErpFieldOwnership.OwnedFields(accountIds)` (**TD-20**). It never reads `connect` tables. Without Connect or a link, the answer is "none", so the CRM stays usable with no ERP. No Sage field mapping is assumed here: the mock profile defines synthetic ownership.
 
 ## 7. Migration plan
 Migration `CrmFoundation`, after the D-40 migration:
-1. Add the four groups of columns. Existing rows: version 1, owner null, `search_text` backfilled in SQL with `lower`, `normalize(…, NFKD)` and mark removal.
+1. Add the columns of section 2. Existing rows: version 1, owner null, `search_text` backfilled in SQL with `lower`, `normalize(…, NFKD)` and mark removal.
 2. Indexes: `(company_id, owner_id)`, partial index for non-archived rows on `(company_id, name)`, trigram index (TD-08).
 
 Rollback: drop the columns; owners and archive marks are lost, M1 data is intact.

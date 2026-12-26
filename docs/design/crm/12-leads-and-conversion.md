@@ -21,6 +21,8 @@ Not included: lead scoring, web forms, automatic assignment, campaigns, undoing 
 | `description` | varchar(2000) | optional, multi-line |
 | `status` | enum | `new`, `in_progress`, `converted`, `disqualified` |
 | `disqualified_reason` | varchar(500) | required when disqualified, else null |
+| `disqualified_at` | timestamptz | set with the reason, cleared on reopening; start of the retention period |
+| `processing_restricted_at`, `marketing_objection_at`, `anonymised_at` | timestamptz | privacy marks ([privacy](20-privacy-and-retention.md) §5) |
 | `owner_id` | uuid | creator by default |
 | `converted_account_id`, `converted_contact_id`, `converted_opportunity_id`, `converted_at`, `converted_by` | | account, opportunity, time and user set exactly when `status = converted` |
 | shared | | `version`, archive columns, `search_text`, created/updated |
@@ -82,6 +84,8 @@ Errors: 409 `lead-already-converted` with the ids of the result that the user ma
 
 A converted lead is read-only and cannot be archived separately from its history; it leaves the default list.
 
+**Retention (provisional, D-42).** An open lead without meaningful interaction for 3 years, and a disqualified lead after 12 months, are proposed for anonymisation; a person approves. A converted lead follows the contact it created. A restricted lead cannot be converted (409 `processing-restricted`). Rules: [privacy](20-privacy-and-retention.md) §5.
+
 **How conversion stays atomic and repeatable (TD-30)**
 1. Check permissions; validate the whole request.
 2. Load the lead. If already converted → 409 with the existing ids.
@@ -137,4 +141,4 @@ Fixtures: a complete lead, a lead with a person only, one matching `ATL-001` in 
 | AT-M2-310 | Lead to won opportunity through the screens, keyboard only, fr and ar | e2e |
 
 ## 11. Open decisions
-**O-03** (field list), **O-04** (a lead becomes a customer at conversion).
+None left: **O-03** (field list) and **O-04** (a lead becomes a customer at conversion) are decided (D-41). Retention periods await D-12.

@@ -67,7 +67,7 @@ No own migration: each feature creates its column and index. A maintenance comma
 | AT-M2-801 | Each object type found by each of its fields; accents, case, Arabic diacritics, phone formats | integration |
 | AT-M2-802 | Identical names in companies A and B → only the active company's | integration |
 | AT-M2-803 | Role without contact permission: no contact group, same answer whether or not a contact matches | API-authz |
-| AT-M2-804 | Archived and anonymised records never returned | integration |
+| AT-M2-804 | Archived, anonymised and restricted records never returned | integration |
 | AT-M2-805 | Term absent from application logs | integration |
 | AT-M2-806 | p95 under 500 ms on the baseline volume | performance |
 | AT-M2-807 | Keyboard-only and screen-reader names; fr and ar; three widths | e2e |

@@ -70,7 +70,7 @@ Contacts refer to their customer by `account_code` (without case) or `account_id
 ### Writing the export
 - UTF-8 with byte-order mark, `;` in French and Arabic, `,` in English, CRLF. Dates as `YYYY-MM-DD`, times in UTC, amounts as plain decimals with the currency in its own column.
 - Same visibility function as the lists; archived records only on request.
-- Anonymised contacts are left out.
+- Anonymised and restricted contacts and leads are left out. Contact and lead files have a column for the marketing objection.
 - Headers: attachment, `nosniff`, `no-store`.
 
 **Formula neutralisation (TD-92).** A text cell gets a leading `'` when its first character is `=`, `+`, `-`, `@`, tab, carriage return, line feed, or a full-width variant of the first four. Every text cell is quoted. This follows OWASP's list of [trigger characters](https://community.owasp.org/attacks/CSV_Injection) and the ASVS 5.0 rule on the [leading single quote](https://cornucopia.owasp.org/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention). OWASP also warns that Excel may drop such protection when a file is saved and reopened; this limit goes into the user guide. Phone numbers such as `+212…` therefore appear with an apostrophe. On import, a leading `'` followed by a trigger character is removed, so an exported file can be read back. Numbers and dates written by the server are not prefixed.
@@ -91,7 +91,7 @@ The commit runs on its own server-side time limit (120 s), not the browser's con
 ## 6. Data ownership
 CRM owns both tables and the imported records (source `manual`). Nothing reaches the ERP.
 
-SECURITY.md asks to validate, quarantine and malware-scan uploads. Here the bytes are parsed at once as text, never stored, opened or served again. The proposal is that size, content and parser checks are enough for CSV, and that quarantine and scanning start with real file storage (GED). **The `security-reviewer` must confirm this before implementation.**
+SECURITY.md asks to validate, quarantine and malware-scan uploads. Here the bytes are parsed at once as text, never stored, opened or served again. The proposal is that size, content and parser checks are enough for CSV, and that quarantine and scanning start with real file storage (GED). The quote logo is a different case, because it is stored and served again: see [quotes](16-quotes.md) §6 and O-18. **The `security-reviewer` must confirm this before implementation.**
 
 ## 7. Migration plan
 Migration `CrmImports`: two tables, composite key from chunk to batch, index on `(company_id, expires_at)`. Rollback: drop both; imported records stay.

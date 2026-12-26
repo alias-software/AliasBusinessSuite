@@ -25,7 +25,6 @@ Deny by default. Permission names follow the existing database format (`crm.<obj
 | `crm.contacts.read` | yes | yes | yes | yes |
 | `crm.contacts.create`, `.update` | yes | yes | own account | — |
 | `crm.contacts.archive` | yes | yes | — | — |
-| `crm.contacts.anonymise` | yes | — | — | — |
 | `crm.leads.read` | yes | yes | yes | yes |
 | `crm.leads.create` | yes | yes | yes | — |
 | `crm.leads.update`, `.convert`, `.archive` | yes | yes | own | — |
@@ -44,14 +43,15 @@ Deny by default. Permission names follow the existing database format (`crm.<obj
 | `crm.quotes.create` | yes | yes | yes | — |
 | `crm.quotes.update`, `.issue` | yes | yes | own | — |
 | `crm.quotes.cancel` | yes | yes | — | — |
-| `crm.quotes.configure` (VAT, numbering, issuer details) | yes | — | — | — |
+| `crm.quotes.configure` (VAT, numbering, issuer details, templates, logo) | yes | — | — | — |
+| `crm.privacy.read`, `.manage`, `.approve`, `.configure` ([privacy](20-privacy-and-retention.md)) | yes | — | — | — |
 | `crm.records.manage_all` (write any record, reassign) | yes | yes | — | — |
 | `crm.dashboard.read`, `crm.search.use` | yes | yes | yes | yes |
 | `crm.data.import`, `crm.data.export` | yes | yes | — | — |
 
 "own" = the write rule of section 3. The role still holds the permission; the rule narrows it.
 
-**Where roles come from (TD-01).** Today the role catalogue exists only in the synthetic seeder, so a customer database would have no roles. The catalogue moves to one class in `Alias.Crm`, used by the seeder and by a new idempotent deploy command `db setup-company`. That command creates the standard roles and adds missing permissions, and creates the company's default pipeline. It never removes a permission. It is an infrastructure command (PP-15 rules).
+**Where roles come from (TD-01).** Today the role catalogue exists only in the synthetic seeder, so a customer database would have no roles. The catalogue moves to one class in `Alias.Crm`, used by the seeder and by a new idempotent deploy command `db setup-company`. That command creates the standard roles and adds missing permissions, and creates the company's default pipeline. It never removes a permission. With the explicit option `--starter ma-provisional` it also loads the owner's Moroccan starting values (VAT codes, calculation, numbering, retention periods), marked as provisional ([quotes](16-quotes.md) §5). It is an infrastructure command (PP-15 rules).
 
 ## 3. Record owner: who sees, who writes
 Recommended rule (**O-01**):
@@ -85,17 +85,19 @@ A refused write answers 403 `forbidden` / `crm.record.not_owner` and writes one 
 | Class | Fields |
 |---|---|
 | `Personal` (stored as "changed", without values) | person names, job title, e-mail, phone, mobile, customer address, every free text (description, note, task title and description, activity subject and body, reasons, quote notes and line descriptions) |
-| `Plain` | account and lead company names, code, ICE, city, country, amounts, dates, statuses, ids, owner ids |
+| `Plain` | account and lead company names **when the record has an ICE**, code, ICE, city, country, amounts, dates, statuses, ids, owner ids |
 
-Person names and free text go further than D-31, which masks e-mail and phone only. This is the safer interim choice until the legal review (**O-13**): a value that was never written needs no later anonymisation.
-- Reads are not audited, except exports and the audit API itself.
+Person names and free text go further than D-31, which masks e-mail and phone only. D-42 asks to minimise personal data in audit events: a value that was never written needs no later anonymisation.
+- **Customer without an ICE:** it may be an individual, so name and code are treated as `Personal`. This changes the M1 accounts audit slightly and is done in F3.
+- A module declares its personal fields once. The audit builder and the erasure service both read that declaration, so they cannot disagree.
+- Reads are not audited, except exports, privacy requests and the audit API itself.
 
 ## 5. Transactions and idempotency
 - Every state-changing endpoint uses `WithIdempotentWrite(operation)`. The filter owns the transaction, with or without a key. `Idempotency-Key` stays optional on the API; the web client always sends one on creates and actions.
 - Operation name = permission-style name of the action, for example `crm.leads.convert`.
 - Handlers call `SaveChanges`, never begin or commit.
 - `WithJsonBody` gets an optional size limit per endpoint (default stays 64 KB). Quotes need 256 KB: 100 Arabic lines of 500 characters exceed 64 KB (**TD-03**).
-- Idempotency records hold response bodies, so also personal data. The purge job already in the backlog is a **prerequisite before real customer data**; this pack multiplies the volume.
+- Idempotency records hold response bodies, so also personal data. The purge job is a **prerequisite before real customer data** (gate PP-20, plan item P4); this pack multiplies the volume.
 
 ## 6. Optimistic concurrency (TD-04)
 **Token.** Every updatable table has `version integer NOT NULL DEFAULT 1`, mapped as a concurrency token next to `company_id`. A `SaveChanges` interceptor in Core increments it for entities marked `IVersioned`. PostgreSQL's `xmin` was rejected: it would work without a column, but it is not a stable value across dump and restore and is awkward to expose in a contract. The Connect account port also increments it, because it uses host-built contexts after T06b.
@@ -123,7 +125,8 @@ Recommended rule (**O-12**): business records are **archived, never deleted**.
 - Columns `archived_at`, `archived_by`. `POST …/{id}/archive` and `POST …/{id}/restore`, both with `version`, both needing the archive permission.
 - Archived records are read-only (409 `record-archived`), hidden from lists, search, pickers and the dashboard, and still reachable by direct link. Lists accept `archived=true`.
 - Unique values stay reserved: the code of an archived account cannot be reused.
-- Physical deletion exists only for draft quote lines, import previews and unused configuration rows. Personal data is removed by **anonymisation** ([contacts](11-contacts.md)), not deletion.
+- Physical deletion exists only for draft quote lines, import previews, expired technical rows and unused configuration rows. Personal data is removed by **anonymisation**, approved by a person ([privacy](20-privacy-and-retention.md)), not deletion.
+- **Restricted** records (a privacy mark) are left out of lists, search, pickers, dashboard and export, and refuse writes with 409 `processing-restricted`. The visibility function (TD-02) applies this for every module.
 
 ## 8. Validation and text
 One rules class per object, shared by API, CSV import and lead conversion (as `AccountRules` is shared with Connect). Errors use the list form, at most one per field.
@@ -138,7 +141,7 @@ Everything is trimmed, blank becomes null, lengths count code points, and text i
 
 **Business date (TD-05).** "Today" (overdue tasks, issue date, quote year) uses one deployment setting, `Alias:BusinessTimeZone`, default `Africa/Casablanca`. The company entity has no time zone.
 
-**Money (TD-06).** `Money { amount: decimal string, currency }` as ADR-0008 prescribes, stored as `numeric(19,4)` + `char(3)`. ADR-0002 lists a `Money` primitive in `Alias.Core.Domain`, but it does not exist yet: the foundation task creates it. The web `formatAmount` takes a JavaScript number; it gains a decimal-string input so that no amount passes through a float.
+**Money (TD-06).** `Money { amount: decimal string, currency }` as ADR-0008 prescribes, stored as `numeric(19,4)` + `char(3)`. C# uses `decimal` everywhere; `float` and `double` are forbidden for amounts, quantities, prices and rates, and an architecture test checks it. ADR-0002 lists a `Money` primitive in `Alias.Core.Domain`, but it does not exist yet: the foundation task creates it. The web `formatAmount` takes a JavaScript number; it gains a decimal-string input so that no amount passes through a float.
 
 ## 9. Lists, paging, sorting
 - `GET /crm/<objects>?search=&page=&pageSize=&sort=&archived=` plus typed filters. Default 25, maximum 100, as M1.
@@ -158,6 +161,7 @@ Everything is trimmed, blank becomes null, lengths count code points, and text i
 | 409 | `record-archived` | write on an archived record |
 | 409 | `record-in-use` | archive or removal blocked by dependent records |
 | 409 | `invalid-transition` | state change not allowed from the current state |
+| 409 | `processing-restricted` | write on a record whose processing is restricted |
 | 403 | `forbidden` with `crm.record.not_owner` | section 3 |
 
 Feature files list their own. All slugs and keys go into the OpenAPI enums and into the fr/en/ar translations.
@@ -229,7 +233,7 @@ These run for **every** module; each module adds its own case set.
 | AT-M2-009 | Archived record: hidden from list, count, search, dashboard; write → 409; restore works | integration |
 | AT-M2-010 | Search ignores case and accents (Latin) and diacritics (Arabic); `%`, `_`, `\` are literal | integration |
 | AT-M2-011 | Assignee list contains only enabled members of the active company, and no e-mail | API-authz |
-| AT-M2-012 | Every read endpoint uses the visibility function; every entity has filter, version and composite keys | architecture |
+| AT-M2-012 | Every read endpoint uses the visibility function; every entity has filter, version and composite keys; no `float` or `double` in money or tax code | architecture |
 | AT-M2-013 | Every screen state of section 11 in fr/en/ar at 1440/768/390; axe 0 serious or critical; keyboard-only path | e2e |
 | AT-M2-014 | `db setup-company` twice → no duplicate, no removed permission | integration |
 | AT-M2-015 | Migration from the M1 schema with M1 data keeps every account, with version 1 | integration |

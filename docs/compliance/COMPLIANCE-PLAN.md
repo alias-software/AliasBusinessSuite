@@ -18,5 +18,26 @@
 | C8 | Third-party licences | licence inventory incl. transitive dependencies, redistribution rights, required notices | continuous |
 | C9 | SBOM | CycloneDX SBOM per product build (generated in CI, e.g. Trivy `--format cyclonedx`) | from first CI build |
 | C10 | Attribution | THIRD-PARTY-NOTICES generated per release | per release |
+| C11 | Accounting validation file | questions and worked examples for the accountant: VAT codes, rates and dates, exemption wording, rounding, numbering, quote content (feeds PP-18) | Jan 2027 |
+
+## Owner requirements of 2026-12-26 (D-42)
+The owner supplied Moroccan accounting and data protection requirements. They are designed in [quotes](../design/crm/16-quotes.md) and [privacy and retention](../design/crm/20-privacy-and-retention.md).
+
+- **Status:** approved as provisional defaults for development and synthetic data. They are not a legal or accounting certification. Development continues without waiting for the consultations; PP-06, PP-08, PP-18, PP-19 and PP-20 stay closed until validated.
+- **References named by the owner:** Law 09-08, CNDP guidance, and the General Tax Code, particularly Articles 99, 145 and 211. Their official text has not been checked by us. No document may say what an article requires before the professional has confirmed it.
+
+| Provisional default | Value | Confirmed by |
+|---|---|---|
+| Inactive prospects | 3 years after the last meaningful interaction | legal adviser (C5) |
+| Rejected leads | 12 months | legal adviser (C5) |
+| Active customer contacts | duration of the relationship | legal adviser (C5) |
+| Former customer contacts | 3 years, unless longer retention is justified | legal adviser (C5) |
+| Backups | 90 days | legal adviser (C5) |
+| Accounting documents under mandatory retention | 10 years; never applied to other CRM personal data | accountant and legal adviser (C5) |
+| VAT codes | TVA20, TVA10, EXO, HORS | accountant (C11) |
+| Calculation and rounding | VAT rounded once per VAT code | accountant (C11) |
+| Quote numbering | `DEV-2027-00001`, given at issue | accountant (C11) |
+
+The detailed questions are in section 11 of both design files. They are the agenda for the two consultations.
 
 DEPENDENCIES.md is maintained continuously (direct dependencies by hand; transitive via the generated SBOM). Paid or restrictive dependencies require owner approval.
