@@ -133,7 +133,7 @@ internal sealed class DenialFloodControl : IDisposable
         var aggregate = AggregateFor(pool, key);
         if (aggregate is null)
         {
-            return OverflowFor(pool, key.Action).Decide(use, out suppressed);
+            return OverflowFor(pool, key.Action, aggregates: true).Decide(use, out suppressed);
         }
 
         // Once spent: one throttled row for the window, then nothing. The key's partition still counts as used, so it is
@@ -150,10 +150,11 @@ internal sealed class DenialFloodControl : IDisposable
 
         var decision = PartitionFor(pool, key).Decide(use, out suppressed);
 
-        // Only written denials consume the aggregate (a concurrent caller may have taken the last permit meanwhile).
-        if (decision == DenialDecision.Write && !aggregate.TryConsume())
+        // Only written denials consume the aggregate. A concurrent caller may have taken the last permit meanwhile: then
+        // the throttled row or a counted suppression, decided atomically with the attempt (N-A: never an uncounted drop).
+        if (decision == DenialDecision.Write)
         {
-            return aggregate.WhenSpent(out suppressed) ?? DenialDecision.Suppress;
+            return aggregate.ConsumeOrWhenSpent(out suppressed) ?? DenialDecision.Write;
         }
 
         if (decision == DenialDecision.WriteThrottled)
@@ -185,10 +186,10 @@ internal sealed class DenialFloodControl : IDisposable
             return existing;
         }
 
-        if (pool.Aggregates.Count >= _options.MaxPartitions)
+        if (Volatile.Read(ref pool.AggregateCount) >= _options.MaxPartitions)
         {
             EvictIdlePartitions(pool);
-            if (pool.Aggregates.Count >= _options.MaxPartitions)
+            if (Volatile.Read(ref pool.AggregateCount) >= _options.MaxPartitions)
             {
                 return null;
             }
@@ -197,7 +198,12 @@ internal sealed class DenialFloodControl : IDisposable
         var limit = (int)Math.Min(int.MaxValue, (long)_options.MaxPartitionsPerActor * _options.PermitLimit);
         var created = new Aggregate(limit, _options.Window);
         var stored = pool.Aggregates.GetOrAdd(aggregateKey, created);
-        if (!ReferenceEquals(stored, created))
+        if (ReferenceEquals(stored, created))
+        {
+            Interlocked.Increment(ref pool.AggregateCount);
+            Interlocked.Exchange(ref pool.AggregatesInOverflow, 0);
+        }
+        else
         {
             created.Dispose();
         }
@@ -222,42 +228,56 @@ internal sealed class DenialFloodControl : IDisposable
             return existing;
         }
 
-        EvictLeastRecentlyUsedOfActor(pool, key.Actor);
-
-        if (pool.Partitions.Count >= _options.MaxPartitions)
+        if (Volatile.Read(ref pool.PartitionCount) >= _options.MaxPartitions)
         {
             EvictIdlePartitions(pool);
         }
 
-        if (pool.Partitions.Count < _options.MaxPartitions)
+        // N-B: the actor's least-recently-used partition is evicted only when the new key then gets a partition: the pool
+        // has room, or the actor is at its cap so the eviction frees one of its own slots. A pool full of other keys sends
+        // the key to overflow without touching the actor's partitions. (A concurrent caller can still take the freed slot
+        // between the eviction and the insert; the key then goes to overflow, which is bounded.)
+        var freedByActor = pool.IsAtCap(key.Actor, _options.MaxPartitionsPerActor) ? 1 : 0;
+        if (Volatile.Read(ref pool.PartitionCount) - freedByActor >= _options.MaxPartitions)
         {
-            var created = new Partition(_options.PermitLimit, _options.Window);
-            var stored = pool.Partitions.GetOrAdd(key, created);
-            if (ReferenceEquals(stored, created))
-            {
-                pool.Track(key);
-                Interlocked.Exchange(ref pool.InOverflow, 0);
-            }
-            else
-            {
-                created.Dispose();
-            }
-
-            return stored;
+            return OverflowFor(pool, key.Action, aggregates: false);
         }
 
-        return OverflowFor(pool, key.Action);
+        EvictLeastRecentlyUsedOfActor(pool, key.Actor);
+        if (Volatile.Read(ref pool.PartitionCount) >= _options.MaxPartitions)
+        {
+            return OverflowFor(pool, key.Action, aggregates: false);
+        }
+
+        var created = new Partition(_options.PermitLimit, _options.Window);
+        var stored = pool.Partitions.GetOrAdd(key, created);
+        if (ReferenceEquals(stored, created))
+        {
+            Interlocked.Increment(ref pool.PartitionCount);
+            pool.Track(key);
+            Interlocked.Exchange(ref pool.InOverflow, 0);
+        }
+        else
+        {
+            created.Dispose();
+        }
+
+        return stored;
     }
 
     /// <summary>
-    /// The pool's shared limiter for <paramref name="action"/>, used when the pool has no free partition or aggregate slot;
-    /// logs EventId 4103 once each time the pool enters overflow mode.
+    /// The pool's shared limiter for <paramref name="action"/>, used when the pool has no free partition
+    /// (<paramref name="aggregates"/> false) or no free aggregate slot (true); logs EventId 4103 once each time the pool's
+    /// partitions or aggregates enter overflow mode.
     /// </summary>
-    private Partition OverflowFor(Pool pool, string action)
+    private Partition OverflowFor(Pool pool, string action, bool aggregates)
     {
-        if (Interlocked.Exchange(ref pool.InOverflow, 1) == 0)
+        var entered = aggregates
+            ? Interlocked.Exchange(ref pool.AggregatesInOverflow, 1) == 0
+            : Interlocked.Exchange(ref pool.InOverflow, 1) == 0;
+        if (entered)
         {
-            LogOverflow(_logger, pool.Name, _options.MaxPartitions, null);
+            LogOverflow(_logger, aggregates ? pool.Name + " aggregate" : pool.Name, _options.MaxPartitions, null);
         }
 
         return pool.Overflow.GetOrAdd(action, static (_, options) => new Partition(options.PermitLimit, options.Window), _options);
@@ -295,6 +315,7 @@ internal sealed class DenialFloodControl : IDisposable
                 // Not disposed: a concurrent caller may still hold it (it has no timer, the GC reclaims it).
                 if (pool.Partitions.TryRemove(evicted, out var removed))
                 {
+                    Interlocked.Decrement(ref pool.PartitionCount);
                     ReportEvicted(pool, evicted, removed);
                 }
 
@@ -322,6 +343,7 @@ internal sealed class DenialFloodControl : IDisposable
                 if (partition.IdleFor(now) >= _options.Window
                     && pool.Partitions.TryRemove(new KeyValuePair<DenialKey, Partition>(key, partition)))
                 {
+                    Interlocked.Decrement(ref pool.PartitionCount);
                     ReportEvicted(pool, key, partition);
                     pool.Untrack(key);
                 }
@@ -330,9 +352,10 @@ internal sealed class DenialFloodControl : IDisposable
             // Aggregates idle for a whole window: their window is over (an unreported count there is dropped, residual).
             foreach (var (key, aggregate) in pool.Aggregates)
             {
-                if (aggregate.IdleFor(now) >= _options.Window)
+                if (aggregate.IdleFor(now) >= _options.Window
+                    && pool.Aggregates.TryRemove(new KeyValuePair<AggregateKey, Aggregate>(key, aggregate)))
                 {
-                    pool.Aggregates.TryRemove(new KeyValuePair<AggregateKey, Aggregate>(key, aggregate));
+                    Interlocked.Decrement(ref pool.AggregateCount);
                 }
             }
         }
@@ -343,6 +366,16 @@ internal sealed class DenialFloodControl : IDisposable
     {
         /// <summary>1 while the pool is in overflow mode (a key found no free partition), 0 otherwise.</summary>
         public int InOverflow;
+
+        /// <summary>1 while the pool's aggregates are in overflow mode (a key found no free aggregate slot), 0 otherwise.</summary>
+        public int AggregatesInOverflow;
+
+        /// <summary>Entries of <see cref="Partitions"/>, kept with Interlocked on every successful add and remove (N-C: the hot
+        /// path does not take <see cref="ConcurrentDictionary{TKey, TValue}.Count"/>, which locks every bucket).</summary>
+        public int PartitionCount;
+
+        /// <summary>Entries of <see cref="Aggregates"/>, kept like <see cref="PartitionCount"/>.</summary>
+        public int AggregateCount;
 
         /// <summary>Monotonic use counter: a partition's last use orders the per-actor LRU eviction.</summary>
         public long UseSequence;
@@ -368,15 +401,32 @@ internal sealed class DenialFloodControl : IDisposable
 
         public object EvictionLock { get; } = new();
 
+        /// <summary>
+        /// Records a key created in <see cref="Partitions"/> (called after its GetOrAdd). Retries when the actor's state was
+        /// removed by a concurrent <see cref="Untrack"/> between the lookup and the lock, so the key is never recorded in a
+        /// state that is no longer the actor's.
+        /// </summary>
         public void Track(DenialKey key)
         {
-            var state = PerActor.GetOrAdd(key.Actor, static _ => new ActorState());
-            lock (state.Gate)
+            while (true)
             {
-                state.Keys.Add(key);
+                var state = PerActor.GetOrAdd(key.Actor, static _ => new ActorState());
+                lock (state.Gate)
+                {
+                    if (PerActor.TryGetValue(key.Actor, out var current) && ReferenceEquals(current, state))
+                    {
+                        state.Keys.Add(key);
+                        return;
+                    }
+                }
             }
         }
 
+        /// <summary>
+        /// Forgets a key after the idle sweep removed its partition (L-B). A creator may have added a new partition for the
+        /// same key between that removal and this call (GetOrAdd, then <see cref="Track"/>): the key is then kept, so the
+        /// new partition stays under the per-actor cap. Both run under the actor's gate, so either order is safe.
+        /// </summary>
         public void Untrack(DenialKey key)
         {
             if (!PerActor.TryGetValue(key.Actor, out var state))
@@ -386,11 +436,30 @@ internal sealed class DenialFloodControl : IDisposable
 
             lock (state.Gate)
             {
+                if (Partitions.ContainsKey(key))
+                {
+                    return;
+                }
+
                 state.Keys.Remove(key);
                 if (state.Keys.Count == 0)
                 {
                     PerActor.TryRemove(new KeyValuePair<string, ActorState>(key.Actor, state));
                 }
+            }
+        }
+
+        /// <summary>True when <paramref name="actor"/> holds at least <paramref name="cap"/> keys.</summary>
+        public bool IsAtCap(string actor, int cap)
+        {
+            if (!PerActor.TryGetValue(actor, out var state))
+            {
+                return false;
+            }
+
+            lock (state.Gate)
+            {
+                return state.Keys.Count >= cap;
             }
         }
 
@@ -410,6 +479,8 @@ internal sealed class DenialFloodControl : IDisposable
             Overflow.Clear();
             Aggregates.Clear();
             PerActor.Clear();
+            PartitionCount = 0;
+            AggregateCount = 0;
         }
     }
 
@@ -459,26 +530,32 @@ internal sealed class DenialFloodControl : IDisposable
                     return null;
                 }
 
-                if (_throttledReported)
-                {
-                    _unreported = SaturatingAdd(_unreported, 1);
-                    return DenialDecision.Suppress;
-                }
-
-                _throttledReported = true;
-                suppressed = _unreported;
-                _unreported = 0;
-                return DenialDecision.WriteThrottled;
+                return Spent(out suppressed);
             }
         }
 
-        /// <summary>Takes one permit for a written denial; false when the window is spent.</summary>
-        public bool TryConsume()
+        /// <summary>
+        /// Takes one permit for a denial its partition decided to write: null when taken (write it); otherwise, under the
+        /// same lock, what <see cref="WhenSpent"/> decides (the throttled row once, then a counted suppression). The window
+        /// is renewed first, so it cannot renew between the attempt and the decision (N-A).
+        /// </summary>
+        public DenialDecision? ConsumeOrWhenSpent(out int suppressed)
         {
             lock (_gate)
             {
-                using var lease = _limiter.AttemptAcquire();
-                return lease.IsAcquired;
+                Interlocked.Exchange(ref _lastSeenTimestamp, Stopwatch.GetTimestamp());
+                _limiter.TryReplenish();
+                using (var lease = _limiter.AttemptAcquire())
+                {
+                    if (lease.IsAcquired)
+                    {
+                        suppressed = 0;
+                        _throttledReported = false;
+                        return null;
+                    }
+                }
+
+                return Spent(out suppressed);
             }
         }
 
@@ -501,6 +578,22 @@ internal sealed class DenialFloodControl : IDisposable
         }
 
         public void Dispose() => _limiter.Dispose();
+
+        /// <summary>The spent window's decision (caller holds the gate): the throttled row once, then counted suppressions.</summary>
+        private DenialDecision Spent(out int suppressed)
+        {
+            if (_throttledReported)
+            {
+                suppressed = 0;
+                _unreported = SaturatingAdd(_unreported, 1);
+                return DenialDecision.Suppress;
+            }
+
+            _throttledReported = true;
+            suppressed = _unreported;
+            _unreported = 0;
+            return DenialDecision.WriteThrottled;
+        }
     }
 
     /// <summary>The live keys of one actor (guarded by <see cref="Gate"/>).</summary>
