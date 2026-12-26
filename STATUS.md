@@ -316,6 +316,11 @@
     - Accepted for M1: a stored account value that breaks the new rules sends that account's next ERP change to the dead letters.
     - More backlog: other invisible characters in codes (variation selectors, fillers); minimum name length counts invisible characters; character rules in the web form (T09); log a warning when the 10 s completion limit is hit; test a timeout during commit; N-06 test reads registered policies directly; case-sensitive codes (`CLI-1` and `cli-1` can coexist): product question for the owner.
   - T06b is rebased onto the T05 branch so that coding can start before the merge; it moves to `main` afterwards.
+  - PR #25: owner enabled auto-merge; CI running. T06b implementation dispatched (`integration`).
+  - **D-40 (owner, 2026-12-26, "Yes"): account codes are case-insensitive within a company.** `CLI-1` and `cli-1` are the same code; today both can exist.
+    - Lead's plan: keep the code as typed for display and compare without case; the second one gets the existing 409. Normalise codes to NFC in the same change (T05 backlog).
+    - Needs a migration for the unique index, so the `database` agent owns it, with QA tests first. It starts after T06b, which changes the same ERP port, and before any real customer data.
+    - ERP effect: two ERP customers whose codes differ only by case would conflict; the second goes to the dead letters. Check real ERP codes before the first customer sync.
   - **D-39 (lead), T05:**
     - Format characters (Cf, U+2028, U+2029): refused in `code` and `email`; bidi controls stripped from `phone`, other Cf refused; `name`, `city` and `search` accept only U+200C to U+200F and U+061C; `name` needs a visible character.
     - The Connect port applies the same rules, including the ISO country list; refused ERP records go to dead letters (for example Kosovo, `XK`).
