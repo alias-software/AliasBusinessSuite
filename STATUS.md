@@ -379,7 +379,9 @@
     - **T09a step 1** (worktree `m1-09a`, 0812579, not pushed): the host serves the built web app. The path from sign-in to sign-out works in Chromium, Firefox and WebKit over `https://localhost`. Full suite once, before the last two changes: 1359 of 1360 pass, the failed test since corrected; to be run again on the final code.
       - **Over plain HTTP it does not work:** antiforgery refuses to issue a token (500), and WebKit does not send the session cookie back. **Lead decision:** the demo uses HTTPS on `localhost` with a locally generated certificate; no check is relaxed.
       - **Lead decisions for the demo data:** fixed ids for the mock ERP connections; about 40 synthetic accounts in Atlas, to show paging.
-      - **Security review: APPROVE** (4 Low, 4 Info). **Code review: CHANGES REQUESTED**, one test gap (CR-1, Medium: the list of anonymous endpoints misses short-circuited ones; none is wrongly open today). Fix round 1 running.
+      - **Security review: APPROVE** (4 Low, 4 Info). **Code review: CHANGES REQUESTED**, one test gap (CR-1, Medium: the list of anonymous endpoints misses short-circuited ones; none is wrongly open today).
+      - **Fix round 1 done**, rebased onto `main` (bf00194): all nine points; gitleaks clean, Semgrep 0 findings. Three file-link tests are skipped on Windows (rights) and should run on Linux CI. Full suite and both re-reviews running.
+      - **Defect found with the larger demo data:** the account list sorts by bytes (`Écureuil` after `Zellige`). **Lead decision:** one language-neutral ICU order for every user, independent of the database locale. `database` works on branch `m1/sort-names`.
       - Next: `devops` for the image, `deploy/compose.demo.yml` and `docs/runbooks/DEMO.md`.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
