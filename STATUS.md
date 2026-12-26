@@ -365,7 +365,9 @@
       - Backlog, Low: search without case depends on the database locale (existing behaviour).
       - **Implemented** (41b76c8, 3b968a9, handover 4675922; not pushed). Implementer's run: full .NET suite 1399/1399, build and format clean, Semgrep 0 findings. Lead: gitleaks clean, no QA test line removed. Code and security reviews running.
       - **For the demo image (T09a/devops):** the host must run with ICU. With `InvariantGlobalization`, codes are silently not put in NFC.
-    - **T09b** (worktree `m1-09b`, ffbbaf8, base e7257e7, tree clean): `frontend-ui` had committed the items up to text direction and menus. Compare with the T09 brief, finish the rest, run the web checks, then code review, the same rebase, PR.
+    - **T09b** (worktree `m1-09b`, rebased onto `main`, 7e22a6f, not pushed): all six brief items done. Implementer's run before the rebase: 916 web tests, format, lint, typecheck and build pass. Browser checks in Chromium only, in fr, en and ar at four widths. Code review running.
+      - Limit: with text doubled by a page style (not by the browser setting), source badges on phone cards are cut at 320 and 390 px.
+      - To do: `docs/design/TOKENS.md` (two-row header, `2xs` breakpoint, three tokens); native review of the Arabic texts.
     - **T09a** (worktree `m1-09a`, WIP 1a26885, base 983af4c): `backend` had written tests only; no host code yet. Continue from the T09 brief, then `devops` for the image, compose and runbook.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
