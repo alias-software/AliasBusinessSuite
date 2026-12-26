@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
 import { renderWithI18n } from "../test/render";
 import { AppShell } from "./AppShell";
+import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { DensityProvider } from "./DensityProvider";
 import { Drawer, DrawerContent } from "./Drawer";
@@ -341,6 +342,15 @@ describe("large text, 200 % at 320 px (T09b, WCAG 1.4.4)", () => {
       expect.arrayContaining(["max-w-full", "min-h-(--alias-control-height-md)"]),
     );
     expect(classes).not.toContain("whitespace-nowrap");
+  });
+
+  it("wraps the text of a badge at every width, except in a table (review CR-3)", () => {
+    renderWithI18n(<Badge>Saisi dans ALIAS</Badge>);
+    const text = screen.getByText("Saisi dans ALIAS");
+    const badge = classesOf(text.parentElement);
+    expect(badge).toEqual(expect.arrayContaining(["min-h-6.5", "in-[td]:whitespace-nowrap"]));
+    expect([...badge, ...classesOf(text)]).not.toContain("whitespace-nowrap");
+    expect([...badge, ...classesOf(text)]).not.toContain("truncate");
   });
 
   it("scrolls the whole sheet when it is too short for its header, content and footer", () => {

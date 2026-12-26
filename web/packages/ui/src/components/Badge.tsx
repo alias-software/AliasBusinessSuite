@@ -41,20 +41,21 @@ const toneClasses: Record<BadgeTone, string> = {
 
 /**
  * Status chip (Médina): pill with an icon and the status text — never colour alone (WCAG 1.4.1). Every
- * text/background pair is >= 4.5:1 (tokens.test.ts).
+ * text/background pair is >= 4.5:1 (tokens.test.ts). The text wraps when it has no room (large text on a phone),
+ * except in a table, whose short columns stay on one line and scroll.
  */
 export function Badge({ tone = "neutral", icon, children, className }: BadgeProps) {
   const Icon = icon ?? defaultIcons[tone];
   return (
     <span
       className={cn(
-        "inline-flex h-6.5 max-w-full items-center gap-1.5 rounded-full ps-2.5 pe-3 text-xs font-semibold whitespace-nowrap max-2xs:h-auto max-2xs:py-0.5 max-2xs:whitespace-normal",
+        "inline-flex min-h-6.5 max-w-full items-center gap-1.5 rounded-full ps-2.5 pe-3 text-xs py-0.5 font-semibold in-[td]:whitespace-nowrap",
         toneClasses[tone],
         className,
       )}
     >
       <Icon aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.5} />
-      <span className="truncate max-2xs:wrap-anywhere max-2xs:whitespace-normal">{children}</span>
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </span>
   );
 }
