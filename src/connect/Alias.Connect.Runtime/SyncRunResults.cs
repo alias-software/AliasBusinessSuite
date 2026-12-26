@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Alias.Connect.Runtime.Persistence;
 
 namespace Alias.Connect.Runtime;
@@ -13,6 +14,13 @@ public sealed record SyncRunRequest(Guid CompanyId, Guid ConnectionId, string Ob
     /// Id for the new run, chosen by a caller that must know it before the run starts (the start audit row); null = generated.
     /// </summary>
     public Guid? RunId { get; init; }
+
+    /// <summary>
+    /// Called once in the transaction that inserts the run row, before it commits and before any ERP call: the caller records
+    /// who started the run (user audit row). The run and the record commit together; if this throws, no run starts, and a
+    /// database timeout here is <see cref="SyncStartUnavailable"/>. Not called when the start is refused.
+    /// </summary>
+    public Func<DbTransaction, CancellationToken, Task>? RecordStart { get; init; }
 }
 
 /// <summary>Typed outcome of <see cref="SyncRunner.RunAsync"/>; the host maps it to HTTP.</summary>

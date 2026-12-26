@@ -576,6 +576,11 @@ public sealed class SyncRunner
                     continue;
                 }
 
+                if (request.RecordStart is { } recordStart)
+                {
+                    await recordStart(work.Transaction, cancellationToken).ConfigureAwait(false);
+                }
+
                 // Not cancellable: an interrupted commit would leave it unknown whether the run exists.
                 committing = true;
                 await work.Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
