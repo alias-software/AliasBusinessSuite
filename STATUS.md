@@ -316,7 +316,8 @@
     - Accepted for M1: a stored account value that breaks the new rules sends that account's next ERP change to the dead letters.
     - More backlog: other invisible characters in codes (variation selectors, fillers); minimum name length counts invisible characters; character rules in the web form (T09); log a warning when the 10 s completion limit is hit; test a timeout during commit; N-06 test reads registered policies directly; case-sensitive codes (`CLI-1` and `cli-1` can coexist): product question for the owner.
   - T06b is rebased onto the T05 branch so that coding can start before the merge; it moves to `main` afterwards.
-  - PR #25: owner enabled auto-merge; CI running. T06b implementation dispatched (`integration`).
+  - **PR #25 merged (T05, 1e810ee)**, CI green, tree identical to the reviewed branch. T06b implementation running (`integration`); it moves to `main` when the agent reports.
+  - CRM V1 design pack (D-35 item 6) dispatched to the `architect`, branch `docs/crm-v1-design`. No implementation until the owner validates it.
   - **D-40 (owner, 2026-12-26, "Yes"): account codes are case-insensitive within a company.** `CLI-1` and `cli-1` are the same code; today both can exist.
     - Lead's plan: keep the code as typed for display and compare without case; the second one gets the existing 409. Normalise codes to NFC in the same change (T05 backlog).
     - Needs a migration for the unique index, so the `database` agent owns it, with QA tests first. It starts after T06b, which changes the same ERP port, and before any real customer data.
