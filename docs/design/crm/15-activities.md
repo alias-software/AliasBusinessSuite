@@ -1,6 +1,6 @@
 # Activities
 
-Status: **Proposed**. Shared rules: [01-shared-rules.md](01-shared-rules.md).
+Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as recommended.** O-07, O-08 and O-13 still need confirmation from the accountant and the legal adviser.
 
 ## 1. Scope and non-goals
 Implements "activities" of `products/CRM.md`: the record of what happened with a customer.

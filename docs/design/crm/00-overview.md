@@ -1,6 +1,6 @@
 # Alias CRM V1 — Overview for the product owner
 
-Status: **Proposed, waiting for your validation.** Nothing is built until you approve it. All examples use invented data.
+Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as recommended.** O-07, O-08 and O-13 still need confirmation from the accountant and the legal adviser.
 
 ## What you will get
 
@@ -51,4 +51,4 @@ The roadmap aims for the CRM pilot in February 2027. **We think the full scope b
 ## After your answers
 We record them as numbered decisions, correct the pack, and write the tests first. No accepted architecture decision needs to change. If an answer required one, we would come back to you before building.
 
-**Please validate this pack, or list the numbers you want to change.**
+**Validated on 2026-12-26: all recommendations accepted (D-41).** The table above keeps the questions and the alternatives for reference.

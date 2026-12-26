@@ -1,6 +1,6 @@
 # CRM V1 — Shared rules
 
-Status: **Proposed**, for owner validation in January 2027. No implementation before that. Decisions `O-nn` are the owner's and are listed in [00-overview.md](00-overview.md). Decisions `TD-nn` are technical, settled here, and listed in section 14.
+Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as recommended.** O-07, O-08 and O-13 still need confirmation from the accountant and the legal adviser.
 
 Every feature file relies on this one and states only its differences. Milestone name used in test IDs: **M2** (CRM V1).
 

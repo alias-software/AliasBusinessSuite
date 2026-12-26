@@ -1,6 +1,6 @@
 # CRM V1 — Delivery plan
 
-Status: **Proposed**. No implementation before the owner validates the pack. Sizes and dependencies only: this file promises no date.
+Status: **Validated by the product owner on 2026-12-26 (D-41): O-01 to O-16 as recommended.** O-07, O-08 and O-13 still need confirmation from the accountant and the legal adviser.
 
 ## 1. Sizes
 Reference: M1 accounts (API, rules, idempotency, screens, reviews) = **L**. S is about a quarter of L, M about half, XL about double. These are estimates from one completed module, not measurements.
