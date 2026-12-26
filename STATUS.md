@@ -351,6 +351,11 @@
   - **D-40 started:** branch `m1/d40-account-codes`, on top of T06b. QA writes the tests first, then `database` does the migration and the rules.
   - #28: owner enabled auto-merge.
   - **T09 brief written** (`docs/milestones/M1-tasks/T09-e2e-and-demo.md`), in three parts. **Gap found:** the CRM host serves no web files, and the web app has only run against its fake server; T09a closes this first. T09b (web backlog) started on `m1/09b-web-backlog`.
+  - **D-45 (owner, 2026-12-26): custom fields are added to the CRM V1 design.** An administrator adds fields per company, without a developer.
+    - V1: text, number, amount, date, yes/no and drop-down list; required, default value, names in fr, en and ar; on customers, contacts, leads, opportunities, tasks, activities and quotes; in forms, detail pages, CSV and the printed quote (optional there, frozen at issue).
+    - After V1: list columns and filters, calculated and conditional fields, sync with Sage.
+    - The support goes into the shared foundation, before the new screens. No effect on M1.
+    - Design and re-estimate dispatched to the `architect`, branch `docs/crm-v1-custom-fields`. No implementation before the owner has seen it.
     - **T06b backlog:**
       - Before the first real ERP adapter: an allow-list for the hosts a credential may be sent to (SEC-7); no mock assembly in production artefacts (ADR-0014 gate).
       - Audit scope violations that happen during a run (SEC-3); rate limit on sequential starts (SEC-4).
