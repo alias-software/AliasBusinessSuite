@@ -1,5 +1,6 @@
 using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Hosting;
+using Alias.Core.AspNetCore.Idempotency;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -46,7 +48,7 @@ public static class AliasWebHostExtensions
             {
                 var slug = Problems.SlugForStatus(problem.Status ?? context.HttpContext.Response.StatusCode);
                 problem.Type = Problems.TypePrefix + slug;
-                problem.Extensions.TryAdd("messageKey", "error." + slug.Replace('-', '_'));
+                problem.Extensions.TryAdd("messageKey", Problems.FrameworkMessageKey(slug));
             }
         });
 
@@ -126,6 +128,17 @@ public static class AliasWebHostExtensions
         services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, ProblemAuthorizationResultHandler>();
         services.AddAuthorization(options => PermissionPolicies.Configure(options, permissionList));
+
+        // The host does not start when an endpoint names a policy missing from the list above (N-06).
+        services.AddSingleton(new RegisteredPolicies(permissionList));
+        services.AddSingleton<IStartupFilter, EndpointPolicyCheck>();
+
+        // Idempotent writes (ADR-0008), opted in per endpoint with WithIdempotentWrite.
+        services.AddOptions<IdempotencyOptions>()
+            .BindConfiguration(IdempotencyOptions.Section)
+            .Validate(static o => o.IsValid(), "Alias:Idempotency:LockTimeout must be between 1 ms and 30 s.")
+            .ValidateOnStart();
+        services.AddScoped<IdempotencyClaims>();
 
         services.AddRateLimiter(LoginRateLimiting.Configure);
         services.AddSingleton<LoginAccountRateLimiter>();

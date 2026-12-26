@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -9,7 +10,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Primitives;
 using Npgsql;
 
 namespace Alias.Core.AspNetCore.Endpoints;
@@ -51,7 +51,15 @@ public static class AuditEventEndpoints
     public static IEndpointRouteBuilder MapAliasAuditEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        api.MapGet("/core/audit-events", ListAsync).RequireAuthorization(CorePermissions.AuditRead);
+        api.MapGet("/core/audit-events", ListAsync)
+            .RequireAuthorization(CorePermissions.AuditRead)
+            .WithName("listAuditEvents")
+            .WithTags("Audit")
+            .WithMetadata(
+                new QueryParameterMetadata("objectId", false, "Only the events of this object.") { Maximum = ObjectIdMax },
+                new QueryParameterMetadata("page", true, "Page number, from 1.") { Minimum = 1, Maximum = MaxPage, Default = 1 },
+                new QueryParameterMetadata("pageSize", true, "Events per page.") { Minimum = 1, Maximum = MaxPageSize, Default = DefaultPageSize })
+            .Produces<AuditEventPage>();
         return api;
     }
 
@@ -76,20 +84,20 @@ public static class AuditEventEndpoints
         }
 
         var query = http.Request.Query;
-        if (!TryReadInt(query["page"], 1, out var page) || page < 1 || page > MaxPage)
+        if (!QueryValues.TryReadInt(query, "page", 1, out var page) || page < 1 || page > MaxPage)
         {
-            return Problems.ValidationFailed("page", "validation.page");
+            return Problems.SingleFieldInvalid("page", MessageKeys.ValidationPage);
         }
 
-        if (!TryReadInt(query["pageSize"], DefaultPageSize, out var pageSize) || pageSize < 1 || pageSize > MaxPageSize)
+        if (!QueryValues.TryReadInt(query, "pageSize", DefaultPageSize, out var pageSize) || pageSize < 1 || pageSize > MaxPageSize)
         {
-            return Problems.ValidationFailed("pageSize", "validation.page_size");
+            return Problems.SingleFieldInvalid("pageSize", MessageKeys.ValidationPageSize);
         }
 
         var objectIds = query["objectId"];
         if (objectIds.Count > 1 || objectIds.ToString().Length > ObjectIdMax || HasControlOrFormat(objectIds.ToString()))
         {
-            return Problems.ValidationFailed("objectId", "validation.object_id");
+            return Problems.SingleFieldInvalid("objectId", MessageKeys.ValidationObjectId);
         }
 
         var objectId = string.IsNullOrEmpty(objectIds.ToString()) ? null : objectIds.ToString();
@@ -169,18 +177,6 @@ public static class AuditEventEndpoints
         }
 
         return false;
-    }
-
-    private static bool TryReadInt(StringValues values, int fallback, out int value)
-    {
-        if (values.Count == 0)
-        {
-            value = fallback;
-            return true;
-        }
-
-        value = 0;
-        return values.Count == 1 && int.TryParse(values[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
     }
 
     private static JsonElement? ParseChanges(string? changes)

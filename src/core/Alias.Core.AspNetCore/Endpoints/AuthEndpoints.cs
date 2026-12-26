@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
+using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -17,7 +18,6 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
 
 namespace Alias.Core.AspNetCore.Endpoints;
 
@@ -68,11 +68,28 @@ public static class AuthEndpoints
         auth.MapPost("/login", LoginAsync)
             .AllowAnonymous()
             .DisableAntiforgery()
-            .RequireRateLimiting(AliasSession.LoginRateLimitPolicy);
+            .RequireRateLimiting(AliasSession.LoginRateLimitPolicy)
+            .WithName("login")
+            .WithTags("Auth")
+            .WithMetadata(new JsonBodyMetadata(typeof(LoginRequest)))
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        auth.MapPost("/logout", LogoutAsync).RequireAuthorization(AliasSession.AuthenticatedPolicy);
-        auth.MapGet("/me", MeAsync).RequireAuthorization(AliasSession.AuthenticatedPolicy);
-        auth.MapGet("/antiforgery", Antiforgery).RequireAuthorization(AliasSession.AuthenticatedPolicy);
+        auth.MapPost("/logout", LogoutAsync)
+            .RequireAuthorization(AliasSession.AuthenticatedPolicy)
+            .WithName("logout")
+            .WithTags("Auth")
+            .Produces(StatusCodes.Status204NoContent);
+        auth.MapGet("/me", MeAsync)
+            .RequireAuthorization(AliasSession.AuthenticatedPolicy)
+            .WithName("getMe")
+            .WithTags("Auth")
+            .Produces<MeResponse>();
+        auth.MapGet("/antiforgery", Antiforgery)
+            .RequireAuthorization(AliasSession.AuthenticatedPolicy)
+            .WithName("getAntiforgeryToken")
+            .WithTags("Auth")
+            .Produces<AntiforgeryTokenResponse>();
         return api;
     }
 
@@ -93,7 +110,7 @@ public static class AuthEndpoints
         // must reach this anonymous handler and get 415, not the framework's 415 endpoint, which carries no anonymous
         // marker and would be answered 401 by the fallback policy (review S-09). JSON is UTF-8 (RFC 8259): no charset or
         // utf-8 only, anything else is 415 (review L-1).
-        if (!http.Request.HasJsonContentType() || !IsUtf8OrNoCharset(http.Request.ContentType))
+        if (!JsonBodyEndpointExtensions.IsUtf8Json(http.Request))
         {
             return Problems.UnsupportedMediaType();
         }
@@ -163,18 +180,6 @@ public static class AuthEndpoints
                 cancellationToken)
             .ConfigureAwait(false);
         return TypedResults.NoContent();
-    }
-
-    private static bool IsUtf8OrNoCharset(string? contentType)
-    {
-        if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType))
-        {
-            return false;
-        }
-
-        var charset = mediaType.Charset;
-        return !charset.HasValue
-            || HeaderUtilities.RemoveQuotes(charset).Equals("utf-8", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
