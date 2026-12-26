@@ -380,9 +380,11 @@
       - **Over plain HTTP it does not work:** antiforgery refuses to issue a token (500), and WebKit does not send the session cookie back. **Lead decision:** the demo uses HTTPS on `localhost` with a locally generated certificate; no check is relaxed.
       - **Lead decisions for the demo data:** fixed ids for the mock ERP connections; about 40 synthetic accounts in Atlas, to show paging.
       - **Security review: APPROVE** (4 Low, 4 Info). **Code review: CHANGES REQUESTED**, one test gap (CR-1, Medium: the list of anonymous endpoints misses short-circuited ones; none is wrongly open today).
-      - **Fix round 1 done**, rebased onto `main` (bf00194): all nine points; gitleaks clean, Semgrep 0 findings. Three file-link tests are skipped on Windows (rights) and should run on Linux CI. Full suite and both re-reviews running.
+      - **Fix round 1 done**, rebased onto `main` (bf00194): all nine points; gitleaks clean, Semgrep 0 findings. Three file-link tests are skipped on Windows (rights) and should run on Linux CI.
+      - **PR #32 open** (71b775f). Full .NET suite on bf00194 (lead): 1480 passed, 0 failed, 3 skipped. Re-reviews: security APPROVE, code APPROVE WITH NITS. **To check in the CI log:** the three file-link tests ran on Linux.
+      - Backlog, before the first Windows deployment: RR-1 (Low), the link check also refuses files optimised by Windows deduplication.
       - **Defect found with the larger demo data:** the account list sorts by bytes (`Écureuil` after `Zellige`). **Lead decision:** one language-neutral ICU order for every user, independent of the database locale. `database` works on branch `m1/sort-names`.
-      - Next: `devops` for the image, `deploy/compose.demo.yml` and `docs/runbooks/DEMO.md`.
+      - **Step 2 started:** `devops`, branch `m1/09a-demo-package` (worktree `m1-09a2`): image, `deploy/compose.demo.yml`, `docs/runbooks/DEMO.md`.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
