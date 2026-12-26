@@ -57,8 +57,8 @@ public static class ConnectEndpoints
 
     private const string GetRunEndpointName = "getSyncRun";
 
-    /// <summary>Time to read the record of a run that was stopped by its bound.</summary>
-    private static readonly TimeSpan ReadBackTimeout = TimeSpan.FromSeconds(10);
+    /// <summary>Time for each database step after the run: reading back a run stopped by its bound, and the audit row.</summary>
+    private static readonly TimeSpan AfterRunTimeout = TimeSpan.FromSeconds(10);
 
     public static IEndpointRouteBuilder MapConnectEndpoints(this IEndpointRouteBuilder api)
     {
@@ -94,8 +94,9 @@ public static class ConnectEndpoints
     /// Runs a sync now and answers 201 with its record, whatever its final status. Two transactions are at work:
     /// <list type="bullet">
     /// <item>the request's (owned by <c>WithIdempotentWrite</c>) stays open for the whole run and holds the user's
-    /// <see cref="StartedAction"/> audit row and the idempotency record. The row is written before the run, so a run never
-    /// starts unaudited, and a refused start rolls it back;</item>
+    /// <see cref="StartedAction"/> audit row and the idempotency record. The audit row is written after the run: written
+    /// before it, the open transaction would hold a lock on the audit table that the runner's own audit rows can end up
+    /// waiting for. A refused start writes none;</item>
     /// <item>the runner commits the run and its pages on its own connection.</item>
     /// </list>
     /// Nothing here uses <c>RequestAborted</c>: a client that disconnects does not stop the run. The run ends at
@@ -129,17 +130,6 @@ public static class ConnectEndpoints
         SyncRunResponse run;
         try
         {
-            await audit.AppendAsync(
-                    new AuditEntry(
-                        StartedAction,
-                        AuditOutcomes.Success,
-                        userId,
-                        http.User.Identity?.Name ?? userId.ToString("D"),
-                        companyId,
-                        AuditObjectType,
-                        runId.ToString("D")),
-                    bounded.Token)
-                .ConfigureAwait(false);
             var request = new SyncRunRequest(companyId, connectionId, objectType, userId) { RunId = runId };
             switch (await runner.RunAsync(request, bounded.Token).ConfigureAwait(false))
             {
@@ -163,7 +153,7 @@ public static class ConnectEndpoints
         catch (OperationCanceledException) when (bounded.IsCancellationRequested)
         {
             // The bound was reached. The runner has marked the run interrupted, unless it had not started one yet.
-            using var readBack = new CancellationTokenSource(ReadBackTimeout);
+            using var readBack = new CancellationTokenSource(AfterRunTimeout);
             if (await FindRunAsync(db, companyId, runId, readBack.Token).ConfigureAwait(false) is not { } interrupted)
             {
                 return ConnectProblems.SyncUnavailable(http);
@@ -171,6 +161,20 @@ public static class ConnectEndpoints
 
             run = interrupted;
         }
+
+        // Own token: the bound may already be reached, and the run that exists must still be audited.
+        using var auditing = new CancellationTokenSource(AfterRunTimeout);
+        await audit.AppendAsync(
+                new AuditEntry(
+                    StartedAction,
+                    AuditOutcomes.Success,
+                    userId,
+                    http.User.Identity?.Name ?? userId.ToString("D"),
+                    companyId,
+                    AuditObjectType,
+                    run.Id.ToString("D")),
+                auditing.Token)
+            .ConfigureAwait(false);
 
         var location = links.GetPathByName(http, GetRunEndpointName, new RouteValueDictionary { { "id", run.Id } })
             ?? throw new InvalidOperationException("No route for " + GetRunEndpointName + ".");
