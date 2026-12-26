@@ -365,6 +365,7 @@
       - Backlog, Low: search without case depends on the database locale (existing behaviour).
       - **Implemented** (41b76c8, 3b968a9, handover 4675922; not pushed). Implementer's run: full .NET suite 1399/1399, build and format clean, Semgrep 0 findings. Lead: gitleaks clean, no QA test line removed. Code and security reviews running.
       - **Reviews of 4675922:** security APPROVE (4 Low, 4 Info); code CHANGES REQUESTED for one test gap (CR-1, Medium: the special-letter rule is not pinned by a test), no defect in the product code. Fix round 1 running: `qa` in `d40`, the length bound before NFC on `m1/d40-fix1` (worktree `r-t05-code`), to be combined.
+      - **Fix round 1 combined at cf2ffab:** code re-review APPROVE; gitleaks clean; Semgrep 0 errors, 0 findings. Full .NET suite running (lead). QA's mutation check: with `lower()` instead of `casefold`, 8 tests fail.
       - **Lead decision, exception to ADR-0006:** the migration's NFC rewrite writes no audit event. Valid only while databases hold synthetic data.
       - **Gate, before real customer data:** if this migration ever runs on real data, export the rewritten ids first. A manual code correction needs a named approver, a condition on company and account, a checked row count and a record (actor, time, company, account, reason).
       - **Gate, before the first real ERP adapter:** length limit per value in `SyncRunner.RecordProblem`; check the ERP's codes for case variants.
@@ -375,7 +376,12 @@
       - **Code review of 7e22a6f:** CHANGES REQUESTED. CR-1 (Medium): with text of the other direction, the search text runs under the icon. CR-2: no test for the menu margin. The web rules match the server's. Fix round 1 running, with the small points CR-3 to CR-8.
       - Limit: with text doubled by a page style (not by the browser setting), source badges on phone cards are cut at 320 and 390 px.
       - To do: `docs/design/TOKENS.md` (two-row header, `2xs` breakpoint, three tokens); native review of the Arabic texts.
-    - **T09a** (worktree `m1-09a`, WIP 1a26885, base 983af4c): `backend` had written tests only; no host code yet. Continue from the T09 brief, then `devops` for the image, compose and runbook.
+    - **T09a step 1** (worktree `m1-09a`, 0812579, not pushed): the host serves the built web app. The path from sign-in to sign-out works in Chromium, Firefox and WebKit over `https://localhost`. Full suite once, before the last two changes: 1359 of 1360 pass, the failed test since corrected; to be run again on the final code.
+      - **Over plain HTTP it does not work:** antiforgery refuses to issue a token (500), and WebKit does not send the session cookie back. **Lead decision:** the demo uses HTTPS on `localhost` with a locally generated certificate; no check is relaxed.
+      - **Lead decisions for the demo data:** fixed ids for the mock ERP connections; about 40 synthetic accounts in Atlas, to show paging.
+      - **Security review: APPROVE** (4 Low, 4 Info). **Code review: CHANGES REQUESTED**, one test gap (CR-1, Medium: the list of anonymous endpoints misses short-circuited ones; none is wrongly open today). Fix round 1 running.
+      - Next: `devops` for the image, `deploy/compose.demo.yml` and `docs/runbooks/DEMO.md`.
+      - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
     - custom fields on customers, contacts, leads, opportunities and quotes are never cut;
