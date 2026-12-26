@@ -11,6 +11,17 @@
   - T04 and T05 briefs (writer contract, unit of work, guard, idempotency filter, problem contract).
 - Acceptance links: the HTTP parts of **AT-M1-11** and **AT-M1-19** (409 with the active run id, idempotent start, company scoping, `system:connect` audit visible through the API); **AT-M1-02** for the new endpoints.
 
+## Lead decisions (D-38, 2026-12-26; they override the text below where they differ)
+1. **Credential binding:** confirmed, `env:ALIAS_ERP_<connection id, 32 uppercase hex>_CREDENTIAL`. The seed and the demo runbook change with it.
+2. **Company scope of an HTTP run:** the runner is scoped per request and uses the request's company; `SetForSystemActor` is not used. Record-level audit rows still carry the actor `system:connect`.
+3. **Lock or statement timeout before the run row exists:** 503, slug `sync-unavailable`, messageKey `connect.sync.unavailable`, with `Retry-After`. No run is created and the idempotency filter does not store the response. QA adds a test.
+4. **`connect.sync_run.started` in the request's unit of work:** accepted as the brief specifies. Known limit: a host crash mid-run loses this row, so the user who started the run is not recorded; the run row and committed pages' audit rows remain. Put it in the handover and to the security reviewer.
+5. **Names chosen by QA:** confirmed (`connect.sync_run`, the `Connect:*` configuration keys, `deadLettered` = `records_failed`, `unchanged` = `records_skipped`).
+6. **Unpinned details:** a non-UUID `connectionId` gives 400 `validation.malformed_body`, as in T05. The connection list uses the T05 default page size and sorts by display name, then id.
+7. **Wire keys are dotted snake_case (D-34)**, for example `connect.sync.already_running`. Validation errors use the list form (D-37).
+8. ADR-0014 is accepted (D-30), so item 7 is in scope, including the rename.
+9. The branch is `m1/06b-connect-api`. The lead pushes.
+
 ## Dependencies
 - T03 (policies, company context), T04 (writer, unit of work, guard, `IConnectAuditPort` implementation if it landed there; otherwise it lands here, as T04 item 7), T05 (idempotency endpoint filter, problem helpers, OpenAPI document), T06a merged (runtime, mock, CRM port).
 - **ADR-0014 approval is needed for item 7 only** (the host references the renamed mock adapter). Without it, items 1–6 and 8 still ship: the tests register the mock from the test project with `ConfigureTestServices`. The live demo sync waits for the approval.

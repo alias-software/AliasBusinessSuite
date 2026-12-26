@@ -298,6 +298,11 @@
     - QA's pinned details (validation keys, idempotency, OpenAPI, policy guard) are confirmed;
     - backend updates the server keys in the web `contract.ts`.
   - T05 backend implementation and T06b tests-first (QA) dispatched. T06b runs filtered tests only, to avoid port exhaustion.
+  - **CI on `main` for b99faaa (#24): success.**
+  - **T06b tests-first done** (QA, 6 commits on `m1/06b-connect-api`, head 288eb26, local only). Build 0 warnings, format clean. Filtered runs: Connect integration 128 total, 58 passed, 70 failed (feature missing); the 54 existing Connect tests pass; Connect.Tests 45/49; Architecture 15/19; SeederTests 22/23. Not run: full suite, `scripts/ci`, Semgrep, gitleaks.
+    - Limit: most new HTTP tests stop at the first 403 (route not mapped), so their later assertions have never run. Test defects go back to QA; the implementer does not edit them.
+    - Lead reviewed the edits to existing tests (`SyncRunTests`, `SyncSafetyTests`, `SeederTests`, `DependencyRules*`): they follow ADR-0014 and the real audit JSON; none is a weakening. `ConnectHarness.cs` goes to the code reviewer.
+  - **D-38 (lead), answers to QA's T06b questions:** see "Lead decisions" in the T06b brief. Implementation starts after T05 merges.
 - **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
   1. **Lows go to the backlog.**
      - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
