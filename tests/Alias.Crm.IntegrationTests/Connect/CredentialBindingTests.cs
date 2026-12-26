@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Alias.Connect.Adapters.Mock;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
 
@@ -33,6 +34,14 @@ public sealed class CredentialBindingTests
                 var sibling = await s.ConnectionAsync();
                 variable = T06bContract.CredentialVariable(sibling);
                 Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(sibling)).Run)); // the value is usable by its owner
+
+                // New ERP codes: the accounts just created hold the old ones, which would refuse every record of the final
+                // run (conflict:code) and say nothing about the credential.
+                foreach (var customer in s.Erp.Customers)
+                {
+                    s.Erp.Change(customer.ExternalId, MockErp.Fields.Code, "F5-" + customer.ExternalId, customer.ChangedAt);
+                }
+
                 break;
             case "other company":
                 var companyB = await TestData.CompanyAsync(_db.App());
@@ -61,6 +70,8 @@ public sealed class CredentialBindingTests
 
         // Its own reference still works.
         await s.SetReferenceAsync(connection, T06bContract.CredentialReference(connection));
-        Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection)).Run));
+        var (own, _) = await s.RunOkAsync(connection);
+        Assert.Equal("succeeded", T06b.Status(own));
+        Assert.Equal(s.Erp.Customers.Count, T06b.Counter(own, "created"));
     }
 }

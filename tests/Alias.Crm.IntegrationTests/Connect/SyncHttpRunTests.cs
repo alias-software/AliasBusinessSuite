@@ -142,13 +142,19 @@ public sealed class SyncHttpRunTests
         {
             await s.WaitForErpCallAsync(1, request);
             await browser.CancelAsync();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+
+            // The server knows that the client is gone while the ERP call is still held, so the rest of the run is done
+            // without a client.
+            await s.ClientGone.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.Equal("running", Assert.Single(await s.RunsAsync(connection)).Status);
         }
         finally
         {
             hold.TrySetResult();
         }
 
+        // The in-memory server ends the cancelled call only when the server has finished: await it after the release.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
         var run = await WaitForEndAsync(s, connection);
         Assert.Equal("succeeded", run.Status);
         Assert.Equal(s.Erp.Customers.Count, run.Created);

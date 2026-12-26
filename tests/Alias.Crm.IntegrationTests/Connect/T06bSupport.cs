@@ -6,6 +6,8 @@ using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -43,6 +45,9 @@ internal sealed class T06bSession : IAsyncDisposable
     public Guid Company => Data.CompanyId;
 
     public MockErp Erp => Data.Erp;
+
+    /// <summary>Completes when the server sees that the client of a start request is gone.</summary>
+    public Task ClientGone => Host.Services.GetRequiredService<ClientGoneSignal>().Seen;
 
     /// <summary>Everything the host logged.</summary>
     public CapturingLoggerProvider Logs => Data.Logs;
@@ -166,6 +171,29 @@ internal sealed class T06bSession : IAsyncDisposable
     }
 }
 
+/// <summary>
+/// Reports <c>RequestAborted</c> of a start request. A disconnect test needs it: without it, a cancellation that never reached
+/// the server would look like a run that survives a disconnect.
+/// </summary>
+internal sealed class ClientGoneSignal : IStartupFilter
+{
+    private readonly TaskCompletionSource _seen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task Seen => _seen.Task;
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use(async (context, pipeline) =>
+        {
+            using var registration = context.Request.Path == T06bContract.SyncRuns && HttpMethod.Post.Method == context.Request.Method
+                ? context.RequestAborted.Register(() => _seen.TrySetResult())
+                : default;
+            await pipeline(context);
+        });
+        next(app);
+    };
+}
+
 /// <summary>Requests and assertions shared by the T06b tests.</summary>
 internal static class T06b
 {
@@ -199,6 +227,8 @@ internal static class T06b
             {
                 services.AddSingleton<IErpAdapter>(new MockErpAdapter(data.Erp));
                 services.AddSingleton<ILoggerProvider>(data.Logs);
+                services.AddSingleton<ClientGoneSignal>();
+                services.AddSingleton<IStartupFilter>(sp => sp.GetRequiredService<ClientGoneSignal>());
             },
             all);
     }
