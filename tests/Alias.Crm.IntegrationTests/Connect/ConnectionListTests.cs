@@ -30,7 +30,7 @@ public sealed class ConnectionListTests
         T06b.AssertExactProperties(root, T06bContract.ListFields);
         Assert.Equal(2, root.GetProperty("totalCount").GetInt32());
         Assert.Equal(1, root.GetProperty("page").GetInt32());
-        Assert.InRange(root.GetProperty("pageSize").GetInt32(), 1, 100);
+        Assert.Equal(T06bContract.DefaultPageSize, root.GetProperty("pageSize").GetInt32());
         var items = root.GetProperty("items").EnumerateArray().ToDictionary(T06b.Id);
         Assert.Equal(new[] { enabled, disabled }.Order(), items.Keys.Order());
         Assert.All(items.Values, i => T06b.AssertExactProperties(i, T06bContract.ConnectionFields));
@@ -73,6 +73,56 @@ public sealed class ConnectionListTests
         }
 
         Assert.Equal(ids.Order(), seen.Order());
+    }
+
+    [Fact(DisplayName = "AT-M1-19 HTTP the connection list is ordered by display name, then id, across pages")]
+    public async Task ListIsOrderedByDisplayNameThenId()
+    {
+        await using var s = await T06bSession.StartAsync(_db);
+
+        // Created out of order; three share a name. The names sort the same way under every collation.
+        var last = await s.ConnectionAsync(displayName: "ERP Zagora");
+        var ties = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            ties.Add(await s.ConnectionAsync(displayName: "ERP Meknes"));
+        }
+
+        var first = await s.ConnectionAsync(displayName: "ERP Agadir");
+
+        // The text form of a UUID sorts like PostgreSQL's uuid type.
+        var expected = new List<Guid>();
+        expected.Add(first);
+        expected.AddRange(ties.OrderBy(id => id.ToString("N"), StringComparer.Ordinal));
+        expected.Add(last);
+
+        var seen = new List<Guid>();
+        foreach (var page in new[] { 1, 2, 3 })
+        {
+            using var response = await s.Client.SendAsync(
+                HttpMethod.Get, $"{T06bContract.Connections}?page={page}&pageSize=2", company: s.Company);
+            using var json = await Api.AssertOkJsonAsync(response);
+            seen.AddRange(json.RootElement.GetProperty("items").EnumerateArray().Select(T06b.Id));
+        }
+
+        Assert.Equal(expected, seen);
+    }
+
+    [Fact(DisplayName = "AT-M1-19 HTTP the connection list returns the default page size when none is given")]
+    public async Task DefaultPageSizeApplies()
+    {
+        await using var s = await T06bSession.StartAsync(_db);
+        for (var i = 0; i <= T06bContract.DefaultPageSize; i++)
+        {
+            await s.ConnectionAsync();
+        }
+
+        using var response = await s.Client.SendAsync(HttpMethod.Get, T06bContract.Connections, company: s.Company);
+
+        using var json = await Api.AssertOkJsonAsync(response);
+        Assert.Equal(T06bContract.DefaultPageSize, json.RootElement.GetProperty("pageSize").GetInt32());
+        Assert.Equal(T06bContract.DefaultPageSize, json.RootElement.GetProperty("items").GetArrayLength());
+        Assert.Equal(T06bContract.DefaultPageSize + 1, json.RootElement.GetProperty("totalCount").GetInt32());
     }
 
     [Theory(DisplayName = "AT-M1-19 HTTP an out-of-range page or pageSize of the connection list is 400 validation-failed in the list form")]

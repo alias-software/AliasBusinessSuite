@@ -213,21 +213,18 @@ public sealed class SyncHttpRunTests
     }
 
     [Theory(DisplayName = "AT-M1-11 HTTP a malformed start body is a 400 validation-failed problem and starts nothing")]
-    [InlineData("{\"connectionId\":", true)]
-    [InlineData("[]", true)]
-    [InlineData("{\"connectionId\":\"pas-un-uuid\",\"object\":\"customers\"}", false)]
-    [InlineData("{\"connectionId\":42,\"object\":\"customers\"}", false)]
-    public async Task MalformedBodyIs400(string json, bool messageKeyPinned)
+    [InlineData("{\"connectionId\":")]
+    [InlineData("[]")]
+    [InlineData("{\"connectionId\":\"pas-un-uuid\",\"object\":\"customers\"}")]
+    [InlineData("{\"connectionId\":42,\"object\":\"customers\"}")]
+    public async Task MalformedBodyIs400(string json)
     {
         await using var s = await T06bSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
 
         using var response = await T06b.PostRawAsync(s, json, null, TestContext.Current.CancellationToken);
 
-        using var problem = messageKeyPinned
-            ? await Api.AssertProblemAsync(response, T06bContract.Problems.MalformedBody)
-            : await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
-        Assert.Equal(T06bContract.Problems.ValidationFailed.Type, problem.RootElement.GetProperty("type").GetString());
+        using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.MalformedBody);
         await AssertNothingStartedAsync(s, connection);
     }
 
