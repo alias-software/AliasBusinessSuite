@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -73,6 +74,19 @@ public static class UnicodeText
         return false;
     }
 
+    /// <summary>
+    /// Unicode NFC, as PostgreSQL <c>normalize()</c>; never throws. A value with an unpaired surrogate has no NFC and comes back
+    /// unchanged, for <see cref="HasControlOrInvalidCharacter"/> to refuse. .NET also refuses the noncharacter U+FFFE, which
+    /// PostgreSQL accepts and which combines with nothing: the text around it is normalised.
+    /// </summary>
+    public static string ToNfc(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return HasUnpairedSurrogate(value)
+            ? value
+            : string.Join('\uFFFE', value.Split('\uFFFE').Select(static part => part.Normalize(NormalizationForm.FormC)));
+    }
+
     /// <summary>Removes the bidirectional controls (U+200E, U+200F, U+061C, U+202A to U+202E, U+2066 to U+2069).</summary>
     public static string RemoveBidiControls(string value)
     {
@@ -88,6 +102,21 @@ public static class UnicodeText
     {
         ArgumentNullException.ThrowIfNull(value);
         return value.EnumerateRunes().Any(static rune => !IsInvisible(rune));
+    }
+
+    private static bool HasUnpairedSurrogate(string value)
+    {
+        for (var rest = value.AsSpan(); !rest.IsEmpty;)
+        {
+            if (Rune.DecodeFromUtf16(rest, out _, out var length) != OperationStatus.Done)
+            {
+                return true;
+            }
+
+            rest = rest[length..];
+        }
+
+        return false;
     }
 
     private static bool IsBidiControl(char c) =>
