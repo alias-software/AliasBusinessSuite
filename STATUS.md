@@ -270,6 +270,22 @@
     3. Re-run the reviews to completion in the r-t04-* worktrees.
     4. Open the T04 PR, then the owner decisions.
 
+- **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
+  1. **Lows go to the backlog.**
+     - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
+     - Only must-fix findings trigger another fix round. Follow-ups go to a tracked backlog with an owner task.
+  2. **One re-review pass.** After a fix round, re-reviews check the must-fix items plus a regression check. They do not re-audit the whole diff.
+  3. **The lead triages automated scan findings.** Implementers do not redesign on plugin scan output; the lead decides. T04 lost about a day to three flood-control redesigns.
+  4. **M1 pitfalls checklist** handed to every implementer and reviewer: company scope and guard, audit and redaction, Semgrep-unparseable C#, gitleaks-safe test values, D-34 keys, rune-safe text, lock-file refresh after rebase.
+  5. **CRUD module template** from Accounts (T05 API plus T08 UI): entity, permissions, company scope, audit, idempotency, list/detail/drawer, and tests. Contacts, leads, tasks and activities start from it.
+  6. **Design packs batched.** One design pack for all remaining CRM V1 features (feature-design skill), validated by the owner in one sitting in early January, instead of feature by feature.
+  7. **Parallel tracks after M1.** Three feature tracks, each in its own worktree with its own reviewer worktrees.
+     - Migrations stay serialised through the database agent; one migration per track, merged in order.
+  8. **Owner side (requested, not imposed):**
+     - enable "auto-merge when green" on PRs, or merge once a day at a fixed time;
+     - when pausing, let running agents finish their current step.
+  - **Estimate:** full CRM V1 scope around end of February 2027 for the pilot gate, if parallel tracks hold and owner validation and merges keep pace. Not guaranteed. Reviewed weekly; slips are recorded with their cause.
+
 ### 2026-12-22 — resumed; usage guard removed; PR #15 unblocked
 - **Owner decisions (2026-12-22):**
   - The usage guard is removed: the `usage-guard.mjs` PreToolUse entry was taken out of `.claude/settings.json` and the session-start notice updated. The script and its self-tests stay in the repository; the status-line usage display stays.
