@@ -9,7 +9,6 @@ using Alias.Crm.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace Alias.Crm.IntegrationTests.Database;
 
@@ -139,7 +138,7 @@ public sealed class AccountNameOrderTests
 
         // The query the endpoint really sent, company filter included; no planner setting is changed.
         var query = Assert.Single(capture.Queries);
-        var plan = await ExplainAsync(app, query);
+        var plan = await query.ExplainAsync(app);
 
         TestContext.Current.TestOutputHelper?.WriteLine(query.Sql + "\n" + plan);
         Assert.Contains("ix_accounts_company_id_name_id", plan, StringComparison.Ordinal);
@@ -175,27 +174,6 @@ public sealed class AccountNameOrderTests
         page.RootElement.GetProperty("items").EnumerateArray()
             .Select(i => (i.GetProperty("id").GetGuid(), i.GetProperty("name").GetString()!))
             .ToList();
-
-    private static async Task<string> ExplainAsync(string app, CapturedQuery query)
-    {
-        await using var connection = new NpgsqlConnection(app);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN " + query.Sql;
-        foreach (var parameter in query.Parameters)
-        {
-            command.Parameters.Add(parameter);
-        }
-
-        var plan = new List<string>();
-        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
-        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
-        {
-            plan.Add(reader.GetString(0));
-        }
-
-        return string.Join('\n', plan);
-    }
 
     /// <summary>A signed-in sales representative of a new company, on a host of this database.</summary>
     private static async Task<T05Session> SessionAsync(string app, Action<IServiceCollection>? testServices = null)
@@ -251,8 +229,6 @@ public sealed class AccountNameOrderTests
         await ModuleMigrator.MigrateAsync(_db.Migrator(database), CrmDatabase.Modules, cancellationToken);
     }
 
-    private sealed record CapturedQuery(string Sql, IReadOnlyList<NpgsqlParameter> Parameters);
-
     /// <summary>Keeps the ordered queries of the CRM context.</summary>
     private sealed class ListQueryCapture : DbCommandInterceptor
     {
@@ -267,9 +243,7 @@ public sealed class AccountNameOrderTests
             ArgumentNullException.ThrowIfNull(command);
             if (command.CommandText.Contains("ORDER BY", StringComparison.Ordinal))
             {
-                Queries.Enqueue(new CapturedQuery(
-                    command.CommandText,
-                    command.Parameters.Cast<NpgsqlParameter>().Select(p => p.Clone()).ToList()));
+                Queries.Enqueue(CapturedQuery.From(command));
             }
 
             return ValueTask.FromResult(result);
