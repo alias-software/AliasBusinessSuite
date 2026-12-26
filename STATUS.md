@@ -356,8 +356,8 @@
     - **O-20 (decided, D-46):** custom fields on quote lines come after V1.
     - **O-21 (decided, D-46):** cuts, if needed, start with global search, then custom fields on tasks and activities, then custom fields in CSV.
     - **Size, in accounts modules:** whole CRM V1 13.75 -> 15.5; demo on synthetic data 11.5 -> 13.25. The end of February is less likely again.
-  - **PAUSED by the owner, 2026-12-26.** The three agents were stopped in the middle of their work, so nothing below is finished, reviewed or verified by the lead. WIP is committed locally, not pushed. To resume:
-    - **PR #29** (custom fields design): the owner enabled auto-merge; the check was still running at the pause. Confirm the merge.
+  - **Paused, then resumed by the owner, 2026-12-26.** The three agents continue from the WIP commits below (local, not pushed). Nothing below is finished or reviewed yet:
+    - **PR #29** (custom fields design): **merged** (22c38ba), CI green.
     - **D-40** (worktree `d40`, WIP 2f3d959, base e7257e7): `qa` was writing the acceptance tests first. Finish and check them, squash the WIP, rebase with `git rebase --onto origin/main e7257e7`, then `database` writes the migration.
     - **T09b** (worktree `m1-09b`, ffbbaf8, base e7257e7, tree clean): `frontend-ui` had committed the items up to text direction and menus. Compare with the T09 brief, finish the rest, run the web checks, then code review, the same rebase, PR.
     - **T09a** (worktree `m1-09a`, WIP 1a26885, base 983af4c): `backend` had written tests only; no host code yet. Continue from the T09 brief, then `devops` for the image, compose and runbook.
