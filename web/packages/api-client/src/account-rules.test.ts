@@ -26,9 +26,9 @@ describe("account rules (M1 §3)", () => {
   it.each([
     ["", "validation.required", undefined],
     ["   ", "validation.required", undefined],
-    ["A", "validation.minLength", { min: 2 }],
-    [" A ", "validation.minLength", { min: 2 }],
-    ["x".repeat(201), "validation.maxLength", { max: 200 }],
+    ["A", "validation.min_length", { min: 2 }],
+    [" A ", "validation.min_length", { min: 2 }],
+    ["x".repeat(201), "validation.max_length", { max: 200 }],
   ])("name %j → %s", (name, messageKey, params) => {
     expect(errorsOf({ name })).toEqual([
       { field: "name", messageKey, ...(params ? { params } : {}) },
@@ -43,7 +43,7 @@ describe("account rules (M1 §3)", () => {
   it("limits the code to 30 characters", () => {
     expect(errorsOf({ code: "C".repeat(30) })).toEqual([]);
     expect(errorsOf({ code: "C".repeat(31) })).toEqual([
-      { field: "code", messageKey: "validation.maxLength", params: { max: 30 } },
+      { field: "code", messageKey: "validation.max_length", params: { max: 30 } },
     ]);
   });
 
@@ -78,21 +78,21 @@ describe("account rules (M1 §3)", () => {
     expect(longest).toHaveLength(254);
     expect(errorsOf({ email: longest })).toEqual([]);
     expect(errorsOf({ email: `a${longest}` })).toEqual([
-      { field: "email", messageKey: "validation.maxLength", params: { max: 254 } },
+      { field: "email", messageKey: "validation.max_length", params: { max: 254 } },
     ]);
   });
 
   it("limits the phone to 30 and the city to 100 characters", () => {
     expect(errorsOf({ phone: "1".repeat(30), city: "c".repeat(100) })).toEqual([]);
     expect(errorsOf({ phone: "1".repeat(31), city: "c".repeat(101) })).toEqual([
-      { field: "phone", messageKey: "validation.maxLength", params: { max: 30 } },
-      { field: "city", messageKey: "validation.maxLength", params: { max: 100 } },
+      { field: "phone", messageKey: "validation.max_length", params: { max: 30 } },
+      { field: "city", messageKey: "validation.max_length", params: { max: 100 } },
     ]);
   });
 
   it.each(["", "ma", "XX", "MAR", "FX"])("rejects the country code %j", (countryCode) => {
     expect(errorsOf({ countryCode })).toEqual([
-      { field: "countryCode", messageKey: "validation.countryCode" },
+      { field: "countryCode", messageKey: "validation.country_code" },
     ]);
   });
 

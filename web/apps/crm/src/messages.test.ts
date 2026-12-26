@@ -7,12 +7,12 @@ import { toFieldError } from "./messages";
 describe("toFieldError", () => {
   it("passes a numeric bound as the plural count", () => {
     expect(
-      toFieldError({ field: "name", messageKey: "validation.minLength", params: { min: 2 } }),
+      toFieldError({ field: "name", messageKey: "validation.min_length", params: { min: 2 } }),
     ).toEqual({ key: "validation.minLength", values: { min: 2, count: 2 } });
     expect(
       toFieldError({
         field: "code",
-        messageKey: "validation.maxLength",
+        messageKey: "validation.max_length",
         params: { max: 30, extra: "x" },
       }),
     ).toEqual({ key: "validation.maxLength", values: { max: 30, count: 30 } });
@@ -20,19 +20,23 @@ describe("toFieldError", () => {
 
   it("converts a finite numeric string bound to a number", () => {
     expect(
-      toFieldError({ field: "name", messageKey: "validation.minLength", params: { min: "2" } }),
+      toFieldError({ field: "name", messageKey: "validation.min_length", params: { min: "2" } }),
     ).toEqual({ key: "validation.minLength", values: { min: 2, count: 2 } });
     expect(
-      toFieldError({ field: "city", messageKey: "validation.maxLength", params: { max: " 100 " } }),
+      toFieldError({
+        field: "city",
+        messageKey: "validation.max_length",
+        params: { max: " 100 " },
+      }),
     ).toEqual({ key: "validation.maxLength", values: { max: 100, count: 100 } });
   });
 
   it("accepts zero as a bound (N-3)", () => {
     expect(
-      toFieldError({ field: "code", messageKey: "validation.maxLength", params: { max: "0" } }),
+      toFieldError({ field: "code", messageKey: "validation.max_length", params: { max: "0" } }),
     ).toEqual({ key: "validation.maxLength", values: { max: 0, count: 0 } });
     expect(
-      toFieldError({ field: "code", messageKey: "validation.minLength", params: { min: 0 } }),
+      toFieldError({ field: "code", messageKey: "validation.min_length", params: { min: 0 } }),
     ).toEqual({ key: "validation.minLength", values: { min: 0, count: 0 } });
   });
 
@@ -57,7 +61,7 @@ describe("toFieldError", () => {
     expect(
       toFieldError({
         field: "name",
-        messageKey: "validation.minLength",
+        messageKey: "validation.min_length",
         ...(params ? { params } : {}),
       }),
     ).toEqual({ key: "validation.invalid" });
@@ -79,7 +83,7 @@ describe("toFieldError", () => {
     for (const params of [undefined, { min: "x" }, { min: "2" }]) {
       const error = toFieldError({
         field: "name",
-        messageKey: "validation.minLength",
+        messageKey: "validation.min_length",
         ...(params ? { params } : {}),
       });
       const text = i18n.t(error.key, { ns: "common", ...error.values });

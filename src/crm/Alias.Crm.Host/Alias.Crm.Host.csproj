@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Alias.Crm\Alias.Crm.csproj" />
     <ProjectReference Include="..\..\core\Alias.Core.AspNetCore\Alias.Core.AspNetCore.csproj" />
     <ProjectReference Include="..\..\connect\Alias.Connect.Runtime\Alias.Connect.Runtime.csproj" />

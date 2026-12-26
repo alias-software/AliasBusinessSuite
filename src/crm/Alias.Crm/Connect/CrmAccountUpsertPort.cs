@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Text.RegularExpressions;
 using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Profiles;
 using Alias.Crm.Accounts;
@@ -15,18 +14,16 @@ namespace Alias.Crm.Connect;
 /// metadata (<c>source = erp</c>, UTC times, no user), audited as <c>system:connect</c> through
 /// <see cref="IConnectAuditPort"/> in the same transaction. ALIAS-owned fields are set when an account is created and
 /// never overwritten afterwards; ERP-owned fields always take the ERP value (a local edit is overwritten and the change is
-/// audited with before/after). ERP data is untrusted: it is validated with the M1 §3 rules (D-10) before any write.
-/// Minimal by design — the CRM accounts API and its validation are T05.
+/// audited with before/after). ERP data is untrusted: it is normalised and validated with <see cref="AccountRules"/>, the same
+/// rules as the accounts API, before any write.
 /// </summary>
-public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
+public sealed class CrmAccountUpsertPort : IAccountUpsertPort
 {
     public const string AuditObjectType = "crm.account";
 
     public const string CreatedAction = "crm.account.created";
 
     public const string UpdatedAction = "crm.account.updated";
-
-    private const string DefaultCountry = "MA";
 
     private readonly IConnectAuditPort _audit;
     private readonly TimeProvider _time;
@@ -74,11 +71,10 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
         var changes = new Dictionary<string, AuditFieldChange>(StringComparer.Ordinal);
         foreach (var (field, value) in values)
         {
-            var applied = field == AccountField.CountryCode ? value.Value ?? DefaultCountry : value.Value;
-            Set(account, field, applied);
-            if (applied is not null)
+            Set(account, field, value.Value);
+            if (value.Value is not null)
             {
-                changes[AuditName(field)] = new AuditFieldChange(null, applied);
+                changes[AuditName(field)] = new AuditFieldChange(null, value.Value);
             }
         }
 
@@ -132,7 +128,7 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
             }
 
             var before = Get(account, field);
-            var after = field == AccountField.CountryCode ? value.Value ?? DefaultCountry : value.Value;
+            var after = value.Value;
             if (!string.Equals(before, after, StringComparison.Ordinal))
             {
                 Set(account, field, after);
@@ -169,75 +165,55 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
     private static ConnectAuditRecord Audit(AccountUpsertRequest request, string action, Guid accountId, Dictionary<string, AuditFieldChange> changes) =>
         new(request.CompanyId, action, AuditObjectType, accountId, request.SyncRunId.ToString(), changes);
 
-    /// <summary>Trims values, maps blanks to null and upper-cases the country code; the last value of a field wins.</summary>
+    /// <summary>Normalises every value with <see cref="AccountRules"/>; the last value of a field wins.</summary>
     private static Dictionary<AccountField, AccountFieldValue> Normalize(IReadOnlyList<AccountFieldValue> fields)
     {
         var values = new Dictionary<AccountField, AccountFieldValue>();
         foreach (var field in fields)
         {
-            var value = string.IsNullOrWhiteSpace(field.Value) ? null : field.Value.Trim();
-            if (field.Field == AccountField.CountryCode)
+            var value = field.Field switch
             {
-                value = value?.ToUpperInvariant();
-            }
-
+                AccountField.CountryCode => AccountRules.NormalizeCountry(field.Value),
+                AccountField.Phone => AccountRules.NormalizePhone(field.Value),
+                _ => AccountRules.NormalizeText(field.Value),
+            };
             values[field.Field] = field with { Value = value };
         }
 
         return values;
     }
 
-    /// <summary>
-    /// M1 §3 (D-10) account rules; returns a value-free reason code or null. Lengths are counted as PostgreSQL counts
-    /// them (<c>char_length</c>, <c>varchar(n)</c>: code points), not in UTF-16 units, so a character outside the Basic
-    /// Multilingual Plane can never pass here and then fail a database check (review round 4, L-B).
-    /// </summary>
+    /// <summary>The first broken account rule as a value-free reason code, or null.</summary>
     private static string? Validate(Account account)
     {
-        if (TextLength(account.Name) is var nameLength and (< 2 or > 200))
-        {
-            return nameLength == 0 ? "invalid:name:required" : "invalid:name:length";
-        }
-
-        if (account.Code is not null && TextLength(account.Code) > 30)
-        {
-            return "invalid:code:length";
-        }
-
-        if (account.Ice is not null && !IcePattern().IsMatch(account.Ice))
-        {
-            return "invalid:ice:format";
-        }
-
-        if (account.Email is not null && (TextLength(account.Email) > 254 || !EmailPattern().IsMatch(account.Email)))
-        {
-            return "invalid:email:format";
-        }
-
-        if (account.Phone is not null && TextLength(account.Phone) > 30)
-        {
-            return "invalid:phone:length";
-        }
-
-        if (account.City is not null && TextLength(account.City) > 100)
-        {
-            return "invalid:city:length";
-        }
-
-        return CountryPattern().IsMatch(account.CountryCode) ? null : "invalid:country_code:format";
+        var violations = AccountRules.Validate(new AccountInput(
+            account.Name,
+            account.Code,
+            account.Ice,
+            account.Email,
+            account.Phone,
+            account.City,
+            account.CountryCode));
+        return violations.Count == 0 ? null : ReasonCode(violations[0]);
     }
 
-    /// <summary>The number of Unicode scalar values (an unpaired surrogate counts as one), as PostgreSQL counts characters.</summary>
-    private static int TextLength(string value)
+    /// <summary>
+    /// The port's reason codes, stored in dead letters and unchanged by the shared rules: <c>invalid:&lt;field&gt;:&lt;rule&gt;</c>.
+    /// Fields with a format (ICE, e-mail, country) report every failure as <c>format</c>; a control or format character in another
+    /// field uses the runtime's own code for it.
+    /// </summary>
+    private static string ReasonCode(AccountRuleViolation violation) => violation.Field switch
     {
-        var count = 0;
-        foreach (var _ in value.EnumerateRunes())
+        "ice" => "invalid:ice:format",
+        "email" => "invalid:email:format",
+        "countryCode" => "invalid:country_code:format",
+        _ => violation.Rule switch
         {
-            count++;
-        }
-
-        return count;
-    }
+            AccountRule.InvalidCharacters => "invalid:control-character",
+            AccountRule.Required => "invalid:" + violation.Field + ":required",
+            _ => "invalid:" + violation.Field + ":length",
+        },
+    };
 
     private static string? Get(Account account, AccountField field) => field switch
     {
@@ -274,7 +250,7 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
                 account.City = value;
                 break;
             case AccountField.CountryCode:
-                account.CountryCode = value ?? DefaultCountry;
+                account.CountryCode = AccountRules.NormalizeCountry(value);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(field));
@@ -293,13 +269,4 @@ public sealed partial class CrmAccountUpsertPort : IAccountUpsertPort
         AccountField.CountryCode => "country_code",
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
-
-    [GeneratedRegex("^[0-9]{15}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex IcePattern();
-
-    [GeneratedRegex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex EmailPattern();
-
-    [GeneratedRegex("^[A-Z]{2}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex CountryPattern();
 }

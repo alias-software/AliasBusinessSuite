@@ -1,11 +1,15 @@
+using System.Text.Json.Serialization;
 using Alias.Core.Companies;
 
 namespace Alias.Crm.Accounts;
 
-/// <summary>Origin of an account (M1 §3, D-10).</summary>
+/// <summary>Origin of an account (M1 §3, D-10); the member names are the wire values.</summary>
 public enum AccountSource
 {
+    [JsonStringEnumMemberName("manual")]
     Manual,
+
+    [JsonStringEnumMemberName("erp")]
     Erp,
 }
 

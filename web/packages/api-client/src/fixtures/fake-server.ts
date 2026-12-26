@@ -251,7 +251,7 @@ export const fakeProblemMessageKeys = {
   routeNotFound: "error.not_found",
   methodNotAllowed: "error.method_not_allowed",
   // T05 assumptions
-  validationFailed: "request.validation_failed",
+  validationFailed: "validation.failed",
   duplicateCode: "crm.accounts.code_duplicate",
   idempotencyKeyReused: "idempotency.key_reused",
 } as const;

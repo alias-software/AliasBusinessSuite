@@ -132,7 +132,7 @@ describe("fake CRM API (dev/test only)", () => {
     const duplicate = await failure(client.createAccount(body, { idempotencyKey: "key-2" }));
     expect(duplicate.kind).toBe("conflict");
     expect(duplicate.fieldErrors).toEqual([
-      { field: "code", messageKey: "crm.accounts.codeDuplicate" },
+      { field: "code", messageKey: "crm.accounts.code_duplicate" },
     ]);
   });
 
@@ -434,8 +434,8 @@ describe("fake CRM API — T03 problem contract", () => {
     expect(answers.map((answer) => [answer.status, answer.type, answer.messageKey])).toEqual([
       [409, "/problems/duplicate-code", "crm.accounts.code_duplicate"],
       [422, "/problems/idempotency-key-reused", "idempotency.key_reused"],
-      [400, "/problems/validation-failed", "request.validation_failed"],
-      [400, "/problems/validation-failed", "request.validation_failed"],
+      [400, "/problems/validation-failed", "validation.failed"],
+      [400, "/problems/validation-failed", "validation.failed"],
       [404, "/problems/not-found", "resource.not_found"],
       [403, "/problems/forbidden", "auth.forbidden"],
     ]);

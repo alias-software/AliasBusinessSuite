@@ -18,6 +18,9 @@ public sealed class CrmDbContext : DbContext
 
     public const string MigrationsHistoryTable = "__ef_migrations_crm";
 
+    /// <summary>Unique index on (company, code): names the constraint of a duplicate-code violation.</summary>
+    public const string AccountCodeIndex = "ux_accounts_company_id_code";
+
     private static readonly ValueConverter<AccountSource, string> AccountSourceConverter = new(
         source => source == AccountSource.Erp ? "erp" : "manual",
         value => value == "erp" ? AccountSource.Erp : AccountSource.Manual);
@@ -81,7 +84,7 @@ public sealed class CrmDbContext : DbContext
             account.HasIndex(a => new { a.CompanyId, a.Code })
                 .IsUnique()
                 .HasFilter("code IS NOT NULL")
-                .HasDatabaseName("ux_accounts_company_id_code");
+                .HasDatabaseName(AccountCodeIndex);
             account.HasIndex(a => new { a.CompanyId, a.Name });
         });
     }

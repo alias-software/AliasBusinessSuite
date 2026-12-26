@@ -17,7 +17,12 @@ public static class UserSessionEndpoints
     public static IEndpointRouteBuilder MapAliasUserSessionEndpoints(this IEndpointRouteBuilder api)
     {
         ArgumentNullException.ThrowIfNull(api);
-        api.MapPost("/core/users/{id:guid}/revoke-sessions", RevokeSessionsAsync).RequireAuthorization(CorePermissions.UsersManage);
+        api.MapPost("/core/users/{id:guid}/revoke-sessions", RevokeSessionsAsync)
+            .RequireAuthorization(CorePermissions.UsersManage)
+            .WithName("revokeUserSessions")
+            .WithTags("Users")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return api;
     }
 

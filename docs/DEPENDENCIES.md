@@ -250,3 +250,14 @@ Médina restyle (D-26, 2026-12-05): **no new package.** `@alias/crm` now declare
 ### 7.11 T04 — audit service, audit read API, company guard, unit of work (2026-12-22, branch `m1/04-audit`)
 
 **No new package.** T04 uses only the .NET 10 shared frameworks and packages already recorded: `System.Threading.RateLimiting` (`FixedWindowRateLimiter`, BCL, denial flood control), `System.Text.Json` (`Utf8JsonWriter`, `changes` serialisation), `Microsoft.Extensions.Options` configuration binding and `IExceptionHandler` (ASP.NET Core shared framework), EF Core interceptors and options extensions (`Microsoft.EntityFrameworkCore.Relational`, §7.6) and `NpgsqlDataSource` (Npgsql, §7.6, already a transitive dependency of the EF provider). No `Directory.Packages.props` or lock-file change; `dotnet restore --locked-mode` passes.
+
+### 7.12 T05 — CRM accounts API, idempotency, OpenAPI document (2026-12-26, branch `m1/05-accounts-api`)
+
+One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alias.Crm.Host` only. Versions, dates and licences read from nuget.org on 2026-12-26; both are older than 14 days and restore with no NuGet audit warning.
+
+| Package | Version | Published | License | Used by | Purpose |
+|---|---|---|---|---|---|
+| Microsoft.AspNetCore.OpenApi | 10.0.16 (same patch as the other ASP.NET Core and EF packages) | 2026-12-08 | MIT | Crm.Host | generates `openapi/crm.v1.json` in process (ADR-0008); no `/openapi` endpoint is mapped |
+| Microsoft.OpenApi (transitive) | 2.13.0 (lowest version of the range `[2.13.0, 3.0.0)`) | 2026-10-19 | MIT | Crm.Host | OpenAPI document model and JSON writer |
+
+`Alias.Crm` now references the ASP.NET Core shared framework and `Alias.Core.AspNetCore` (project reference, allowed by ADR-0002), because its endpoints live in the module. Its lock file and those of the projects above it change for that reason; no other package was added.
