@@ -23,6 +23,12 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <item><b>Start unavailable</b> (D-38): a lock or statement timeout before the run row exists → 503
 /// <see cref="Problems.Unavailable"/> with <c>Retry-After</c> in whole seconds (at least 1). No run, no start audit row, no ERP
 /// call; not stored by the idempotency filter, so a retry with the same key can succeed.</item>
+/// <item><b>Limits</b> (fix round 1): <c>Connect:SyncRuns:MaxConcurrent</c> [10 per host] and <c>MaxConcurrentPerCompany</c>
+/// [5], without queuing; a start over either gets the same <see cref="Problems.Unavailable"/>. The host refuses to start when
+/// <c>Maximum Pool Size</c> is below 2 x <c>MaxConcurrent</c> + 10.</item>
+/// <item><b>End not recorded</b> (fix round 1): after 3 attempts the answer is 201 with status <c>running</c>, until the lease
+/// expires. <c>errorSummary</c> never holds text of the database, the adapter or a library: that is only in the log,
+/// redacted.</item>
 /// <item><b>Run lifetime:</b> not tied to <c>RequestAborted</c>. Bounded by <see cref="Settings.MaxDuration"/> [00:05:00] and
 /// host shutdown; when the bound is reached the run ends <c>interrupted</c> and the answer is still 201.</item>
 /// <item><b>Run record JSON:</b> exactly <see cref="RunFields"/>; <c>counters</c> exactly <see cref="CounterFields"/>

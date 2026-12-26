@@ -98,17 +98,22 @@ public sealed class SyncHttpAuditTests
         s.Erp.Faults.UnavailableFromCall = s.Erp.CallCount + 1;
         var failed = await CaptureAsync(await s.StartRunAsync(connection, T06b.NewKey()), seen);
         Assert.Equal("failed", T06b.Status(failed));
-        Assert.Contains("[REDACTED]", failed.GetProperty("errorSummary").GetString(), StringComparison.Ordinal);
+
+        // The summary is the runtime's own text; the adapter's text, which echoes the credential, is only in the log, redacted.
+        Assert.Equal("erp-call-failed: ERP call failed after 3 attempt(s) (transient error).", failed.GetProperty("errorSummary").GetString());
+        const string AdapterText = "mock://erp.invalid/";
+        Assert.Contains(s.Logs.Entries, e => e.Contains("ConnectRunFailed", StringComparison.Ordinal)
+            && e.Contains(AdapterText, StringComparison.Ordinal) && e.Contains("[REDACTED]", StringComparison.Ordinal));
         await CaptureAsync(await T06b.GetRunAsync(s.Client, s.Company, T06b.Id(failed)), seen);
         await CaptureAsync(await s.Client.SendAsync(HttpMethod.Get, T06bContract.Connections, company: s.Company), seen);
 
-        // Not vacuous: the credential was used and the failure was logged by the host.
+        // Not vacuous: the credential was used.
         Assert.Equal(s.Erp.Customers.Count - 1, await s.Data.AccountCountAsync());
-        Assert.Contains(s.Logs.Entries, e => e.Contains("ConnectRunFailed", StringComparison.Ordinal));
 
         seen.Add(await s.Data.DumpCompanyRowsAsync());
         seen.AddRange(await Sql.ColumnAsync(
             _db.Admin(), "SELECT row_to_json(r)::text FROM core.idempotency_records r WHERE company_id = @c", ("c", s.Company)));
+        Assert.DoesNotContain(seen, text => text.Contains(AdapterText, StringComparison.Ordinal));
         seen.Add(s.Logs.AllText);
         var json = JsonEncodedText.Encode(s.Data.Credential).ToString();
         var forms = new[]
