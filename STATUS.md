@@ -324,8 +324,12 @@
     - Quotes: full list of document mentions, print templates per company, quote and invoice kept as separate document types, revisions with version history, configurable numbering engine (default `DEV-2027-00001`), number given at issue, cancelled numbers never reused.
     - Privacy: configurable retention engine (provisional: inactive prospects 3 years, rejected leads 12 months, active customer contacts for the relationship, former ones 3 years, backups 90 days, accounting documents under mandatory retention 10 years), legal holds, and a privacy administration module (requests, export, correction, erasure and anonymisation with human approval, restrictions, objections, deadlines, refusals). Approved erasures are applied again after a backup restore.
     - **Limits set by the owner:** the defaults are approved for development and synthetic-data tests only, not as legal certification. D-12 validation stays mandatory before any real customer deployment, and the production compliance gates stay blocked until then.
-    - **Design update written** (branch `docs/crm-v1-compliance`; lead checked the worked example and the gate and security edits). #26 merged. No PR yet: it waits for the owner's answers.
-    - **Open for the owner:** O-17 (revision number), O-18 (logo without a malware scan: exception to SECURITY.md), O-19 (removal of old audit rows: ADR-0006 amendment), four readings of the text, and the proposed gates PP-18 to PP-20.
+    - **Design update written** (branch `docs/crm-v1-compliance`; lead checked the worked example and the gate and security edits). #26 merged. PR to follow.
+    - **D-44 (owner, 2026-12-26, "all as recommended"):**
+      - O-17: a revised quote keeps its number and adds the version (`DEV-2027-00001 rév. 1`).
+      - O-18: the company logo may be uploaded without a malware scan. Exception to SECURITY.md for the logo only: administrators, PNG, strict checks; disabled in `live` mode until `security-reviewer` has reviewed the implementation.
+      - O-19: audit rows are never edited, only whole expired periods are deleted. The ADR-0006 amendment still has to be written and shown to the owner before it applies.
+      - The four readings of the text and the gates PP-18 to PP-20 are confirmed.
     - **Re-estimate:** 13.75 times the accounts module instead of 10.25; a demo on synthetic data needs 11.5. The 2.25 for privacy requests, retention, purges and the logo can wait until just before the first real customer. Longest chain to the demo about 5.5 to 6.5. End of February is even less likely.
     - Not verified: the text of the tax code articles and Law 09-08, the retention periods, and which rounding method matches Sage. These go to D-12 and the sandbox tests.
   - **D-41 (owner, 2026-12-26, "all as recommended"): CRM V1 design pack validated; O-01 to O-16 decided as recommended.** This includes the order of cuts (O-16).
