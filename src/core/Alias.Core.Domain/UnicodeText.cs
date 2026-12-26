@@ -7,6 +7,9 @@ namespace Alias.Core.Domain;
 /// <summary>Text checks that agree with PostgreSQL (ADR-0008): lengths in code points, no character it cannot store.</summary>
 public static class UnicodeText
 {
+    /// <summary>The most code points that the canonical decomposition of one code point has (U+1F82, for example).</summary>
+    private const int MaxDecomposition = 4;
+
     /// <summary>
     /// The number of Unicode scalar values, as PostgreSQL counts <c>char_length</c> and <c>varchar(n)</c> (not UTF-16
     /// units: an emoji is 1). An unpaired surrogate counts as one.
@@ -78,11 +81,13 @@ public static class UnicodeText
     /// Unicode NFC, as PostgreSQL <c>normalize()</c>; never throws. A value with an unpaired surrogate has no NFC and comes back
     /// unchanged, for <see cref="HasControlOrInvalidCharacter"/> to refuse. .NET also refuses the noncharacter U+FFFE, which
     /// PostgreSQL accepts and which combines with nothing: the text around it is normalised.
+    /// <para>A value that cannot fit in <paramref name="maxCodePoints"/> in NFC also comes back unchanged, still too long for the
+    /// caller's length check: the cost of normalising grows with the square of a run of combining marks.</para>
     /// </summary>
-    public static string ToNfc(string value)
+    public static string ToNfc(string value, int maxCodePoints)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return HasUnpairedSurrogate(value)
+        return CountCodePoints(value) > (long)MaxDecomposition * maxCodePoints || HasUnpairedSurrogate(value)
             ? value
             : string.Join('\uFFFE', value.Split('\uFFFE').Select(static part => part.Normalize(NormalizationForm.FormC)));
     }

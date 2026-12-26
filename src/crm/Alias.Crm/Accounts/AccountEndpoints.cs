@@ -210,7 +210,7 @@ public static class AccountEndpoints
         }
 
         var typed = query["search"].ToString().Trim();
-        var search = UnicodeText.ToNfc(typed);
+        var search = UnicodeText.ToNfc(typed, SearchMax);
         if (AccountRules.HasInvalidNameCharacter(search))
         {
             errors.Add(new ProblemFieldError("search", MessageKeys.ValidationInvalidCharacters));
@@ -228,13 +228,7 @@ public static class AccountEndpoints
         var accounts = db.Accounts.AsNoTracking();
         if (search.Length > 0)
         {
-            // Codes are stored in NFC (D-40), names as typed: a name is also searched with the text as typed.
-            var pattern = "%" + EscapeLike(search) + "%";
-            var typedPattern = "%" + EscapeLike(typed) + "%";
-            accounts = accounts.Where(a =>
-                EF.Functions.ILike(a.Name, pattern, LikeEscape)
-                || EF.Functions.ILike(a.Name, typedPattern, LikeEscape)
-                || (a.Code != null && EF.Functions.ILike(a.Code, pattern, LikeEscape)));
+            accounts = Matching(accounts, typed, search);
         }
 
         var totalCount = await accounts.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -254,6 +248,26 @@ public static class AccountEndpoints
     }
 
     private const string LikeEscape = "\\";
+
+    /// <summary>
+    /// The accounts whose name or code contains the text. Codes are stored in NFC (D-40), names as typed: a name is also
+    /// searched with the text as typed when that is not in NFC.
+    /// </summary>
+    internal static IQueryable<Account> Matching(IQueryable<Account> accounts, string typed, string nfc)
+    {
+        var pattern = "%" + EscapeLike(nfc) + "%";
+        if (string.Equals(typed, nfc, StringComparison.Ordinal))
+        {
+            return accounts.Where(a =>
+                EF.Functions.ILike(a.Name, pattern, LikeEscape) || (a.Code != null && EF.Functions.ILike(a.Code, pattern, LikeEscape)));
+        }
+
+        var typedPattern = "%" + EscapeLike(typed) + "%";
+        return accounts.Where(a =>
+            EF.Functions.ILike(a.Name, pattern, LikeEscape)
+            || EF.Functions.ILike(a.Name, typedPattern, LikeEscape)
+            || (a.Code != null && EF.Functions.ILike(a.Code, pattern, LikeEscape)));
+    }
 
     /// <summary>Makes the LIKE wildcards of a user's text literal (the escape character first).</summary>
     private static string EscapeLike(string text) =>
