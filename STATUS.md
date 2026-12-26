@@ -318,7 +318,8 @@
   - T06b is rebased onto the T05 branch so that coding can start before the merge; it moves to `main` afterwards.
   - **PR #25 merged (T05, 1e810ee)**, CI green, tree identical to the reviewed branch. T06b implementation running (`integration`); it moves to `main` when the agent reports.
   - CRM V1 design pack (D-35 item 6) dispatched to the `architect`, branch `docs/crm-v1-design`. No implementation until the owner validates it.
-  - **PAUSED by the owner (26 Dec, usage limit).** Both agents were stopped mid-task. Nothing waits for a merge. To resume:
+  - **Resumed by the owner.** T06b is rebased onto `main` 1e810ee (head c8f938b, build 0 warnings); the `integration` agent and the `architect` are running again. The pause notes below are kept as history; commit ids changed with the rebase.
+  - **Earlier pause by the owner (26 Dec, usage limit).** Both agents were stopped mid-task. Nothing waits for a merge. To resume:
     1. **T06b** (`.claude/worktrees/m1-06b`, local only): adapter rename (1a06f0e), company-scoped contexts, timeouts, bound credentials and audit port (21bcd81), then a WIP commit for the seeder. None of it is verified or reviewed, and the HTTP endpoints, host composition, OpenAPI update, demo runbook and handover have no commit yet. Move the branch to `main` first: `git rebase --onto origin/main 491d100`. Then continue the `integration` agent with the T06b brief.
     2. **Design pack** (`.claude/worktrees/crm-design`): no file written yet; dispatch the `architect` again.
     3. Then T06b reviews and PR, D-40 (case-insensitive codes), T09, T10.
