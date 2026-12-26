@@ -177,7 +177,7 @@ public sealed class SyncHttpSafetyTests
         var before = await b.Data.DumpCompanyRowsAsync();
         await using var a = await T06bSession.StartAsync(_db);
         var connectionA = await a.ConnectionAsync();
-        a.Erp.Change("C0001", "city", "Ville de A", Alias.Connect.Mock.MockErp.FixtureBase.AddMinutes(1));
+        a.Erp.Change("C0001", "city", "Ville de A", Alias.Connect.Adapters.Mock.MockErp.FixtureBase.AddMinutes(1));
 
         var (run, _) = await a.RunOkAsync(connectionA);
 
@@ -250,8 +250,8 @@ public sealed class SyncHttpSafetyTests
         Assert.Equal(AfterAll, await s.Data.WatermarkAsync(connection));
 
         // One page with two changes: C0002 is applied first, then C0003 waits for the row lock held here.
-        s.Erp.Change("C0002", "city", "Meknès", Alias.Connect.Mock.MockErp.FixtureBase.AddHours(1));
-        s.Erp.Change("C0003", "city", "Oujda", Alias.Connect.Mock.MockErp.FixtureBase.AddHours(2));
+        s.Erp.Change("C0002", "city", "Meknès", Alias.Connect.Adapters.Mock.MockErp.FixtureBase.AddHours(1));
+        s.Erp.Change("C0003", "city", "Oujda", Alias.Connect.Adapters.Mock.MockErp.FixtureBase.AddHours(2));
         var applied = await s.Data.LinkedAccountAsync(connection, "C0002");
         var locked = await s.Data.LinkedAccountAsync(connection, "C0003");
         await using (var blocker = new Npgsql.NpgsqlConnection(_db.App()))

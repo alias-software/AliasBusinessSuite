@@ -1,7 +1,7 @@
 using Alias.Connect.Abstractions.Credentials;
 using Alias.Connect.Abstractions.Profiles;
 using Alias.Connect.Abstractions.Sources;
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 
 namespace Alias.Connect.Tests;
 
@@ -100,7 +100,7 @@ public sealed class MockCustomerSourceTests
     {
         var exported = typeof(MockErpAdapter).Assembly.GetExportedTypes().Select(t => t.FullName).Order(StringComparer.Ordinal);
 
-        Assert.Equal(["Alias.Connect.Mock.AssemblyMarker", "Alias.Connect.Mock.MockErpAdapter"], exported);
+        Assert.Equal(["Alias.Connect.Adapters.Mock.AssemblyMarker", "Alias.Connect.Adapters.Mock.MockErpAdapter"], exported);
     }
 
     private static MockCustomer Customer(string externalId, DateTimeOffset changedAt) =>

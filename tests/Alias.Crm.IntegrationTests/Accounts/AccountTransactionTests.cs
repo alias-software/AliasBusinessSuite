@@ -1,6 +1,6 @@
 using System.Data.Common;
 using System.Net;
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Core.Audit;
 using Alias.Crm.IntegrationTests.Audit;
 using Alias.Crm.IntegrationTests.Auth;

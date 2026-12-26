@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Crm.IntegrationTests.Audit;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;

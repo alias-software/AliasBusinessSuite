@@ -1,4 +1,4 @@
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Crm.IntegrationTests.Database;
 

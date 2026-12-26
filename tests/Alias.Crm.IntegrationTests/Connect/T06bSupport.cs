@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Alias.Connect.Abstractions.Adapters;
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;

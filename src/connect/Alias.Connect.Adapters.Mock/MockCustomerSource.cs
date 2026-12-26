@@ -1,7 +1,7 @@
 using Alias.Connect.Abstractions.Credentials;
 using Alias.Connect.Abstractions.Sources;
 
-namespace Alias.Connect.Mock;
+namespace Alias.Connect.Adapters.Mock;
 
 /// <summary>Read-only customer source over a <see cref="MockErp"/>, honouring the paging contract of <see cref="IErpCustomerSource"/>.</summary>
 internal sealed class MockCustomerSource : IErpCustomerSource

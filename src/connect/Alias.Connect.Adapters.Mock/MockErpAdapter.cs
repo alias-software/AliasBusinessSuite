@@ -3,7 +3,7 @@ using Alias.Connect.Abstractions.Credentials;
 using Alias.Connect.Abstractions.Profiles;
 using Alias.Connect.Abstractions.Sources;
 
-namespace Alias.Connect.Mock;
+namespace Alias.Connect.Adapters.Mock;
 
 /// <summary>
 /// Entry point of the synthetic mock ERP adapter (M1, ADR-0007): adapter type <see cref="Type"/>, version profile

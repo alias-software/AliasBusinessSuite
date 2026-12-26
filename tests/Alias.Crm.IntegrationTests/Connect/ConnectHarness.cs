@@ -5,7 +5,7 @@ using System.Text.Json;
 using Alias.Connect.Abstractions;
 using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Adapters;
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Persistence;
