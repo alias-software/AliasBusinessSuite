@@ -3,7 +3,7 @@
 - Date: 2026-12-26 · Branch: `m1/06b-connect-api` on `origin/main` 1e810ee. **Committed locally, not pushed.** Agent: `integration`; acceptance tests written first by `qa` (1ff0e50 … 1b25a4e).
 - Acceptance: AT-M1-02, 11 and 19 (HTTP part), T04 item 7, F-10, F5, F8, F9, ADR-0014.
 - No migration, no model snapshot change, no new package, nothing in `web/`, `.claude/` or `scripts/`. Synthetic data only; no ERP write path.
-- **Two QA tests fail.** I believe both are test defects; see "Failing tests".
+- **Fix round 1 is at the end of this file** and has the current results. The two failing QA tests of the first round were test defects; QA fixed them (60fcfed).
 
 ## Commits
 - c575b7e rename to `Alias.Connect.Adapters.Mock` (ADR-0014)
@@ -47,8 +47,8 @@ Evidence: a probe holding a run showed `TRUNCATE core.audit_events <= idle in tr
 2. `SyncHttpRunTests.ClientDisconnectDoesNotInterruptTheRun`: times out after 120 s. It awaits the cancelled client call before releasing the held ERP call, but the in-memory server ends that call only when the server has finished. `SyncDisconnectTests` runs the same scenario with the hold released first, and passes. With the handler changed to use `RequestAborted` it fails (`interrupted`), as intended.
 
 ## Limits
-- **Pool sizing.** An HTTP run uses two pooled connections. `Maximum Pool Size` must be at least twice the simultaneous runs, plus normal traffic. With none free, a start is 503 after the pool `Timeout`; a run already started ends as failed.
-- If the database fails while a run is being finished, the run stays `running` until its lease expires (default 5 min); the next start marks it interrupted.
+- **Pool.** An HTTP run uses two pooled connections. The limits of fix round 1 keep enough free; `DEV-SETUP.md` §5 lists what a client sees when none is free (500 when the request itself gets none, 503 when the run cannot start).
+- If the end of a run cannot be recorded after 3 attempts, the run stays `running` until its lease expires (default 5 min); the next start then marks it interrupted.
 - The mock adapter accepts any credential, hence its gating.
 - Databases seeded before T06b hold references that are now refused: seed a new one.
 - No rate limit on the sync endpoints (threat model D1).
@@ -74,3 +74,31 @@ Evidence: a probe holding a run showed `TRUNCATE core.audit_events <= idle in tr
 | Semgrep 1.185.0 (67518c174185), `p/csharp` and `.semgrep/alias.yml`, `--strict --error --disable-nosem` | 0 findings, 0 errors, 394 files |
 
 Not run: `scripts/ci.sh` as a whole, gitleaks, Trivy, the `DEV-SETUP.md` §5 steps by hand, and the code, security and QA reviews.
+
+## Fix round 1 (2026-12-26, branch `m1/06b-fix1` from 3458a16)
+
+Code review CR-1 to CR-3, security review SEC-1 and SEC-2, QA D1 to D3. Commits: bb47f0a (limits, finish retry, summaries of stops), the SEC-2 fix, docs. QA's three commits were cherry-picked as 60fcfed, e95c8f5 and 9ad28f8.
+
+- **Limits (CR-1, SEC-1).** `Connect:SyncRuns:MaxConcurrent` (10) and `MaxConcurrentPerCompany` (5), per host process, without queuing. The slot is taken after sign-in, permission and antiforgery, before any transaction, and is always released. Refusals are 503 `sync-unavailable` with `Retry-After`, the same for both limits; which one was reached is only in the log (event 6101). Starts ending in 404 or 409 use a slot too. A replay of a stored key also needs a slot, so it can answer 503 when none is free.
+- **Start-up check.** The host refuses to start unless the company limit is below the host limit and `Maximum Pool Size` is at least 2 × `MaxConcurrent` + 10. The message holds numbers only. The check is skipped without pooling.
+- **End of a run (D1).** Recording it is tried 3 times. If that fails, the answer is 201 with the stored record, status `running`, read on the request's own connection. With the default pool timeout of 15 s this can take about 47 s beyond the run.
+- **Reasons (CR-2).** A stopped run says whether the maximum duration or the shutdown stopped it.
+- **Durations (CR-3).** `Connect:Runtime:MaxRunDuration` defaults to 80 % of `Connect:SyncRuns:MaxDuration`; a configured value that is not shorter refuses the start.
+- **Error summaries (SEC-2, D2).** Codes `erp-call-failed`, `database-unavailable` and `internal-error` with fixed texts. The redacted detail is in the log (event 6007). The runtime's own messages are unchanged.
+
+**Proof.** `OneCompanyCannotStarveTheOthers`: pool of 14, one company sends 1 held start and 20 more, a quarter with random ids. Without the limits, an ordinary request gets no answer within 5 s and the test fails; with them it passes. With a single finish attempt, `TheEndOfARunSurvivesAnEmptyPool` fails.
+
+**QA tests that conflict with these changes (5 cases, not edited):**
+- `SyncHttpResilienceTests.SimultaneousRunsOnASmallPool` (pools 3, 6, 12) and `AuditReadApiTests.NoPooledConnectionKeepsTheCompanySetting` (pool 4): the start-up check refuses these pools. Six simultaneous starts, two per company, need `MaxConcurrent` 6, `MaxConcurrentPerCompany` 2 and a pool of 22. The audit test can use limits 2 and 1 with a pool of 14.
+- `SyncHttpAuditTests.CredentialNeverLeaves`, line 101: expects `[REDACTED]` in `errorSummary`, which no longer holds adapter text. The log still has it.
+
+Two of my own T06a tests pinned the old text and now check the log instead: `SyncRedactionTests`, `SyncSafetyTests`.
+
+| Check | Result |
+|---|---|
+| `dotnet restore --locked-mode`, `dotnet format --verify-no-changes` | exit 0 each |
+| `dotnet build -c Release --no-incremental` | 0 warnings, 0 errors |
+| Full `dotnet test` | **exit 2**: 1293 total, 1288 passed, 5 failed (above), 0 skipped; no 10048 errors |
+| Semgrep 1.185.0 (67518c174185), `p/csharp` and `.semgrep/alias.yml` | 0 findings, 0 errors, 397 files |
+
+Not tested over HTTP: the summary of a run stopped by a host shutdown (the in-memory server disposes the host without waiting for the request). Not run: `scripts/ci.sh`, gitleaks, Trivy, `pnpm` (no web change).
