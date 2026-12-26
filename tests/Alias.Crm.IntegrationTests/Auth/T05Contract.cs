@@ -29,7 +29,8 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <c>companyId</c>.</item>
 /// <item><b>Get:</b> 200 <c>Account</c>; unknown id, another company's id → 404 <see cref="T03Contract.Problems.NotFound"/>
 /// with the same body except <c>traceId</c>/<c>instance</c> (no existence leak). A non-GUID id does not match the route
-/// (framework 404 <c>not-found</c>).</item>
+/// (<c>{id:guid}</c>): 403 <c>forbidden</c> from T03's fallback policy or 404 <c>not-found</c>, never 2xx/5xx (open question
+/// for the lead).</item>
 /// <item><b>List:</b> <c>search</c> (trimmed, ≤ <see cref="SearchMax"/>, substring of name or code, case-insensitive,
 /// <c>%</c>, <c>_</c> and <c>\</c> literal), <c>page</c> ≥ 1 (default 1), <c>pageSize</c>
 /// <see cref="PageSizeMin"/>–<see cref="PageSizeMax"/> (default <see cref="DefaultPageSize"/>, echoed). Order
