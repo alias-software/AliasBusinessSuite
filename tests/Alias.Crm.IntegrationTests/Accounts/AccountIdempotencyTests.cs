@@ -441,6 +441,83 @@ public sealed class AccountIdempotencyTests
         (await T05.AssertCreatedAsync(valid)).Body.Dispose();
     }
 
+    [Fact(Timeout = 120_000, DisplayName = "AT-M1-20 concurrent requests with one key and two different bodies give one account; the other body gets 422 or 409 in flight")]
+    public async Task ConcurrentConflictingBodiesGiveOneWrite()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        await using var s = await T05.SalesRepAsync(_db);
+        const int N = 8;
+        var key = T05.NewKey();
+        var bodies = new[] { T05.Body("Corps pair"), T05.Body("Corps impair") };
+
+        var clients = SessionCopies(s, N);
+        var responses = await Task.WhenAll(clients.Select((c, i) => T05.CreateAsync(c, s.Company, bodies[i % 2], key)));
+
+        try
+        {
+            var ids = new HashSet<Guid>();
+            foreach (var response in responses)
+            {
+                if (response.StatusCode == HttpStatusCode.Created)
+                {
+                    var (json, id, _) = await T05.AssertCreatedAsync(response);
+                    json.Dispose();
+                    ids.Add(id);
+                    continue;
+                }
+
+                using var problem = await Api.AssertProblemAsync(
+                    response,
+                    response.StatusCode == HttpStatusCode.Conflict
+                        ? T05Contract.Problems.IdempotencyInFlight
+                        : T05Contract.Problems.IdempotencyKeyReused);
+            }
+
+            Assert.Single(ids);
+            Assert.True(responses.Count(r => r.StatusCode == HttpStatusCode.Created) <= N / 2, "both bodies were answered 201");
+            Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
+            Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+
+            foreach (var client in clients)
+            {
+                client.Dispose();
+            }
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-20 a replay needs the permission: after the role is removed the same key gets 403 and no stored response")]
+    public async Task ReplayAfterPermissionRemovedIs403()
+    {
+        var company = await TestData.CompanyAsync(_db.App());
+        var salesRep = await T05.SalesRepRoleAsync(_db.App());
+        var readOnly = await T05.ReadOnlyRoleAsync(_db.App());
+        var user = await AuthData.UserAsync(_db.App(), (company, salesRep), (company, readOnly));
+        await using var host = new CrmHost(_db.App());
+        using var client = host.NewClient();
+        await client.StartSessionAsync(user);
+        var key = T05.NewKey();
+        var body = T05.Body("Droit retiré");
+        using (var first = await T05.CreateAsync(client, company, body, key))
+        {
+            (await T05.AssertCreatedAsync(first)).Body.Dispose();
+        }
+
+        await AuthData.RemoveRoleAsync(_db.App(), user.Id, company, salesRep);
+        using var replay = await T05.CreateAsync(client, company, body, key);
+
+        using var problem = await Api.AssertProblemAsync(replay, T03Contract.Problems.Forbidden);
+        Assert.DoesNotContain("Droit retir", problem.RootElement.GetRawText(), StringComparison.Ordinal);
+        Assert.False(replay.Headers.Contains("Location"));
+        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), company));
+    }
+
     [Fact(DisplayName = "S5 a create rejected by antiforgery stores no idempotency record; the same key then succeeds")]
     public async Task AntiforgeryRejectionStoresNothing()
     {
