@@ -23,6 +23,9 @@ public sealed class WebAppOptions
 /// <summary>
 /// Serves a product's built web app on the API's origin (ADR-0002, ADR-0005). The entry page and the static files are the
 /// only anonymous parts; they run before authentication, so they never touch the session or the database.
+/// Limits for a new product: the web app cannot have its own page below a server segment (<c>/api</c>, <c>/assets</c>,
+/// <c>/health</c>), a handler that writes without an endpoint must run before <c>UseAliasWebSecurity</c>, and a
+/// Content-Security-Policy set elsewhere is replaced by <see cref="SecurityHeaders"/>.
 /// </summary>
 public static class WebAppExtensions
 {
@@ -35,8 +38,9 @@ public static class WebAppExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<WebAppOptions>().BindConfiguration(WebAppOptions.Section).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<WebAppOptions>, WebAppOptionsValidator>();
-        services.AddSingleton(static sp => Load(sp.GetRequiredService<IOptions<WebAppOptions>>().Value, sp.GetRequiredService<IHostEnvironment>()));
+        services.AddSingleton<WebAppBuild>();
+        services.AddSingleton<IValidateOptions<WebAppOptions>>(static sp => sp.GetRequiredService<WebAppBuild>());
+        services.AddSingleton(static sp => sp.GetRequiredService<WebAppBuild>().Files);
         return services;
     }
 
@@ -96,11 +100,6 @@ public static class WebAppExtensions
         return true;
     }
 
-    private static WebAppFiles Load(WebAppOptions options, IHostEnvironment environment) =>
-        string.IsNullOrWhiteSpace(options.Path)
-            ? WebAppFiles.None
-            : WebAppFiles.Load(Path.GetFullPath(options.Path, environment.ContentRootPath));
-
     private static IResult EntryPage(HttpContext http, WebAppFiles files)
     {
         if (files.EntryPage is not { } page)
@@ -128,21 +127,35 @@ public static class WebAppExtensions
         return TypedResults.Bytes(file.Content, file.ContentType, entityTag: file.Tag);
     }
 
-    /// <summary>Reports an unusable folder as a start-up refusal that names the setting.</summary>
-    private sealed class WebAppOptionsValidator : IValidateOptions<WebAppOptions>
+    /// <summary>
+    /// Reads the build during the start-up validation and keeps it: the files that were checked are the files served. An
+    /// unusable folder is reported as a start-up refusal that names the setting.
+    /// </summary>
+    private sealed class WebAppBuild : IValidateOptions<WebAppOptions>
     {
         private readonly IHostEnvironment _environment;
 
-        public WebAppOptionsValidator(IHostEnvironment environment)
+        private WebAppFiles? _files;
+
+        public WebAppBuild(IHostEnvironment environment)
         {
             _environment = environment;
         }
 
+        public WebAppFiles Files => _files ?? throw new InvalidOperationException("The web build is read when the host starts.");
+
         public ValidateOptionsResult Validate(string? name, WebAppOptions options)
         {
+            if (_files is not null)
+            {
+                return ValidateOptionsResult.Success;
+            }
+
             try
             {
-                Load(options, _environment);
+                _files = string.IsNullOrWhiteSpace(options.Path)
+                    ? WebAppFiles.None
+                    : WebAppFiles.Load(Path.GetFullPath(options.Path, _environment.ContentRootPath));
                 return ValidateOptionsResult.Success;
             }
             catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)

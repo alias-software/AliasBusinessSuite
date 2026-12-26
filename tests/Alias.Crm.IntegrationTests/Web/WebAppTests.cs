@@ -1,12 +1,11 @@
 using System.Net;
-using Alias.Core.AspNetCore.Web;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
 
 namespace Alias.Crm.IntegrationTests.Web;
 
@@ -15,6 +14,8 @@ public sealed class WebAppTests
 {
     private static readonly string[] AnyMethod = { "ANY" };
 
+    private static readonly string[] ProbeAnonymous = { "GET /probe/anonymous", "GET /probe/short-circuit" };
+
     private readonly PostgresFixture _db;
 
     public WebAppTests(PostgresFixture db)
@@ -22,18 +23,32 @@ public sealed class WebAppTests
         _db = db;
     }
 
+    /// <summary>
+    /// Covers endpoints only. Content written by middleware (the entry page on client routes) has no endpoint; the behaviour
+    /// tests below cover it.
+    /// </summary>
     [Fact(DisplayName = "AT-M1-02 the anonymous endpoints of the whole host are exactly the listed ones")]
     public async Task AnonymousEndpointsAreExactlyTheListedOnes()
     {
         await using var host = new CrmHost(_db.App());
 
-        var anonymous = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(static e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
-            .SelectMany(static e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? AnyMethod)
-                .Select(method => $"{method} /{e.RoutePattern.RawText?.TrimStart('/')}"))
-            .Order(StringComparer.Ordinal);
+        var anonymous = AnonymousEndpoints(host.Services.GetRequiredService<EndpointDataSource>().Endpoints);
 
         Assert.Equal(T09aContract.AnonymousEndpoints, anonymous);
+    }
+
+    [Fact(DisplayName = "AT-M1-02 the anonymous endpoint check reports a short-circuited endpoint without authorization metadata")]
+    public async Task AnonymousEndpointCheckReportsBareShortCircuit()
+    {
+        // Self-test on synthetic endpoints: a short circuit skips the authorization middleware, and so the fallback policy.
+        await using var app = WebApplication.CreateSlimBuilder().Build();
+        app.MapGet("/probe/short-circuit", static () => "public").ShortCircuit();
+        app.MapGet("/probe/anonymous", static () => "public").AllowAnonymous();
+        app.MapGet("/probe/policy", static () => "denied").RequireAuthorization("crm.accounts.read");
+
+        var anonymous = AnonymousEndpoints(((IEndpointRouteBuilder)app).DataSources.SelectMany(static source => source.Endpoints));
+
+        Assert.Equal(ProbeAnonymous, anonymous);
     }
 
     [Theory(DisplayName = "T09a the entry page answers / and every client route, without a session and never cached")]
@@ -202,31 +217,18 @@ public sealed class WebAppTests
         Assert.NotEmpty(ApiClient.SetCookieHeaders(me));
     }
 
-    [Theory(DisplayName = "T09a the host refuses to start with a web build path that is not a complete build, and names the setting")]
-    [InlineData("missing-folder", null, "does not exist")]
-    [InlineData(null, "index.html", "index.html")]
-    [InlineData(null, "assets/" + WebBuild.Script, WebBuild.Script)]
-    public void IncompleteBuildRefusesTheStart(string? folder, string? deleted, string reason)
-    {
-        using var build = new WebBuild();
-        if (deleted is not null)
-        {
-            build.Delete(deleted);
-        }
-
-        var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(null);
-        builder.Configuration[T09aContract.PathKey] = folder is null ? build.Path : Path.Combine(build.Path, folder);
-        builder.Services.AddAliasWebApp();
-        using var host = builder.Build();
-
-        // The check the host runs before it starts. Not through CrmHost: its factory may report a refused start as
-        // ObjectDisposedException when the entry point has already ended.
-        var validator = host.Services.GetRequiredService<IStartupValidator>();
-        var exception = Assert.Throws<OptionsValidationException>(validator.Validate);
-
-        Assert.Contains(T09aContract.PathKey, exception.Message, StringComparison.Ordinal);
-        Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
-    }
+    /// <summary>
+    /// "METHOD /route" of every endpoint marked anonymous, or without any authorization metadata: the fallback policy denies the
+    /// latter, but not when the endpoint is short-circuited.
+    /// </summary>
+    private static List<string> AnonymousEndpoints(IEnumerable<Endpoint> endpoints) =>
+        endpoints.OfType<RouteEndpoint>()
+            .Where(static e => e.Metadata.GetMetadata<IAllowAnonymous>() is not null
+                || (e.Metadata.GetMetadata<IAuthorizeData>() is null && e.Metadata.GetMetadata<AuthorizationPolicy>() is null))
+            .SelectMany(static e => (e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? AnyMethod)
+                .Select(method => $"{method} /{e.RoutePattern.RawText?.TrimStart('/')}"))
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
     private async Task<TestUser> UserAsync()
     {

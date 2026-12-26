@@ -157,8 +157,8 @@ public static class AliasWebHostExtensions
 
     /// <summary>
     /// The security pipeline, in order: problem details for errors → routing and the web app's files → rate limits
-    /// → authentication (session revalidation) → company context → authorization (401/403 problems) → antiforgery on state-changing requests. Call before mapping
-    /// endpoints.
+    /// → authentication (session revalidation) → company context → authorization (401/403 problems) → antiforgery on
+    /// state-changing requests. Call before mapping endpoints.
     /// </summary>
     public static WebApplication UseAliasWebSecurity(this WebApplication app)
     {

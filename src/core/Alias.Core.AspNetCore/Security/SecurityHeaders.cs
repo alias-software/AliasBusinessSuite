@@ -29,7 +29,7 @@ internal sealed class SecurityHeaders : IStartupFilter
             context.Response.OnStarting(
                 static state =>
                 {
-                    Apply(((HttpResponse)state).Headers);
+                    Apply((HttpResponse)state);
                     return Task.CompletedTask;
                 },
                 context.Response);
@@ -38,14 +38,17 @@ internal sealed class SecurityHeaders : IStartupFilter
         next(app);
     };
 
-    private static void Apply(IHeaderDictionary headers)
+    private static void Apply(HttpResponse response)
     {
+        var headers = response.Headers;
         headers.ContentSecurityPolicy = headers.ContentSecurityPolicy == PagePolicy ? PagePolicy : DefaultPolicy;
         headers.XContentTypeOptions = "nosniff";
         headers["Referrer-Policy"] = "no-referrer";
         headers["Cross-Origin-Opener-Policy"] = "same-origin";
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        if (headers.CacheControl.Count == 0)
+
+        // Runs after every other OnStarting callback, so an error never keeps the caching headers of the file it replaces.
+        if (response.StatusCode >= StatusCodes.Status400BadRequest || headers.CacheControl.Count == 0)
         {
             headers.CacheControl = "no-store";
         }

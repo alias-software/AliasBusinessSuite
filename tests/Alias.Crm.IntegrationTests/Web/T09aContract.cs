@@ -41,6 +41,8 @@ internal sealed class WebBuild : IDisposable
 
     public const string Script = "index-AbCd_123.js";
 
+    public const string ScriptContent = "export const marker = 'script';";
+
     private static readonly UTF8Encoding Utf8 = new(false);
 
     private readonly string _parent = Directory.CreateTempSubdirectory("alias-web-").FullName;
@@ -54,7 +56,7 @@ internal sealed class WebBuild : IDisposable
             <link rel="stylesheet" crossorigin href="/assets/index-AbCd_123.css"></head><body></body></html>
             """);
         Write("favicon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
-        Write("assets/" + Script, "export const marker = 'script';");
+        Write("assets/" + Script, ScriptContent);
         Write("assets/index-AbCd_123.css", "body{margin:0}");
         Write("assets/Font-AbCd_123.woff2", "font");
         Write("assets/plain.js", "export const marker = 'no hash';");

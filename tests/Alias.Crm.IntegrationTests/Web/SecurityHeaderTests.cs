@@ -67,6 +67,41 @@ public sealed class SecurityHeaderTests
         }
     }
 
+    [Fact(DisplayName = "T09a 304, 412 and 429 answers carry the security headers, and only the 304 keeps its caching headers")]
+    public async Task ConditionalAndLimitedAnswersHaveTheHeaders()
+    {
+        const string Asset = "/assets/" + WebBuild.Script;
+        using var build = new WebBuild();
+        await using var host = new CrmHost(_db.App(), settings: build.Settings);
+        using var client = host.NewClient();
+        using var first = await client.SendAsync(HttpMethod.Get, Asset);
+
+        using var notModified = await client.SendAsync(HttpMethod.Get, Asset, headers: Condition("If-None-Match", Values(first, "ETag")));
+        using var failed = await client.SendAsync(HttpMethod.Get, Asset, headers: Condition("If-Match", "\"x\""));
+        var limited = await client.SendAsync(HttpMethod.Post, T03Contract.Login, new { });
+        for (var attempt = 1; attempt <= 30 && limited.StatusCode != HttpStatusCode.TooManyRequests; attempt++)
+        {
+            limited.Dispose();
+            limited = await client.SendAsync(HttpMethod.Post, T03Contract.Login, new { });
+        }
+
+        using (limited)
+        {
+            Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+            AssertHeaders(limited, page: false);
+            Assert.Equal("no-store", Values(limited, "Cache-Control"));
+        }
+
+        Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+        AssertHeaders(notModified, page: false);
+        Assert.Contains("immutable", Values(notModified, "Cache-Control"), StringComparison.Ordinal);
+        Assert.Equal(Values(first, "ETag"), Values(notModified, "ETag"));
+
+        Assert.Equal(HttpStatusCode.PreconditionFailed, failed.StatusCode);
+        AssertHeaders(failed, page: false);
+        Assert.Equal("no-store", Values(failed, "Cache-Control"));
+    }
+
     [Theory(DisplayName = "T09a over Kestrel no server banner is sent and a refused host name still gets the headers, without HTML")]
     [InlineData("localhost", 200)]
     [InlineData("attacker.example", 400)]
@@ -81,6 +116,8 @@ public sealed class SecurityHeaderTests
         AssertHeaders(response, page: false);
         Assert.DoesNotContain("<", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken), StringComparison.Ordinal);
     }
+
+    private static Dictionary<string, string> Condition(string name, string value) => new(StringComparer.Ordinal) { { name, value } };
 
     private static void AssertHeaders(HttpResponseMessage response, bool page)
     {

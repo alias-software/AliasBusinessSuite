@@ -13,7 +13,8 @@ internal sealed record WebAppFile(byte[] Content, string ContentType, EntityTagH
 /// <summary>
 /// The files of a web build that may be served, read once at start-up. A request only looks up a name in
 /// <see cref="Assets"/> and never reaches the file system, so traversal, listings and files added later are impossible.
-/// Everything not on the lists below (source maps, dot files, other types, subfolders) is left out.
+/// Everything not on the lists below (source maps, dot files, other types, subfolders) is left out. A served entry that is a
+/// link refuses the build: its target could lie outside the folder. The folder itself may be a link.
 /// </summary>
 internal sealed partial class WebAppFiles
 {
@@ -67,7 +68,7 @@ internal sealed partial class WebAppFiles
 
         var assets = new Dictionary<string, WebAppFile>(StringComparer.Ordinal);
         foreach (var file in root.EnumerateDirectories().Where(static directory => directory.Name == AssetsFolder)
-            .SelectMany(static directory => directory.EnumerateFiles()))
+            .SelectMany(static directory => NotLinked(directory).EnumerateFiles()))
         {
             if (!file.Name.StartsWith('.') && AssetTypes.TryGetValue(file.Extension, out var type))
             {
@@ -75,11 +76,16 @@ internal sealed partial class WebAppFiles
             }
         }
 
-        // A page whose script is missing would only show up as a blank screen in the browser.
         var entryPage = Read(entryFile, "text/html; charset=utf-8", immutable: false);
-        var missing = AssetReference().Matches(Encoding.UTF8.GetString(entryPage.Content))
-            .Select(static match => match.Groups[1].Value)
-            .FirstOrDefault(name => !assets.ContainsKey(name));
+        var references = AssetReference().Matches(Encoding.UTF8.GetString(entryPage.Content)).Select(static match => match.Groups[1].Value).ToList();
+        if (!references.Exists(static name => name.EndsWith(".js", StringComparison.Ordinal)))
+        {
+            throw new InvalidDataException(
+                $"{EntryPageName} refers to no script in /{AssetsFolder}; the setting must name the output of the build (dist), not the source folder");
+        }
+
+        // A page whose script is missing would only show up as a blank screen in the browser.
+        var missing = references.Find(name => !assets.ContainsKey(name));
         if (missing is not null)
         {
             throw new InvalidDataException($"{EntryPageName} refers to /{AssetsFolder}/{missing}, which is missing or not a servable file");
@@ -93,10 +99,17 @@ internal sealed partial class WebAppFiles
 
     private static WebAppFile Read(FileInfo file, string contentType, bool immutable)
     {
-        var content = File.ReadAllBytes(file.FullName);
+        var content = File.ReadAllBytes(NotLinked(file).FullName);
         var tag = new EntityTagHeaderValue("\"" + Convert.ToHexStringLower(SHA256.HashData(content)) + "\"");
         return new WebAppFile(content, contentType, tag, immutable);
     }
+
+    /// <summary>Symbolic links and, on Windows, every reparse point (junctions included).</summary>
+    private static T NotLinked<T>(T entry)
+        where T : FileSystemInfo =>
+        entry.Attributes.HasFlag(FileAttributes.ReparsePoint)
+            ? throw new InvalidDataException($"'{entry.Name}' is a link; the build must contain the files themselves")
+            : entry;
 
     /// <summary>Vite's <c>name-hash.ext</c>, with its 8-character base64url hash.</summary>
     [GeneratedRegex(@"-[A-Za-z0-9_-]{8}\.[a-z0-9]+\z")]
