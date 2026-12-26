@@ -364,8 +364,15 @@
       - Existing decomposed codes are rewritten to NFC (same visible text). Search text is normalised too.
       - Backlog, Low: search without case depends on the database locale (existing behaviour).
       - **Implemented** (41b76c8, 3b968a9, handover 4675922; not pushed). Implementer's run: full .NET suite 1399/1399, build and format clean, Semgrep 0 findings. Lead: gitleaks clean, no QA test line removed. Code and security reviews running.
+      - **Reviews of 4675922:** security APPROVE (4 Low, 4 Info); code CHANGES REQUESTED for one test gap (CR-1, Medium: the special-letter rule is not pinned by a test), no defect in the product code. Fix round 1 running: `qa` in `d40`, the length bound before NFC on `m1/d40-fix1` (worktree `r-t05-code`), to be combined.
+      - **Lead decision, exception to ADR-0006:** the migration's NFC rewrite writes no audit event. Valid only while databases hold synthetic data.
+      - **Gate, before real customer data:** if this migration ever runs on real data, export the rewritten ids first. A manual code correction needs a named approver, a condition on company and account, a checked row count and a record (actor, time, company, account, reason).
+      - **Gate, before the first real ERP adapter:** length limit per value in `SyncRunner.RecordProblem`; check the ERP's codes for case variants.
+      - Backlog, Low: refuse default-ignorable characters, noncharacters and non-ASCII spaces in codes; `conflict:code` also when an ERP insert loses a race; migration command timeout.
       - **For the demo image (T09a/devops):** the host must run with ICU. With `InvariantGlobalization`, codes are silently not put in NFC.
     - **T09b** (worktree `m1-09b`, rebased onto `main`, 7e22a6f, not pushed): all six brief items done. Implementer's run before the rebase: 916 web tests, format, lint, typecheck and build pass. Browser checks in Chromium only, in fr, en and ar at four widths. Code review running.
+      - After the rebase (lead run): format, lint, typecheck, build pass; 916 web tests pass.
+      - **Code review of 7e22a6f:** CHANGES REQUESTED. CR-1 (Medium): with text of the other direction, the search text runs under the icon. CR-2: no test for the menu margin. The web rules match the server's. Fix round 1 running, with the small points CR-3 to CR-8.
       - Limit: with text doubled by a page style (not by the browser setting), source badges on phone cards are cut at 320 and 390 px.
       - To do: `docs/design/TOKENS.md` (two-row header, `2xs` breakpoint, three tokens); native review of the Arabic texts.
     - **T09a** (worktree `m1-09a`, WIP 1a26885, base 983af4c): `backend` had written tests only; no host code yet. Continue from the T09 brief, then `devops` for the image, compose and runbook.
