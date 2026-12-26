@@ -390,6 +390,11 @@
       - **To do when both #32 and #33 are merged:** run the full suite on the combined `main`.
       - Backlog, Low: `GET /connect/connections` sorts names with the database locale too. Digits sort one by one (`10` before `2`).
       - **Step 2 started:** `devops`, branch `m1/09a-demo-package` (worktree `m1-09a2`): image, `deploy/compose.demo.yml`, `docs/runbooks/DEMO.md`.
+        - **Built** (9f042a9 on 494e742, one commit, not pushed; gitleaks clean). Implementer's results: from a clean clone to a working app in 2 min 28 s with the base images already downloaded; image 253 MB, non-root, no shell; works in Chromium, Firefox and WebKit; stop and start keep the data; the port is not reachable from other computers. The demo is stopped.
+        - Not run yet: the full .NET suite on this branch (waits for the end of the database measurements of #33). One test (Unix file modes) is skipped on Windows and must run on Linux CI.
+        - **9 HIGH vulnerabilities in the image** (8 in .NET runtime 10.0.15, 1 in glibc). **Lead decision:** no exception. Review now; move the base image to `aspnet:10.0.16-noble-chiseled-extra` (0 HIGH, built 2026-12-15) on 2026-12-29, when the 14-day rule allows it; test the demo on it; merge only then.
+        - **For the owner, before an image goes to a customer** (does not block the demo): the licence policy refuses the Ubuntu packages of the image (GPL/LGPL, for example glibc).
+        - Code review and security review of 9f042a9 started, in separate contexts.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
