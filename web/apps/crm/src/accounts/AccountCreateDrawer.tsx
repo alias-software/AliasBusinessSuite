@@ -11,6 +11,7 @@ import {
   type AccountDraft,
   type AccountField,
   type ApiError,
+  type ApiErrorKind,
   type ProblemFieldError,
 } from "@alias/api-client";
 import { useTranslation } from "@alias/i18n";
@@ -33,6 +34,13 @@ import { useCountryOptions } from "./country";
 import { inputDirection } from "./direction";
 
 type FormProblem = "network" | "inFlight" | "keyReused" | "forbidden" | "unexpected";
+/** Failures that do not tell whether the server wrote the account. */
+const unclearOutcomes: ReadonlySet<ApiErrorKind> = new Set<ApiErrorKind>([
+  "network",
+  "in-flight",
+  "server",
+  "invalid-response",
+]);
 type FieldErrors = Partial<Record<AccountField, FieldError>>;
 
 function fieldErrorsFrom(errors: readonly ProblemFieldError[]): FieldErrors {
@@ -84,6 +92,8 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
   }>();
   const [busy, setBusy] = useState(false);
   const [attempt] = useState(() => createIdempotentAttempt());
+  // The key of a request without a clear answer (no response, 5xx, still running): the account may exist.
+  const unconfirmedKey = useRef<string | undefined>(undefined);
   const controls = useRef<Partial<Record<AccountField, HTMLInputElement | HTMLSelectElement>>>({});
   // The sheet opens on the first field (the form is its purpose), through the drawer's initial focus and not
   // `autoFocus`, so the drawer records the opener and returns focus to it on close (review F-R2-1).
@@ -118,13 +128,17 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
     }
     setErrors({});
     const body = toCreateAccountRequest(draft);
+    const idempotencyKey = attempt.keyFor(body);
     setBusy(true);
     try {
-      const account = await api.createAccount(body, { idempotencyKey: attempt.keyFor(body) });
+      const account = await api.createAccount(body, { idempotencyKey });
       attempt.settle();
       onCreated(account, { closed: !open.current });
     } catch (error) {
       setBusy(false);
+      if (!isApiError(error) || unclearOutcomes.has(error.kind)) {
+        unconfirmedKey.current = idempotencyKey;
+      }
       if (!isApiError(error)) {
         setProblem({ kind: "unexpected" });
         return;
@@ -132,6 +146,16 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
       switch (error.kind) {
         case "validation":
         case "conflict": {
+          // The server refused the key before it read the account: nothing was written, and the next try sends a
+          // new key. Not when an earlier request with this key may have been accepted: a new key could then create
+          // the account twice, so the user checks the list first.
+          if (error.fieldErrors.some((e) => e.messageKey === serverMessageKeys.idempotencyKey)) {
+            if (unconfirmedKey.current === idempotencyKey) {
+              setProblem({ kind: "keyReused" });
+              break;
+            }
+            attempt.settle();
+          }
           const fromServer = fieldErrorsFrom(error.fieldErrors);
           // A duplicate code may come as a field error or only as the problem type (review M2; the client
           // maps problems by slug, never by the server's top-level messageKey): both land on the code field.

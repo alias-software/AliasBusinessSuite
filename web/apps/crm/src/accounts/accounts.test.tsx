@@ -104,11 +104,17 @@ describe("accounts list", () => {
       signedInAs: demoUsers.rep,
       path: `/accounts?search=${encodeURIComponent("Sahara\u202E")}`,
     });
-    expect(
-      await screen.findByText(/contient un caractère non autorisé, parfois invisible/),
-    ).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    // The search is named, not only "this value" (review CR-5); the same search is not offered again.
+    expect(within(alert).getByText("Cette recherche n'est pas acceptée")).toBeTruthy();
+    expect(within(alert).getByText(/caractère non autorisé, parfois invisible/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
     const search = screen.getByRole("searchbox", { name: "Rechercher un compte" });
+    expect(search.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(search.getAttribute("aria-describedby") ?? "");
+    expect(described?.contains(alert)).toBe(true);
     fireEvent.change(search, { target: { value: "Sahara" } });
+    expect(search.hasAttribute("aria-invalid")).toBe(false);
     await user.click(search);
     await user.keyboard("{Enter}");
     await waitFor(() => {
@@ -146,7 +152,7 @@ describe("accounts list", () => {
     expect(screen.queryByText("Aucun compte client pour le moment")).toBeNull();
   });
 
-  it.each(["1e1", "+2", "2.5", "-1", "abc"])(
+  it.each(["1e1", "+2", "2.5", "-1", "0", "abc", "2147483648", "99999999999999999999"])(
     "reads a malformed page number %s as page 1 (review nit)",
     async (value) => {
       const { fake } = renderApp({ signedInAs: demoUsers.rep, path: `/accounts?page=${value}` });
@@ -521,6 +527,68 @@ describe("create drawer (M1 §3)", () => {
     expect(await within(dialog).findByText(/n'a pas pu lire la demande/)).toBeTruthy();
   });
 
+  describe("refused idempotency key (CR-4)", () => {
+    const refusedKey = {
+      status: 400,
+      problem: {
+        type: "/problems/validation-failed",
+        messageKey: "validation.failed",
+        errors: [{ field: "Idempotency-Key", messageKey: "validation.idempotency_key" }],
+      },
+    };
+    const post = { method: "POST", path: "/crm/accounts" };
+
+    async function fill(fake: ReturnType<typeof createFakeApi>) {
+      const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+      const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+      await user.paste("Nouveau Client SARL");
+      const submit = () => user.click(screen.getByRole("button", { name: "Créer le compte" }));
+      const keys = () =>
+        fake.requests
+          .filter((item) => item.method === "POST" && item.path === post.path)
+          .map((item) => item.headers.get("Idempotency-Key"));
+      return { dialog, submit, keys };
+    }
+
+    it("sends a new key on the next try, with the values kept", async () => {
+      const fake = createFakeApi();
+      fake.failNext(post, refusedKey);
+      const { dialog, submit, keys } = await fill(fake);
+      await submit();
+      expect(await within(dialog).findByText(/un nouvel identifiant sera utilisé/)).toBeTruthy();
+      await submit();
+      expect(
+        await screen.findByText(`Compte « ${isolateText("Nouveau Client SARL")} » créé`),
+      ).toBeTruthy();
+      expect(new Set(keys()).size).toBe(2);
+      expect(
+        fake.accountsOf(atlas).filter((account) => account.name === "Nouveau Client SARL"),
+      ).toHaveLength(1);
+    });
+
+    it.each([
+      ["no answer", "network"],
+      ["a server error", { status: 503, problem: { status: 503 } }],
+    ] as const)(
+      "keeps the key after %s: the first request may have been accepted",
+      async (_label, failure) => {
+        const fake = createFakeApi();
+        fake.failNext(post, failure);
+        const { dialog, submit, keys } = await fill(fake);
+        await submit();
+        await within(dialog).findByText(/Le compte n'a pas été créé/);
+        fake.failNext(post, refusedKey);
+        await submit();
+        expect(await within(dialog).findByText(/Vérifiez la liste des comptes/)).toBeTruthy();
+        await submit();
+        await waitFor(() => {
+          expect(keys()).toHaveLength(3);
+        });
+        expect(new Set(keys()).size).toBe(1);
+      },
+    );
+  });
+
   it("maps server field errors (path + message key) onto the fields, unknown keys to a generic text", async () => {
     const fake = createFakeApi();
     fake.failNext(
@@ -783,6 +851,20 @@ describe("direction of user data (T09b)", () => {
     expect(within(dialog).getByText(arabicName).tagName).toBe("BDI");
     expect(within(dialog).getByText(arabicCity).tagName).toBe("BDI");
     expect(within(dialog).getByText(`${isolateText(arabicCity)}, Maroc`)).toBeTruthy();
+  });
+
+  // CR-1: the icon follows the page and the padding follows the text, so the room is reserved on both sides.
+  it.each([
+    ["fr", arabicCity],
+    ["ar", "Rabat"],
+  ] as const)("keeps the search icon clear of the text, [%s] with %s", async (locale, text) => {
+    renderApp({ signedInAs: demoUsers.rep, locale });
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: text } });
+    expect(search.getAttribute("dir")).toBe("auto");
+    const classes = search.className.split(/\s+/);
+    expect(classes).toContain("px-9");
+    expect(classes.filter((name) => /^(ps|pe|pl|pr)-|^px-3$/.test(name))).toEqual([]);
   });
 
   it("lets the typed text set the direction of the free-text fields; an empty field follows the page", async () => {

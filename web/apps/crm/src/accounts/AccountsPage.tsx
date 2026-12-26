@@ -15,7 +15,8 @@ import {
   type DataTableColumn,
 } from "@alias/ui";
 import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
 import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
@@ -28,12 +29,14 @@ import { useCountryName } from "./country";
 import { inputDirection } from "./direction";
 
 const searchDelayMs = 300;
+/** The server reads the page as a 32-bit integer; it would refuse a larger number, so the page falls back to 1. */
+const maxServerPage = 2_147_483_647;
 
 function pageOf(value: string | null): number {
   // Digits only (no "1e1", "+2", " 3", review nit); anything else is page 1.
   if (value === null || !/^\d+$/.test(value)) return 1;
   const page = Number(value);
-  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+  return page >= 1 && page <= maxServerPage ? page : 1;
 }
 
 function listUrl(search: string, page: number): string {
@@ -100,7 +103,7 @@ function Denied({
 }
 
 function AccountsList() {
-  const { t } = useTranslation(["crm", "ui"]);
+  const { t } = useTranslation(["crm", "ui", "common"]);
   const errorDescription = useErrorDescription();
   const format = useFormatters();
   const country = useCountryName();
@@ -114,6 +117,13 @@ function AccountsList() {
   const { state, reload } = useResource(`accounts:${search}:${String(page)}`, (signal) =>
     api.listAccounts({ search, page, pageSize: defaultPageSize }, { signal }),
   );
+  // The server refused the search itself (a character, the length): said on the field and in place of the list.
+  const refusal =
+    state.status === "error" && state.error.kind === "validation"
+      ? state.error.fieldErrors.find((fieldError) => fieldError.field === "search")
+      : undefined;
+  const searchError = refusal ? toFieldError(refusal) : undefined;
+  const searchErrorId = useId();
   const [justCreated, setJustCreated] = useState<Account | undefined>();
 
   // Search field: follows the URL (back/forward), updates it after a short pause or on Enter.
@@ -244,6 +254,14 @@ function AccountsList() {
     content =
       error.kind === "forbidden" ? (
         <PermissionDenied />
+      ) : searchError ? (
+        // No retry: the same search would be refused again.
+        <div id={searchErrorId}>
+          <ErrorState
+            title={t("accounts.search.refused")}
+            description={t(searchError.key, { ns: "common", ...searchError.values })}
+          />
+        </div>
       ) : (
         <ErrorState
           title={t("accounts.error.title")}
@@ -364,7 +382,12 @@ function AccountsList() {
             onChange={(event) => {
               setTerm(event.target.value);
             }}
-            className="ps-9"
+            // The text as shown was refused; an edit is a new search.
+            {...(searchError && term.trim() === search
+              ? { "aria-invalid": true, "aria-describedby": searchErrorId }
+              : {})}
+            // Both sides: the icon follows the page, the padding and the browser's clear button follow the text.
+            className="px-9"
           />
         </form>
 

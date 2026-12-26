@@ -34,7 +34,7 @@ export function canonicalJson(value: unknown): string {
 /**
  * One create attempt (ADR-0008 `Idempotency-Key`): the same key is reused while the same body is retried
  * (network failure, timeout, 5xx, 409 in flight), so the server writes at most once; a different body, or
- * a new attempt after `settle()` (success, 422 key reused, form closed), gets a new key.
+ * a new attempt after `settle()` (success, 422 key reused, key refused by the server, form closed), gets a new key.
  */
 export interface IdempotentAttempt {
   /** Key for this body: the pending key if the body is unchanged, otherwise a new one. */

@@ -17,7 +17,7 @@
     "countryCode": "Choose a country from the list.",
     "page": "The page number is not valid.",
     "invalidCharacters": "This value contains a character that is not allowed; it may be invisible. Clear the value, then type it again.",
-    "malformedBody": "The server could not read the request. Reload the page, then try again.",
-    "idempotencyKey": "The request identifier is not valid. Reload the page, then try again."
+    "malformedBody": "The server could not read the request. Keep this page open, check what you typed, then try again.",
+    "idempotencyKey": "The identifier of this submission was refused. Keep this page open and try again: a new identifier will be used."
   }
 }
