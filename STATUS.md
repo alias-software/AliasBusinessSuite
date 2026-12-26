@@ -303,6 +303,23 @@
     - Limit: most new HTTP tests stop at the first 403 (route not mapped), so their later assertions have never run. Test defects go back to QA; the implementer does not edit them.
     - Lead reviewed the edits to existing tests (`SyncRunTests`, `SyncSafetyTests`, `SeederTests`, `DependencyRules*`): they follow ADR-0014 and the real audit JSON; none is a weakening. `ConnectHarness.cs` goes to the code reviewer.
   - **D-38 (lead), answers to QA's T06b questions:** see "Lead decisions" in the T06b brief. Implementation starts after T05 merges.
+    - QA then added the D-38 cases (3c9949e, 2babaab, local): Connect integration 132 total, 58 passed, 74 failed as intended.
+  - **T05 implemented** (backend, head 29e1077, pushed; no PR yet). Implementer's results: 991 .NET total, 990 passed, 1 failed (empty `Idempotency-Key`; TestServer drops empty headers, QA is checking); web 694 passed; Semgrep 0 errors. Lead: gitleaks no leaks, 13 commits; no migration or snapshot change.
+  - **T05 review round 1:**
+    - Security: **APPROVE**, 5 Low, 6 Info.
+    - Code: **CHANGES REQUIRED**. M-1 Medium: the idempotency filter completes on `RequestAborted`, so a client disconnect loses the record (affects T06b). M-2: the empty-key test is red (QA).
+    - QA: running.
+    - Fix round 1 dispatched on `m1/05-fix1`: M-1, plus the format-character rules below.
+  - **D-39 (lead), T05:**
+    - Format characters (Cf, U+2028, U+2029): refused in `code` and `email`; bidi controls stripped from `phone`, other Cf refused; `name`, `city` and `search` accept only U+200C to U+200F and U+061C; `name` needs a visible character.
+    - The Connect port applies the same rules, including the ISO country list; refused ERP records go to dead letters (for example Kosovo, `XK`).
+    - TypeScript generation from the OpenAPI document waits until M2.
+  - **T05 backlog:**
+    - Before real customer data: purge expired `core.idempotency_records` (they hold contact details) and add the table to the threat model's retention section. Register it as a gate in `docs/REVIEW-GATES.md`; PP-05 and PP-06 do not cover it today.
+    - Before the first update endpoint: separate a stale update from a company-scope violation (both give 404 today).
+    - When the second CRUD module starts: move the LIKE escaping, paging and search helpers, and the generic OpenAPI conventions, to `Alias.Core.AspNetCore`.
+    - Start-up guard: refuse a bare `RequireAuthorization()`.
+    - Lower priority: NFC for codes; repeated `search`; duplicate JSON members; typed results; `<bdi>` for city, toast and drawer title (T09); 4 missing web translations (T09); size the pool for the transaction held during a sync (T06b); neutralise formulas in CSV exports.
 - **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
   1. **Lows go to the backlog.**
      - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
