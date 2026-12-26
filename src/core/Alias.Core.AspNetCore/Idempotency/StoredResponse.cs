@@ -41,19 +41,27 @@ internal sealed class StoredResponse : IResult
             : throw new InvalidOperationException("An idempotent endpoint must return a typed result with a status code.");
     }
 
-    /// <summary>Executes the handler's result into memory; nothing is sent (the transaction is not committed yet).</summary>
-    public static async Task<StoredResponse> CaptureAsync(HttpContext context, IResult result)
+    /// <summary>
+    /// Executes the handler's result into memory; nothing is sent (the transaction is not committed yet). Results write with
+    /// <c>RequestAborted</c>, and the framework's JSON writer ignores its cancellation, so a client that is gone would leave a
+    /// truncated body: <paramref name="cancellationToken"/> replaces it meanwhile, and its own cancellation always throws.
+    /// </summary>
+    public static async Task<StoredResponse> CaptureAsync(HttpContext context, IResult result, CancellationToken cancellationToken)
     {
         var response = context.Features.GetRequiredFeature<IHttpResponseBodyFeature>();
         using var buffer = new MemoryStream();
+        var requestAborted = context.RequestAborted;
         context.Features.Set<IHttpResponseBodyFeature>(new StreamResponseBodyFeature(buffer));
+        context.RequestAborted = cancellationToken;
         try
         {
             await result.ExecuteAsync(context).ConfigureAwait(false);
             await context.Response.CompleteAsync().ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
         }
         finally
         {
+            context.RequestAborted = requestAborted;
             context.Features.Set(response);
         }
 

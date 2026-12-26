@@ -30,6 +30,9 @@ public static class IdempotencyEndpointExtensions
 
     public const int MaxKeyLength = 200;
 
+    /// <summary>Time to store the response and commit, or to roll back, once the handler has returned.</summary>
+    private static readonly TimeSpan FinishTimeout = TimeSpan.FromSeconds(10);
+
     /// <summary>
     /// Runs the handler in the request's unit of work, with an optional <c>Idempotency-Key</c>.
     /// <list type="bullet">
@@ -40,6 +43,8 @@ public static class IdempotencyEndpointExtensions
     /// <c>Retry-After</c>. Only 2xx is stored, so a failed request releases its key.</item>
     /// <item>Being an endpoint filter, it never sees a request refused before the endpoint (401, 403, antiforgery,
     /// company header, rate limit), so nothing is stored for those (T08 S5).</item>
+    /// <item><b>A client that disconnects does not undo a finished write</b>: once the handler has returned, the record is
+    /// stored and committed on a server-side timeout. A handler cancelled by the disconnect still rolls back.</item>
     /// </list>
     /// Requires a permission policy (an active company). Call after <c>WithJsonBody</c> when the endpoint has a body.
     /// </summary>
@@ -72,10 +77,10 @@ public static class IdempotencyEndpointExtensions
         }
 
         var unitOfWork = services.GetRequiredService<RequestUnitOfWork>();
-        var cancellationToken = http.RequestAborted;
+        var requestAborted = http.RequestAborted;
 
         // No catch: on an exception the transaction is rolled back when the request scope ends.
-        await unitOfWork.BeginAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.BeginAsync(requestAborted).ConfigureAwait(false);
         IdempotencyClaim? claim = null;
         var claims = services.GetRequiredService<IdempotencyClaims>();
         if (key is not null && fingerprint is not null)
@@ -83,26 +88,29 @@ public static class IdempotencyEndpointExtensions
             claim = await claims.ClaimAsync(http, new IdempotencyScope(companyId, userId, operation, key), fingerprint).ConfigureAwait(false);
             if (claim.Answer is not null)
             {
-                await unitOfWork.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                await unitOfWork.RollbackAsync(requestAborted).ConfigureAwait(false);
                 return claim.Answer;
             }
         }
 
         var result = await next(context).ConfigureAwait(false);
+
+        // From here on the outcome is decided: it no longer depends on the client (T05 review M-1).
+        using var finish = new CancellationTokenSource(FinishTimeout);
         if (!StoredResponse.IsSuccess(result))
         {
-            await unitOfWork.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await unitOfWork.RollbackAsync(finish.Token).ConfigureAwait(false);
             return result;
         }
 
         if (claim?.Record is { } record)
         {
-            var response = await StoredResponse.CaptureAsync(http, (IResult)result!).ConfigureAwait(false);
-            await claims.CompleteAsync(record, response, cancellationToken).ConfigureAwait(false);
+            var response = await StoredResponse.CaptureAsync(http, (IResult)result!, finish.Token).ConfigureAwait(false);
+            await claims.CompleteAsync(record, response, finish.Token).ConfigureAwait(false);
             result = response;
         }
 
-        await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await unitOfWork.CommitAsync(finish.Token).ConfigureAwait(false);
         return result;
     }
 
