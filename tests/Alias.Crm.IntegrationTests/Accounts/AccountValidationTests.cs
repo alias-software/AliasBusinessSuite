@@ -289,10 +289,46 @@ public sealed class AccountValidationTests
         using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
     }
 
+    [Theory(DisplayName = "AT-M1-04 a body of exactly 64 KB is accepted, one byte more is a malformed_body 400")]
+    [InlineData(65_536, HttpStatusCode.Created)]
+    [InlineData(65_537, HttpStatusCode.BadRequest)]
+    public async Task BodySizeLimitIsExact(int bytes, HttpStatusCode expected)
+    {
+        await using var s = await T05.SalesRepAsync(_db);
+        const string Start = "{\"name\":\"Taille\",\"extra\":\"";
+        const string End = "\"}";
+        var json = Start + new string('x', bytes - Start.Length - End.Length) + End;
+
+        using var response = await T05.CreateRawAsync(s.Client, s.Company, json, T05.NewKey());
+
+        if (expected == HttpStatusCode.Created)
+        {
+            (await T05.AssertCreatedAsync(response)).Body.Dispose();
+        }
+        else
+        {
+            using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.MalformedBody);
+        }
+    }
+
+    [Fact(DisplayName = "AT-M1-04 the search limit counts code points: 100 U+20000 are accepted, 101 are 400")]
+    public async Task SearchLimitCountsCodePoints()
+    {
+        await using var s = await T05.SalesRepAsync(_db);
+
+        using var atLimit = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(T05.Repeat(T05.Astral, T05Contract.SearchMax)));
+        using var over = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(T05.Repeat(T05.Astral, T05Contract.SearchMax + 1)));
+
+        using var ok = await Api.AssertOkJsonAsync(atLimit);
+        using var problem = await T05.AssertValidationAsync(
+            over,
+            new FieldError("search", T05Contract.FieldKeys.MaxLength, T05Contract.Params.Max, T05Contract.SearchMax));
+    }
+
     public static TheoryData<string> InvalidKeys()
     {
+        // The empty value is in AccountKestrelTests: TestServer drops a request header whose value is empty.
         var data = new TheoryData<string>();
-        data.Add(string.Empty);
         data.Add(new string('k', T05Contract.IdempotencyKeyMax + 1));
         data.Add("cle avec espace");
         data.Add("cl\u00e9-accentu\u00e9e");
