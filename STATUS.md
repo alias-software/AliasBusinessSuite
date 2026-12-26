@@ -358,7 +358,11 @@
     - **Size, in accounts modules:** whole CRM V1 13.75 -> 15.5; demo on synthetic data 11.5 -> 13.25. The end of February is less likely again.
   - **Paused, then resumed by the owner, 2026-12-26.** The three agents continue from the WIP commits below (local, not pushed). Nothing below is finished or reviewed yet:
     - **PR #29** (custom fields design): **merged** (22c38ba), CI green.
-    - **D-40** (worktree `d40`, WIP 2f3d959, base e7257e7): `qa` was writing the acceptance tests first. Finish and check them, squash the WIP, rebase with `git rebase --onto origin/main e7257e7`, then `database` writes the migration.
+    - **D-40** (worktree `d40`): tests written first and rebased onto `main` (952ea28). QA targeted run: 95 cases, 40 pass, 55 fail because the rule does not exist yet (expected). `database` now writes the migration and the rule. Lead answers to QA:
+      - "Same code" follows Unicode case folding: `ß` = `SS`, `ς` = `σ`; Turkish `İ` and `ı` stay different from `i` and `I`.
+      - A collision stops the migration with the company and account ids, without codes or names.
+      - Existing decomposed codes are rewritten to NFC (same visible text). Search text is normalised too.
+      - Backlog, Low: search without case depends on the database locale (existing behaviour).
     - **T09b** (worktree `m1-09b`, ffbbaf8, base e7257e7, tree clean): `frontend-ui` had committed the items up to text direction and menus. Compare with the T09 brief, finish the rest, run the web checks, then code review, the same rebase, PR.
     - **T09a** (worktree `m1-09a`, WIP 1a26885, base 983af4c): `backend` had written tests only; no host code yet. Continue from the T09 brief, then `devops` for the image, compose and runbook.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
