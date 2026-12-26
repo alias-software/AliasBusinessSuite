@@ -383,7 +383,8 @@
       - **Fix round 1 done**, rebased onto `main` (bf00194): all nine points; gitleaks clean, Semgrep 0 findings. Three file-link tests are skipped on Windows (rights) and should run on Linux CI.
       - **PR #32 open** (71b775f). Full .NET suite on bf00194 (lead): 1480 passed, 0 failed, 3 skipped. Re-reviews: security APPROVE, code APPROVE WITH NITS. **To check in the CI log:** the three file-link tests ran on Linux.
       - Backlog, before the first Windows deployment: RR-1 (Low), the link check also refuses files optimised by Windows deduplication.
-      - **Defect found with the larger demo data:** the account list sorts by bytes (`Écureuil` after `Zellige`). **Lead decision:** one language-neutral ICU order for every user, independent of the database locale. `database` works on branch `m1/sort-names`.
+      - **Defect found with the larger demo data:** the account list sorts by bytes (`Écureuil` after `Zellige`). **Lead decision:** one language-neutral ICU order for every user, independent of the database locale. Branch `m1/sort-names` (9afac0b, on 05844fd, not pushed): migration `AccountNameOrder`, collation `und-x-icu` on the ordering and the index. Implementer's targeted run: 123/123. Code review running; full suite after #32 merges.
+      - Backlog, Low: `GET /connect/connections` sorts names with the database locale too. Digits sort one by one (`10` before `2`).
       - **Step 2 started:** `devops`, branch `m1/09a-demo-package` (worktree `m1-09a2`): image, `deploy/compose.demo.yml`, `docs/runbooks/DEMO.md`.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
