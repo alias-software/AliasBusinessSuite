@@ -279,6 +279,16 @@
   - Fresh-clone `ci.sh`, other gates so far: toolchain FAIL (known Node drift); the rest PASS up to and including the Semgrep registry scan.
   - **Backlog:** pool connections in the integration fixtures; isolate window-based timing tests; refresh model snapshots at the next migration; code FU-3 to FU-6; security FU-2 and FU-3.
   - **T05:** QA is writing the acceptance tests first in `.claude/worktrees/m1-05`.
+- **26 Dec: T04 reviews complete, CI green, residual risks accepted.**
+  - **QA: PASS WITH NOTES**, no must-fix. 21 failures while another suite ran (port exhaustion), then **690/0** alone.
+  - **GitHub CI on #24 (run 51935304258, 461d329): success, 690/0.** Fresh-clone `ci.sh`: 17 of 19 gates PASS; toolchain (Node drift) and `dotnet test` (port exhaustion) FAIL.
+  - **D-36 (owner, 2026-12-26): five T04 residual risks accepted for M1 only.** Revisit before any internet-facing release.
+    1. A flood of failed logins can suppress individual audit rows for others, mainly on the same network, until the window renews; one summary row is written. About 625 networks can affect others.
+    2. 429 rejections and lockouts are not audited (M2).
+    3. Flood-control state is per process and lost on restart.
+    4. User names are stored in clear in audit rows; interim personal-data rule until the legal review.
+    5. Bulk updates and raw SQL bypass the write guard; ERP sync contexts are not covered until T06b.
+  - #24 marked ready for the owner to merge.
 - **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
   1. **Lows go to the backlog.**
      - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
