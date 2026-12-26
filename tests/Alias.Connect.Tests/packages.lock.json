@@ -247,11 +247,19 @@
         "type": "Project",
         "dependencies": {
           "Alias.Connect.Abstractions": "[1.0.0, )",
+          "Alias.Core.Audit": "[1.0.0, )",
           "Alias.Core.Companies": "[1.0.0, )",
           "Alias.Core.Domain": "[1.0.0, )",
           "EFCore.NamingConventions": "[10.0.1, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+        }
+      },
+      "alias.core.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )"
         }
       },
       "alias.core.companies": {

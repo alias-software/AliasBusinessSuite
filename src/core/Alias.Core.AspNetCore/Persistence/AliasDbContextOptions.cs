@@ -21,7 +21,10 @@ namespace Alias.Core.AspNetCore.Persistence;
 /// </summary>
 public static class AliasDbContextOptions
 {
-    /// <summary>Registers <typeparamref name="TContext"/> (scoped) with the host-built options.</summary>
+    /// <summary>
+    /// Registers <typeparamref name="TContext"/> (scoped) with the host-built options, and its
+    /// <see cref="ICompanyScopedDbContextFactory{TContext}"/> for components that own their transactions.
+    /// </summary>
     public static IServiceCollection AddAliasDbContext<TContext>(this IServiceCollection services, string migrationsHistoryTable, string schema)
         where TContext : DbContext
     {
@@ -37,6 +40,7 @@ public static class AliasDbContextOptions
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new UnitOfWorkOptionsExtension(unitOfWork));
             options.AddInterceptors(UnitOfWorkEnlistment.Instance);
         });
+        services.TryAddScoped<ICompanyScopedDbContextFactory<TContext>, CompanyScopedDbContextFactory<TContext>>();
         return services;
     }
 

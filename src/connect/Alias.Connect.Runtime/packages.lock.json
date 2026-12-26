@@ -144,6 +144,13 @@
           "Alias.Core.Domain": "[1.0.0, )"
         }
       },
+      "alias.core.audit": {
+        "type": "Project",
+        "dependencies": {
+          "Alias.Core.Domain": "[1.0.0, )",
+          "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )"
+        }
+      },
       "alias.core.companies": {
         "type": "Project",
         "dependencies": {

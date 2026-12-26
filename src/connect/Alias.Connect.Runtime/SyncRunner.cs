@@ -7,6 +7,7 @@ using Alias.Connect.Abstractions.Credentials;
 using Alias.Connect.Abstractions.Profiles;
 using Alias.Connect.Abstractions.Sources;
 using Alias.Connect.Runtime.Persistence;
+using Alias.Core.Companies.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -18,7 +19,8 @@ namespace Alias.Connect.Runtime;
 /// <list type="bullet">
 /// <item><b>Start</b> — lease-protected: an expired <c>running</c> run is marked <c>interrupted</c>; if another run still
 /// holds its lease the result is <see cref="SyncRunAlreadyRunning"/>; the partial unique index
-/// <c>ux_sync_runs_one_running_per_connection_object</c> settles concurrent starts.</item>
+/// <c>ux_sync_runs_one_running_per_connection_object</c> settles concurrent starts. A database timeout here means that no run
+/// exists: <see cref="SyncStartUnavailable"/>.</item>
 /// <item><b>Pages</b> — read from the stored watermark (inclusive, overlap) in (change timestamp, external id) order;
 /// every adapter call has a timeout and bounded retries (<see cref="ErpCallPolicy"/>). Each page is applied in <b>one
 /// transaction</b>: lease check (fencing), account upserts through the CRM port (which audits), external links, dead
@@ -29,6 +31,10 @@ namespace Alias.Connect.Runtime;
 /// never moves past now + the tolerance. Dead-letter payloads are size-bounded.</item>
 /// <item><b>Limits</b> — a run stops at a page boundary after its record or duration limit, once its watermark has
 /// moved past the starting timestamp; the next run continues.</item>
+/// <item><b>Database</b> — every statement runs in a transaction with <c>lock_timeout</c> and <c>statement_timeout</c>
+/// (review F8), on a context with the company scope of the DI scope that owns the runner (F-10). The runner holds at most
+/// one pooled connection at a time, and none while it waits for the ERP. Every lease renewal requires the connection to be
+/// still enabled; otherwise the run fails with <see cref="ConnectionDisabledSummary"/> before another page is applied.</item>
 /// <item><b>End</b> — <c>succeeded</c>, <c>partial</c> (dead letters), <c>failed</c> (redacted error summary) or, when
 /// the lease was lost to a newer start, <c>interrupted</c> without further writes.</item>
 /// </list>
@@ -39,6 +45,9 @@ public sealed class SyncRunner
 {
     /// <summary>Minimum length of a resolved credential (review L-3).</summary>
     public const int MinimumCredentialLength = 8;
+
+    /// <summary>Error summary of a run whose connection was disabled while it ran (review F8).</summary>
+    public const string ConnectionDisabledSummary = "connection-disabled";
 
     private const int ErrorSummaryMaxLength = 2000;
     private const int ExternalIdMaxLength = 200;
@@ -85,7 +94,13 @@ public sealed class SyncRunner
         new EventId(6009, "ConnectRecordDeadLetterKnown"),
         "Sync run {RunId}: record {ExternalId} is already in dead letters ({Reason}) with the same payload; not added again.");
 
+    private static readonly Action<ILogger, Guid, Exception?> LogStartUnavailable = LoggerMessage.Define<Guid>(
+        LogLevel.Warning,
+        new EventId(6010, "ConnectStartUnavailable"),
+        "No sync run was started for connection {ConnectionId}: database timeout.");
+
     private readonly NpgsqlDataSource _dataSource;
+    private readonly ICompanyScopedDbContextFactory<ConnectDbContext> _contexts;
     private readonly Dictionary<string, IErpAdapter> _adapters;
     private readonly ICredentialResolver _credentials;
     private readonly IAccountUpsertPort _accounts;
@@ -95,6 +110,7 @@ public sealed class SyncRunner
 
     public SyncRunner(
         NpgsqlDataSource dataSource,
+        ICompanyScopedDbContextFactory<ConnectDbContext> contexts,
         IEnumerable<IErpAdapter> adapters,
         ICredentialResolver credentials,
         IAccountUpsertPort accounts,
@@ -103,6 +119,7 @@ public sealed class SyncRunner
         ILogger<SyncRunner> logger)
     {
         ArgumentNullException.ThrowIfNull(dataSource);
+        ArgumentNullException.ThrowIfNull(contexts);
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(accounts);
@@ -112,6 +129,7 @@ public sealed class SyncRunner
         options.Validate();
 
         _dataSource = dataSource;
+        _contexts = contexts;
         _adapters = adapters.ToDictionary(a => a.AdapterType, StringComparer.Ordinal);
         _credentials = credentials;
         _accounts = accounts;
@@ -124,6 +142,8 @@ public sealed class SyncRunner
             BaseBackoff = options.BaseBackoff,
             MaxBackoff = options.MaxBackoff,
             LeaseDuration = options.LeaseDuration,
+            LockTimeout = options.LockTimeout,
+            StatementTimeout = options.StatementTimeout,
             FutureChangeTolerance = options.FutureChangeTolerance,
             MaxRecordsPerRun = options.MaxRecordsPerRun,
             MaxRunDuration = options.MaxRunDuration,
@@ -142,37 +162,20 @@ public sealed class SyncRunner
             return new SyncObjectTypeNotSupported();
         }
 
-        Connection? connection;
-        await using (var db = NewContext())
+        var start = await StartAsync(request, cancellationToken).ConfigureAwait(false);
+        if (start.Refusal is { } refusal)
         {
-            connection = await db.Connections.AsNoTracking()
-                .SingleOrDefaultAsync(c => c.CompanyId == request.CompanyId && c.Id == request.ConnectionId, cancellationToken)
-                .ConfigureAwait(false);
+            return refusal;
         }
 
-        if (connection is null)
-        {
-            return new SyncConnectionNotFound();
-        }
-
-        if (!connection.IsEnabled)
-        {
-            return new SyncConnectionDisabled();
-        }
-
-        var start = await StartAsync(connection, request, cancellationToken).ConfigureAwait(false);
-        if (start.ActiveRunId is { } active)
-        {
-            return new SyncRunAlreadyRunning(active);
-        }
-
+        var connection = start.Connection!;
         var run = new RunState(start.RunId, connection, request.ObjectType, _time.GetUtcNow());
         LogRunStarted(_logger, run.Id, connection.Id, run.ObjectType, null);
         try
         {
             var status = await ExecuteAsync(run, cancellationToken).ConfigureAwait(false);
             var summary = Summary(run);
-            if (await FinishAsync(run.Connection.CompanyId, run.Id, status, summary, CancellationToken.None).ConfigureAwait(false))
+            if (await FinishAsync(run, status, summary, CancellationToken.None).ConfigureAwait(false))
             {
                 LogRunFinished(_logger, run.Id, status, null);
             }
@@ -187,7 +190,7 @@ public sealed class SyncRunner
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await FinishAsync(run.Connection.CompanyId, run.Id, SyncRunStatuses.Interrupted, "Cancelled by the caller.", CancellationToken.None).ConfigureAwait(false);
+            await FinishAsync(run, SyncRunStatuses.Interrupted, "Cancelled by the caller.", CancellationToken.None).ConfigureAwait(false);
             throw;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -195,10 +198,10 @@ public sealed class SyncRunner
             // Never pass the exception object to the logger or the record: its message may carry the credential.
             var summary = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
             LogRunFailed(_logger, run.Id, summary, null);
-            await FinishAsync(run.Connection.CompanyId, run.Id, SyncRunStatuses.Failed, summary, CancellationToken.None).ConfigureAwait(false);
+            await FinishAsync(run, SyncRunStatuses.Failed, summary, CancellationToken.None).ConfigureAwait(false);
         }
 
-        return new SyncRunFinished(await SnapshotAsync(run.Connection.CompanyId, run.Id, CancellationToken.None).ConfigureAwait(false));
+        return new SyncRunFinished(await SnapshotAsync(run, CancellationToken.None).ConfigureAwait(false));
     }
 
     private async Task<string> ExecuteAsync(RunState run, CancellationToken cancellationToken)
@@ -226,6 +229,12 @@ public sealed class SyncRunner
             throw new SyncConfigurationException("The connection has no credential reference.");
         }
 
+        // Before the resolver: no value is read for a reference that belongs to another connection (review F5).
+        if (!CredentialBinding.IsAllowed(connection.Id, connection.SecretReference))
+        {
+            throw new SyncConfigurationException("The connection's credential reference is not the one bound to this connection.");
+        }
+
         var credential = await _credentials.ResolveAsync(connection.SecretReference, cancellationToken).ConfigureAwait(false)
             ?? throw new SyncConfigurationException("The connection's credential reference could not be resolved (unknown, not allowed or empty).");
         if (credential.Reveal().Length < MinimumCredentialLength)
@@ -251,11 +260,7 @@ public sealed class SyncRunner
         ErpChangeCursor? after = null;
         while (true)
         {
-            if (!await RenewLeaseAsync(run.Connection.CompanyId, run.Id, cancellationToken).ConfigureAwait(false))
-            {
-                throw new LeaseLostException();
-            }
-
+            await RenewLeaseAsync(run, cancellationToken).ConfigureAwait(false);
             var request = new ErpPageRequest(since, after, _options.PageSize);
             var page = await policy.ExecuteAsync(token => source.ReadChangesAsync(request, token), cancellationToken).ConfigureAwait(false);
             CheckPage(page, request);
@@ -332,17 +337,13 @@ public sealed class SyncRunner
         CancellationToken cancellationToken)
     {
         var connection = run.Connection;
-        await using var dbConnection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var transaction = await dbConnection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-        await using var db = NewContext(dbConnection);
-        await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
+        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        var transaction = work.Transaction;
+        var db = work.Db;
 
-        // Fencing: a run whose lease was taken over (marked interrupted) must not write anything.
+        // Fencing: a run whose lease was taken over (marked interrupted), or whose connection was disabled, must not write anything.
         var now = _time.GetUtcNow();
-        if (!await RenewLeaseAsync(db, run.Connection.CompanyId, run.Id, now, cancellationToken).ConfigureAwait(false))
-        {
-            throw new LeaseLostException();
-        }
+        await RenewLeaseAsync(db, run, now, cancellationToken).ConfigureAwait(false);
 
         // Records stamped later than this are dead lettered and never move the watermark (review F2).
         var latestAccepted = now + _options.FutureChangeTolerance;
@@ -504,116 +505,175 @@ public sealed class SyncRunner
         return counts;
     }
 
-    /// <summary>Lease-protected start; see the class summary.</summary>
-    private async Task<(Guid RunId, Guid? ActiveRunId)> StartAsync(Connection connection, SyncRunRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Lease-protected start; see the class summary. A concurrent start that wins the race is reported, or retried when its run
+    /// has already ended.
+    /// </summary>
+    private async Task<StartOutcome> StartAsync(SyncRunRequest request, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        const int MaxAttempts = 3;
+        var committing = false;
+        try
         {
-            var runId = Guid.CreateVersion7();
-            await using var dbConnection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-            await using var transaction = await dbConnection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
-            await using var db = NewContext(dbConnection);
-            await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
-            var now = _time.GetUtcNow();
-            var interruption = $"Lease expired without renewal (worker stopped or stalled); interrupted by run {runId}, "
-                + "which resumes from the last committed watermark.";
-
-            var interrupted = await Running(db, connection.CompanyId, connection.Id, request.ObjectType)
-                .Where(r => r.LeaseExpiresAt < now)
-                .ExecuteUpdateAsync(
-                    s => s.SetProperty(r => r.Status, SyncRunStatuses.Interrupted)
-                        .SetProperty(r => r.FinishedAt, now)
-                        .SetProperty(r => r.ErrorSummary, interruption),
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            var active = await Running(db, connection.CompanyId, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
-                .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-            if (active is not null)
+            for (var attempt = 1; attempt <= MaxAttempts; attempt++)
             {
-                return (Guid.Empty, active);
-            }
+                await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+                var db = work.Db;
+                var connection = await db.Connections.AsNoTracking()
+                    .SingleOrDefaultAsync(c => c.CompanyId == request.CompanyId && c.Id == request.ConnectionId, cancellationToken)
+                    .ConfigureAwait(false);
+                if (connection is null)
+                {
+                    return StartOutcome.Refused(new SyncConnectionNotFound());
+                }
 
-            db.SyncRuns.Add(new SyncRun
-            {
-                Id = runId,
-                CompanyId = connection.CompanyId,
-                ConnectionId = connection.Id,
-                ObjectType = request.ObjectType,
-                Status = SyncRunStatuses.Running,
-                StartedAt = now,
-                LeaseExpiresAt = now + _options.LeaseDuration,
-                TriggeredBy = request.TriggeredBy,
-            });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                if (!connection.IsEnabled)
+                {
+                    return StartOutcome.Refused(new SyncConnectionDisabled());
+                }
+
+                var runId = request.RunId ?? Guid.CreateVersion7();
+                var now = _time.GetUtcNow();
+                var interruption = $"Lease expired without renewal (worker stopped or stalled); interrupted by run {runId}, "
+                    + "which resumes from the last committed watermark.";
+                var interrupted = await Running(db, request)
+                    .Where(r => r.LeaseExpiresAt < now)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(r => r.Status, SyncRunStatuses.Interrupted)
+                            .SetProperty(r => r.FinishedAt, now)
+                            .SetProperty(r => r.ErrorSummary, interruption),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                var active = await Running(db, request).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+                if (active is { } activeRunId)
+                {
+                    return StartOutcome.Refused(new SyncRunAlreadyRunning(activeRunId));
+                }
+
+                db.SyncRuns.Add(new SyncRun
+                {
+                    Id = runId,
+                    CompanyId = connection.CompanyId,
+                    ConnectionId = connection.Id,
+                    ObjectType = request.ObjectType,
+                    Status = SyncRunStatuses.Running,
+                    StartedAt = now,
+                    LeaseExpiresAt = now + _options.LeaseDuration,
+                    TriggeredBy = request.TriggeredBy,
+                });
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+                {
+                    SqlState: PostgresErrorCodes.UniqueViolation,
+                    ConstraintName: "ux_sync_runs_one_running_per_connection_object",
+                })
+                {
+                    // The next attempt sees the winner's committed run, unless that run has ended meanwhile.
+                    continue;
+                }
+
+                // Not cancellable: an interrupted commit would leave it unknown whether the run exists.
+                committing = true;
+                await work.Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
                 if (interrupted > 0)
                 {
                     LogInterruptedPrevious(_logger, runId, connection.Id, interrupted, null);
                 }
 
-                return (runId, null);
-            }
-            catch (DbUpdateException exception) when (exception.InnerException is PostgresException
-            {
-                SqlState: PostgresErrorCodes.UniqueViolation,
-                ConstraintName: "ux_sync_runs_one_running_per_connection_object",
-            })
-            {
-                // A concurrent start won the race. Report its run, or retry once if it has already ended.
-                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                await using var check = NewContext();
-                var winner = await Running(check, connection.CompanyId, connection.Id, request.ObjectType).Select(r => (Guid?)r.Id)
-                    .FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
-                if (winner is not null || attempt >= 3)
-                {
-                    return (Guid.Empty, winner ?? throw new InvalidOperationException("Concurrent sync start could not be resolved.", exception));
-                }
+                return StartOutcome.Started(runId, connection);
             }
         }
+        catch (Exception exception) when (!committing && !cancellationToken.IsCancellationRequested && IsDatabaseTimeout(exception))
+        {
+            LogStartUnavailable(_logger, request.ConnectionId, null);
+            return StartOutcome.Refused(new SyncStartUnavailable());
+        }
+
+        throw new InvalidOperationException("Concurrent sync start could not be resolved.");
     }
 
-    private static IQueryable<SyncRun> Running(ConnectDbContext db, Guid companyId, Guid connectionId, string objectType) =>
-        db.SyncRuns.Where(r => r.CompanyId == companyId && r.ConnectionId == connectionId && r.ObjectType == objectType && r.Status == SyncRunStatuses.Running);
-
-    private async Task<bool> RenewLeaseAsync(Guid companyId, Guid runId, CancellationToken cancellationToken)
+    /// <summary>
+    /// A <c>lock_timeout</c> or <c>statement_timeout</c>, or a client-side timeout (no free pooled connection, no answer from the
+    /// server). EF and Npgsql wrap these errors.
+    /// </summary>
+    private static bool IsDatabaseTimeout(Exception exception)
     {
-        await using var db = NewContext();
-        return await RenewLeaseAsync(db, companyId, runId, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException
+                or PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable or PostgresErrorCodes.QueryCanceled })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private async Task<bool> RenewLeaseAsync(ConnectDbContext db, Guid companyId, Guid runId, DateTimeOffset now, CancellationToken cancellationToken)
+    private static IQueryable<SyncRun> Running(ConnectDbContext db, SyncRunRequest request) =>
+        db.SyncRuns.Where(r => r.CompanyId == request.CompanyId && r.ConnectionId == request.ConnectionId
+            && r.ObjectType == request.ObjectType && r.Status == SyncRunStatuses.Running);
+
+    private async Task RenewLeaseAsync(RunState run, CancellationToken cancellationToken)
     {
+        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        await RenewLeaseAsync(work.Db, run, _time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+        await work.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Extends the lease of a run that still holds it and whose connection is still enabled (review F8); otherwise throws, and
+    /// the caller writes nothing more.
+    /// </summary>
+    private async Task RenewLeaseAsync(ConnectDbContext db, RunState run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var companyId = run.Connection.CompanyId;
+        var connectionId = run.Connection.Id;
         var leaseUntil = now + _options.LeaseDuration;
-        var renewed = await db.SyncRuns
-            .Where(r => r.CompanyId == companyId && r.Id == runId && r.Status == SyncRunStatuses.Running)
+        var held = db.SyncRuns.Where(r => r.CompanyId == companyId && r.Id == run.Id && r.Status == SyncRunStatuses.Running);
+        var renewed = await held
+            .Where(r => db.Connections.Any(c => c.CompanyId == companyId && c.Id == connectionId && c.IsEnabled))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.LeaseExpiresAt, leaseUntil), cancellationToken)
             .ConfigureAwait(false);
-        return renewed == 1;
+        if (renewed == 1)
+        {
+            return;
+        }
+
+        if (await held.AnyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new SyncConfigurationException(ConnectionDisabledSummary);
+        }
+
+        throw new LeaseLostException();
     }
 
     /// <summary>Ends the run if it still holds its lease (status <c>running</c>); false when a newer start took it over.</summary>
-    private async Task<bool> FinishAsync(Guid companyId, Guid runId, string status, string? summary, CancellationToken cancellationToken)
+    private async Task<bool> FinishAsync(RunState run, string status, string? summary, CancellationToken cancellationToken)
     {
-        await using var db = NewContext();
+        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        var companyId = run.Connection.CompanyId;
         var now = _time.GetUtcNow();
-        var finished = await db.SyncRuns
-            .Where(r => r.CompanyId == companyId && r.Id == runId && r.Status == SyncRunStatuses.Running)
+        var finished = await work.Db.SyncRuns
+            .Where(r => r.CompanyId == companyId && r.Id == run.Id && r.Status == SyncRunStatuses.Running)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(r => r.Status, status)
                     .SetProperty(r => r.FinishedAt, now)
                     .SetProperty(r => r.ErrorSummary, summary),
                 cancellationToken)
             .ConfigureAwait(false);
+        await work.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         return finished == 1;
     }
 
     private async Task<DateTimeOffset?> ReadWatermarkAsync(RunState run, CancellationToken cancellationToken)
     {
-        await using var db = NewContext();
-        var marker = await db.SyncWatermarks.AsNoTracking()
+        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        var marker = await work.Db.SyncWatermarks.AsNoTracking()
             .Where(w => w.CompanyId == run.Connection.CompanyId && w.ConnectionId == run.Connection.Id && w.ObjectType == run.ObjectType)
             .Select(w => w.ChangeMarker)
             .SingleOrDefaultAsync(cancellationToken)
@@ -621,25 +681,50 @@ public sealed class SyncRunner
         return marker is null ? null : ChangeMarker.ParseTimestamp(marker);
     }
 
-    private async Task<SyncRunSnapshot> SnapshotAsync(Guid companyId, Guid runId, CancellationToken cancellationToken)
+    private async Task<SyncRunSnapshot> SnapshotAsync(RunState run, CancellationToken cancellationToken)
     {
-        await using var db = NewContext();
-        var r = await db.SyncRuns.AsNoTracking().SingleAsync(r => r.CompanyId == companyId && r.Id == runId, cancellationToken).ConfigureAwait(false);
-        return new SyncRunSnapshot(
-            r.Id,
-            r.CompanyId,
-            r.ConnectionId,
-            r.ObjectType,
-            r.Status,
-            r.StartedAt,
-            r.FinishedAt,
-            r.RecordsRead,
-            r.RecordsCreated,
-            r.RecordsUpdated,
-            r.RecordsSkipped,
-            r.RecordsFailed,
-            r.ErrorSummary);
+        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        var companyId = run.Connection.CompanyId;
+        var row = await work.Db.SyncRuns.AsNoTracking()
+            .SingleAsync(r => r.CompanyId == companyId && r.Id == run.Id, cancellationToken)
+            .ConfigureAwait(false);
+        return SyncRunSnapshot.Of(row);
     }
+
+    /// <summary>
+    /// One pooled connection, one transaction with the database timeouts, one company-scoped context. Disposing it without a
+    /// commit rolls back and returns the connection to the pool.
+    /// </summary>
+    private async Task<RunTransaction> BeginAsync(CancellationToken cancellationToken)
+    {
+        var connection = await _dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var transaction = await connection.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken).ConfigureAwait(false);
+            await using (var command = new NpgsqlCommand(
+                "SELECT set_config('lock_timeout', @lock, true), set_config('statement_timeout', @statement, true)", connection, transaction))
+            {
+                command.Parameters.Add(new NpgsqlParameter<string>("lock", Milliseconds(_options.LockTimeout)));
+                command.Parameters.Add(new NpgsqlParameter<string>("statement", Milliseconds(_options.StatementTimeout)));
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var db = _contexts.Create(transaction);
+
+            // The server's statement timeout answers first; the client's is the fallback for a server that does not answer.
+            db.Database.SetCommandTimeout(_options.StatementTimeout + TimeSpan.FromSeconds(5));
+            return new RunTransaction(connection, transaction, db);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Rounded up: PostgreSQL reads 0 as "no timeout".</summary>
+    private static string Milliseconds(TimeSpan timeout) =>
+        ((long)Math.Ceiling(timeout.TotalMilliseconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Verifies the <see cref="IErpCustomerSource"/> contract, so that a faulty adapter cannot corrupt the watermark: at
@@ -814,11 +899,36 @@ public sealed class SyncRunner
         return string.Join(" <- ", parts);
     }
 
-    private ConnectDbContext NewContext() =>
-        new(new DbContextOptionsBuilder<ConnectDbContext>().UseNpgsql(_dataSource).Options);
+    /// <summary>Either the run was started, or the start was refused.</summary>
+    private sealed record StartOutcome(Guid RunId, Connection? Connection, SyncRunResult? Refusal)
+    {
+        public static StartOutcome Started(Guid runId, Connection connection) => new(runId, connection, null);
 
-    private static ConnectDbContext NewContext(NpgsqlConnection connection) =>
-        new(new DbContextOptionsBuilder<ConnectDbContext>().UseNpgsql(connection).Options);
+        public static StartOutcome Refused(SyncRunResult refusal) => new(Guid.Empty, null, refusal);
+    }
+
+    private sealed class RunTransaction : IAsyncDisposable
+    {
+        private readonly NpgsqlConnection _connection;
+
+        public RunTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction, ConnectDbContext db)
+        {
+            _connection = connection;
+            Transaction = transaction;
+            Db = db;
+        }
+
+        public NpgsqlTransaction Transaction { get; }
+
+        public ConnectDbContext Db { get; }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Db.DisposeAsync().ConfigureAwait(false);
+            await Transaction.DisposeAsync().ConfigureAwait(false);
+            await _connection.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     private sealed class RunState
     {

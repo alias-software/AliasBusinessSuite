@@ -7,6 +7,7 @@ using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Adapters;
 using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
+using Alias.Connect.Runtime.Persistence;
 using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
@@ -14,6 +15,7 @@ using Alias.Core.Audit;
 using Alias.Crm.Connect;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
+using Alias.Crm.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -91,11 +93,15 @@ internal sealed class ConnectHarness : IAsyncDisposable
         var credentials = CredentialResolver.FromEnvironment()
             .WithScheme("test", name => name == "mock-erp" ? ResolvedCredentialOverride ?? Credential : null);
         var adapters = new IErpAdapter[] { new MockErpAdapter(Erp) };
+        var company = new CompanyContext();
+        company.Activate(CompanyId, Array.Empty<string>());
+        var scope = new RequestCompanyScope(company, new HttpContextAccessor());
         return new SyncRunner(
             _dataSource,
+            new CompanyScopedDbContextFactory<ConnectDbContext>(scope),
             adapters,
             credentials,
-            new CrmAccountUpsertPort(Audit, Clock),
+            new CrmAccountUpsertPort(new CompanyScopedDbContextFactory<CrmDbContext>(scope), Audit, Clock),
             Options,
             Clock,
             Logs.CreateLogger<SyncRunner>());

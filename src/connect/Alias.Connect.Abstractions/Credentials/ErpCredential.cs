@@ -24,7 +24,7 @@ public sealed class ErpCredential
     public override string ToString() => Placeholder;
 }
 
-/// <summary>Resolves a connection's credential reference (e.g. <c>env:ALIAS_MOCK_ERP_CREDENTIAL</c>) to a credential.</summary>
+/// <summary>Resolves a connection's credential reference (e.g. an <c>env:</c> variable) to a credential.</summary>
 public interface ICredentialResolver
 {
     /// <summary>The credential, or null when the reference is not allowed or names no value.</summary>

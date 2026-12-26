@@ -1,3 +1,5 @@
+using Alias.Connect.Runtime.Persistence;
+
 namespace Alias.Connect.Runtime;
 
 /// <summary>A request to run a sync now (M1: synchronous, on request; scheduling is PP-05).</summary>
@@ -5,22 +7,34 @@ namespace Alias.Connect.Runtime;
 /// <param name="ConnectionId">A connection of that company.</param>
 /// <param name="ObjectType">Business object, e.g. <c>customers</c>.</param>
 /// <param name="TriggeredBy">User who started the run; null for system-triggered runs.</param>
-public sealed record SyncRunRequest(Guid CompanyId, Guid ConnectionId, string ObjectType, Guid? TriggeredBy);
+public sealed record SyncRunRequest(Guid CompanyId, Guid ConnectionId, string ObjectType, Guid? TriggeredBy)
+{
+    /// <summary>
+    /// Id for the new run, chosen by a caller that must know it before the run starts (the start audit row); null = generated.
+    /// </summary>
+    public Guid? RunId { get; init; }
+}
 
-/// <summary>Typed outcome of <see cref="SyncRunner.RunAsync"/>; the HTTP mapping is T06b.</summary>
+/// <summary>Typed outcome of <see cref="SyncRunner.RunAsync"/>; the host maps it to HTTP.</summary>
 public abstract record SyncRunResult;
 
 /// <summary>The run was started and has ended (<c>succeeded</c>, <c>partial</c>, <c>failed</c> or <c>interrupted</c>).</summary>
 public sealed record SyncRunFinished(SyncRunSnapshot Run) : SyncRunResult;
 
-/// <summary>Another run of the same (connection, object type) holds a valid lease (HTTP 409 in T06b).</summary>
+/// <summary>Another run of the same (connection, object type) holds a valid lease (HTTP 409).</summary>
 public sealed record SyncRunAlreadyRunning(Guid ActiveRunId) : SyncRunResult;
 
-/// <summary>No such connection in the request's company (HTTP 404 in T06b: no existence leak).</summary>
+/// <summary>No such connection in the request's company (HTTP 404: no existence leak).</summary>
 public sealed record SyncConnectionNotFound : SyncRunResult;
 
 /// <summary>The connection exists but is disabled.</summary>
 public sealed record SyncConnectionDisabled : SyncRunResult;
+
+/// <summary>
+/// The database did not let the run start in time (lock or statement timeout, or no free pooled connection). No run exists
+/// and the ERP was not called; the caller may retry (HTTP 503).
+/// </summary>
+public sealed record SyncStartUnavailable : SyncRunResult;
 
 /// <summary>The object type is not supported (M1: <c>customers</c> only).</summary>
 public sealed record SyncObjectTypeNotSupported : SyncRunResult;
@@ -39,4 +53,24 @@ public sealed record SyncRunSnapshot(
     int RecordsUpdated,
     int RecordsSkipped,
     int RecordsFailed,
-    string? ErrorSummary);
+    string? ErrorSummary)
+{
+    public static SyncRunSnapshot Of(SyncRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return new SyncRunSnapshot(
+            run.Id,
+            run.CompanyId,
+            run.ConnectionId,
+            run.ObjectType,
+            run.Status,
+            run.StartedAt,
+            run.FinishedAt,
+            run.RecordsRead,
+            run.RecordsCreated,
+            run.RecordsUpdated,
+            run.RecordsSkipped,
+            run.RecordsFailed,
+            run.ErrorSummary);
+    }
+}

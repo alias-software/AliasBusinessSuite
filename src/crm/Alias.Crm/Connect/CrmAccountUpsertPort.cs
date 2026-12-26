@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Profiles;
+using Alias.Core.Companies.Persistence;
 using Alias.Crm.Accounts;
 using Alias.Crm.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ namespace Alias.Crm.Connect;
 
 /// <summary>
 /// CRM implementation of the Connect upsert port (ADR-0007 "Data ownership"): CRM owns accounts; Connect calls this
-/// in-process inside its page transaction. Company-scoped (every query filters on the request's company), server-managed
+/// in-process inside its page transaction. Company-scoped twice: every query filters on the request's company, and the context
+/// carries the host's company scope (filters and write guard, security gate F-10). Server-managed
 /// metadata (<c>source = erp</c>, UTC times, no user), audited as <c>system:connect</c> through
 /// <see cref="IConnectAuditPort"/> in the same transaction. ALIAS-owned fields are set when an account is created and
 /// never overwritten afterwards; ERP-owned fields always take the ERP value (a local edit is overwritten and the change is
@@ -25,13 +27,16 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
 
     public const string UpdatedAction = "crm.account.updated";
 
+    private readonly ICompanyScopedDbContextFactory<CrmDbContext> _contexts;
     private readonly IConnectAuditPort _audit;
     private readonly TimeProvider _time;
 
-    public CrmAccountUpsertPort(IConnectAuditPort audit, TimeProvider time)
+    public CrmAccountUpsertPort(ICompanyScopedDbContextFactory<CrmDbContext> contexts, IConnectAuditPort audit, TimeProvider time)
     {
+        ArgumentNullException.ThrowIfNull(contexts);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(time);
+        _contexts = contexts;
         _audit = audit;
         _time = time;
     }
@@ -40,11 +45,9 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(transaction);
-        var connection = transaction.Connection ?? throw new ArgumentException("The transaction has no connection.", nameof(transaction));
         var values = Normalize(request.Fields);
 
-        await using var db = new CrmDbContext(new DbContextOptionsBuilder<CrmDbContext>().UseNpgsql(connection).Options);
-        await db.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
+        await using var db = _contexts.Create(transaction);
         try
         {
             return request.LinkedAccountId is { } accountId
