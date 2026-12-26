@@ -79,11 +79,28 @@ Pointer only; the full model is part of the CLI/authorization-server design pack
 | Infrastructure command misuse (restore over the wrong deployment, credential leak, data dump) | local only, never exposed through HTTP or MCP; OS privilege + explicit operator authorization; `--confirm <deployment-id>` as accident prevention only; secrets from env/secret store/stdin; no business data in output; encrypted backups; operator + product audit (PP-15, PP-13) |
 | Sensitive HR or external-portal data reached through CLI/MCP | no HR MCP before a dedicated legal and security review; HR CLI under field-level and role-based controls; no CLI/MCP tokens for external Portal users in V1 |
 
+## 3d. CRM V1 — quotes, document files and privacy administration (D-42, not in M1)
+Draft for review by `security-reviewer` before implementation. Design: docs/design/crm/16-quotes.md and 20-privacy-and-retention.md.
+| Threat | Control | Verified by |
+|---|---|---|
+| Malicious or oversized logo (script in SVG, hidden data, image bomb) | PNG only, strict reader, checksums, size and dimension limits, metadata removed, no pixel decoding on the server, `nosniff`, administrators only; no malware scan (O-18) | AT-M2-624 |
+| Script or misleading content through a document template | options and plain text only; mandatory blocks cannot be hidden; title fixed to "quote" | AT-M2-623 |
+| An issued quote altered later | snapshots, database trigger, revisions instead of edits | AT-M2-607, 616, 621 |
+| Duplicate, skipped or reused number | locked counter in the issue transaction, unique index, counter never lowered | AT-M2-604, 605, 619, 620 |
+| Unvalidated VAT values used with a real customer | provisional mark, `live` mode by default, PP-18 | AT-M2-617, 618 |
+| Privacy search or export used to collect personal data | separate permissions, administrators only, reads and exports audited, active company only | AT-M2-1004, 1009, 1012 |
+| Fraudulent request (someone pretends to be the person) | identity check required before approval; method recorded | AT-M2-1005 |
+| Wrong or malicious erasure | approval and execution separated, impact list, optional second person, holds, audit | AT-M2-1005, 1007 |
+| Erased data returns through a sync, an import or a restore | sync skips erased customers; journal and start-up check; import limit documented | AT-M2-1016, 1017 |
+| Forged or shortened erasure journal | linked checksums, restricted location, dry run and operator confirmation before repeating | AT-M2-1018 |
+| Personal data left in technical copies | purge of idempotency records, previews and dead letters (PP-20) | AT-M2-1006, 1019 |
+
 ## 4. Moroccan personal data (Law 09-08 / CNDP) — items for legal review (D-12)
 - Prior declaration or authorisation to the CNDP for processing performed by ALIAS (as processor for cloud customers, and possibly as controller for its own customer data).
 - Transfer of personal data outside Morocco (cloud region choice, sub-processors, Anthropic tooling is **not** given real data) — generally needs CNDP authorisation or an adequacy basis.
 - Data-subject rights: access, rectification, opposition → product features: export per person, correction, deletion/anonymisation that also covers audit `changes` content.
-- Retention periods per data category; security measures documentation; breach handling.
+- Retention periods per data category; security measures documentation; breach handling. Provisional periods exist since D-42 for development only (docs/compliance/COMPLIANCE-PLAN.md).
+- Copies to cover: business tables, audit events, idempotency records (response bodies, 24 h), import previews, Connect dead letters, issued quotes, exported files, logs and backups. Treatment of each: docs/design/crm/20-privacy-and-retention.md §5.
 This threat model is engineering input, **not legal advice**.
 
 ## 5. Residual risks after M1 → pre-production gates

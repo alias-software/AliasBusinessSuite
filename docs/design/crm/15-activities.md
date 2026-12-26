@@ -46,7 +46,8 @@ CRM owns the table. This is the most sensitive free text in the CRM: users can t
 - The form shows a short reminder to record business facts only.
 - The text never enters the audit trail, logs, search or error messages.
 - Export excludes activities in V1.
-- Retention period, and what a person's deletion request covers here, are open legal points (**O-13**). No automatic deletion is built until they are answered.
+- On an erasure request, the approver reviews each linked activity and clears or keeps its text ([privacy](20-privacy-and-retention.md) §5). Nothing is deleted automatically.
+- Calls, meetings, visits and e-mails count as a "meaningful interaction" for retention; notes do not (provisional).
 
 ## 7. Migration plan
 Part of `CrmTasksActivities`. Indexes: `(company_id, account_id, occurred_at DESC)`, the same for contact, lead and opportunity, and `(company_id, occurred_at DESC)`.
@@ -78,4 +79,4 @@ Fixtures: thirty invented activities over all types and links, some in Arabic, o
 | AT-M2-526 | Timeline first page p95 under 500 ms with one million rows | performance |
 
 ## 11. Open decisions
-**O-13**: retention and deletion requests (legal reviewer).
+**O-13**: provisional answers given by D-42; legal questions in [privacy](20-privacy-and-retention.md) §11.
