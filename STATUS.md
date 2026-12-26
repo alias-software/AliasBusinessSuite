@@ -352,10 +352,18 @@
   - **#28 merged (T06b, 983af4c)**, CI green, tree identical to the reviewed branch. T09a started (`backend`, branch `m1/09a-host-demo`): the host serves the web app.
   - **T09 brief written** (`docs/milestones/M1-tasks/T09-e2e-and-demo.md`), in three parts. **Gap found:** the CRM host serves no web files, and the web app has only run against its fake server; T09a closes this first. T09b (web backlog) started on `m1/09b-web-backlog`.
   - **D-45 (owner, 2026-12-26): custom fields are added to the CRM V1 design.** An administrator adds fields per company, without a developer.
-  - **Custom fields design written (433316d, branch `docs/crm-v1-custom-fields`, gitleaks clean), waiting for the owner.** No PR and no implementation until the owner has seen it. File: `docs/design/crm/21-custom-fields.md`.
-    - **O-20 (open):** custom fields on quote lines too? Recommended: after V1.
-    - **O-21 (open):** if time runs short, may custom fields on tasks and activities, then in CSV, wait? Recommended: yes, right after global search.
+  - **Custom fields design written (433316d, branch `docs/crm-v1-custom-fields`, gitleaks clean); approved by the owner the same day (D-46).** File: `docs/design/crm/21-custom-fields.md`.
+    - **O-20 (decided, D-46):** custom fields on quote lines come after V1.
+    - **O-21 (decided, D-46):** cuts, if needed, start with global search, then custom fields on tasks and activities, then custom fields in CSV.
     - **Size, in accounts modules:** whole CRM V1 13.75 -> 15.5; demo on synthetic data 11.5 -> 13.25. The end of February is less likely again.
+  - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
+    - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
+    - custom fields on customers, contacts, leads, opportunities and quotes are never cut;
+    - stable technical identifiers; names in fr, en and ar; order, default and mandatory settings; server-side validation; company isolation and object permissions;
+    - audit of definitions and values; REST access, ready for CLI and MCP; issued quotes keep a snapshot of definitions and values;
+    - V1 limits kept, but not hardcoded throughout the application;
+    - "Do not reduce security or quality requirements to meet the deadline." The June 30, 2027 launch target is unchanged.
+    - Lead reading: for personal and text fields the audit event says that the field changed, without the value (D-42 privacy). The owner is told.
     - V1: text, number, amount, date, yes/no and drop-down list; required, default value, names in fr, en and ar; on customers, contacts, leads, opportunities, tasks, activities and quotes; in forms, detail pages, CSV and the printed quote (optional there, frozen at issue).
     - After V1: list columns and filters, calculated and conditional fields, sync with Sage.
     - The support goes into the shared foundation, before the new screens. No effect on M1.
