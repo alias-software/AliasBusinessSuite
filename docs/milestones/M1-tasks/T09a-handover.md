@@ -8,14 +8,14 @@
 The built web app and the API work together on one origin. The whole path (sign in, company choice, list, search, create, detail, denied, sign out) passed in Chromium, Firefox and WebKit **over `https://localhost`**. Over `http://localhost` it does not: see "Sign-in on localhost".
 
 ## What was built
-1. **Static files** (`src/core/Alias.Core.AspNetCore/Web`). `Alias:WebApp:Path` names the build folder. The host reads the servable files into memory at start-up; a request looks up a name and never reaches the disk.
+1. **Static files** (`src/core/Alias.Core.AspNetCore/Web`). `Alias:WebApp:Path` names the build folder. The host reads the servable files into memory during the start-up check; a request looks up a name and never reaches the disk. Later changes to the folder have no effect.
    - Served: `/`, `/favicon.svg`, and files directly in `/assets` with the extensions js, css, woff2, svg, png.
    - Not served: source maps, dot files, subfolders, other types. A new file at the root of `web/apps/crm/public` needs a line in `WebAppExtensions`.
-   - Hashed names: `public, max-age=31536000, immutable`. The favicon and names without a hash: `no-cache` with an ETag. Everything else: `no-store`.
+   - Hashed names: `public, max-age=31536000, immutable`. The favicon and names without a hash: `no-cache` with an ETag. Everything else, and every answer with status 400 or above: `no-store`.
 2. **Client routes.** A GET or HEAD that matches no endpoint gets the entry page, unless it is below `/api`, `/assets` or `/health`, or contains a dot, a backslash or an empty segment. This is a step after routing, not a catch-all route, because a catch-all would take part in the matching of every API path.
 3. **Before authentication.** Pages and static files never read the session or the database.
 4. **Security headers** (`Security/SecurityHeaders.cs`) on every response that reaches the pipeline, including refused host names and errors. The `Server` header is off.
-5. **Without a build** the API works and page paths answer 404 `not-found`, "The web application is not installed on this server." A configured path that is missing, has no `index.html`, or lacks a file the page refers to refuses the start and names the setting.
+5. **Without a build** the API works and page paths answer 404 `not-found`, "The web application is not installed on this server." A configured path that is missing, has no `index.html`, refers to no script in `/assets` (the source folder instead of `dist`), lacks a file the page refers to, or contains a link among the served entries refuses the start and names the setting.
 
 The new anonymous endpoints are GET and HEAD of `/`, `/favicon.svg` and `/assets/{file}`. A new AT-M1-02 test compares the anonymous endpoints of the **whole** host with an exact list. The existing `/api/v1` check is unchanged.
 
@@ -106,6 +106,27 @@ No server-side defect was found that needed a fix, apart from the plain-HTTP que
 - E-mail addresses use the reserved `.example` domain. **I know of no officially reserved Moroccan phone range**, so phones use the mock ERP's pattern `+212 5 00 00 …`.
 - Databases accepted and the second run are unchanged. A database seeded earlier keeps its random ids: seed a new one.
 
+## Review round 1
+| Point | Change |
+|---|---|
+| CR-1 (AT-M1-02) | An endpoint without authorization metadata now counts as anonymous. A self-test with a bare short-circuited endpoint proves it |
+| CR-2 / S-01 | The build is read once, in the start-up check, and that instance is served. The test changes the folder before the first request |
+| CR-3 | A page without a script in `/assets` refuses the start |
+| CR-4 | A real process with a missing folder ends with exit code 1 and names the setting |
+| S-02 | Status 400 and above is always `no-store`; tested with a 412 on a hashed asset. A 304 keeps `immutable` and its ETag |
+| S-03 | Headers checked on 304, 412 and 429 |
+| S-04 | `index.html`, `favicon.svg`, a served asset or the `assets` folder as a link refuses the start. The configured folder itself may be a link |
+| S-08 | Threat model: T3 updated, E7 and T9 added |
+| CR-6, CR-8 | Reuse limits documented in `WebAppExtensions`; summary line fixed |
+
+**S-04 tests.** Folder links run everywhere (a junction on Windows). Windows refuses file links without administrator rights, so those 3 cases are **skipped on this machine** and run on Linux CI. I checked them on Linux with a small program outside the repository that calls the same start-up check, in the `mcr.microsoft.com/dotnet/aspnet:10.0` image: all three refused, the assets folder refused, a linked root accepted.
+
+### Backlog
+- **CR-5:** a shared test helper that captures the real start-up exception. No retries, and `ObjectDisposedException` never counts as success.
+- **CR-7:** Vite can inline small images as `data:`, which the CSP blocks. None in today's build. Decide on `assetsInlineLimit` in the web build.
+- **S-05:** size limit for the files read into memory.
+- **S-06, S-07:** with real hosting (D-07).
+
 ## Limits
 - A request that Kestrel itself refuses (malformed HTTP) gets an empty 400 without security headers. It never reaches the pipeline.
 - No compression: the script is 553 kB. No effect on localhost; decide with real hosting.
@@ -122,9 +143,21 @@ Run in the worktree on 2026-12-26, with Node 24.22.3 (the repository pins 24.14.
 | Web build with `check-dist` | PASS |
 | Semgrep `p/csharp` (image 67518c174185, `--strict`) on `src tests tools` | 0 findings, 253 files |
 | Semgrep ALIAS rules | 0 findings, run before the last change to `WebAppFiles.cs` |
-| New tests (`Alias.Crm.IntegrationTests.Web`), final code | 64 passed, 0 failed (48 of the 64 failed before the implementation) |
+| `Alias.Crm.IntegrationTests.Web`, first version | 64 passed, 0 failed (48 of the 64 failed before the implementation) |
 | Full `dotnet test`, **before the last two changes** | 1360 total, 1359 passed, **1 failed** |
 
-**The full suite has not run on the final code; the lead runs it.** Two changes came after that run:
+Seeder follow-up and review round 1, targeted tests only:
+
+| Check | Result |
+|---|---|
+| Release build, format check | 0 warnings, 0 errors; exit 0 |
+| Web, sign-in and session tests (`Web`, `Auth`) | 192 total, 189 passed, 0 failed, 3 skipped (file links on Windows) |
+| Seeder, Kestrel, OpenAPI contract and liveness tests | 41 passed, 0 failed |
+| Chromium walk-through with the real web build | passed |
+| Semgrep `p/csharp` and ALIAS rules together, final code | 0 findings, 29 rules, 255 files |
+| Before the changes | 2 seeder tests failed; of the new review tests, the missing script, the later folder change, the linked folder and the 412 failed as expected |
+| Mock sync with only the two fixed credential variables | `succeeded`, 12 created |
+
+**The full suite has not run on the final code; the lead runs it.** These two changes came after that run, besides the two follow-ups above:
 - The failed test was "the host refuses to start with a web build path that is not a complete build" (missing folder): `Assert.Contains() Failure`, `System.ObjectDisposedException` instead of the setting name. `WebApplicationFactory` appears to read the host after the refused start has disposed it. The test now runs the start-up validator directly. The real process was checked by hand: exit code 1, and the message names the setting. Other tests that expect a refused start through `CrmHost` use the same pattern and may fail the same way now and then.
 - Semgrep reported one `unsafe-path-combine` in `WebAppFiles.cs`. The path is operator configuration, never request data. The code now opens only files found by listing the folder. The Chromium walk-through passed again after this change.
