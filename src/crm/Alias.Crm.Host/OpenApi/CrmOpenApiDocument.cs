@@ -4,6 +4,7 @@ using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Idempotency;
 using Alias.Core.AspNetCore.Security;
 using Alias.Crm.Accounts;
+using Alias.Crm.Host.Connect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
@@ -207,10 +208,10 @@ public static class CrmOpenApiDocument
         });
         document.AddComponent(ProblemTypeSchema, Enumeration(
             "Every problem slug: the last segment of a problem's type.",
-            ProblemCatalogue.Slugs(typeof(CrmProblemSlugs))));
+            ProblemCatalogue.Slugs(typeof(CrmProblemSlugs), typeof(ConnectProblemSlugs))));
         document.AddComponent(MessageKeySchema, Enumeration(
             "Every message key of a problem or a field error; the client translates it.",
-            ProblemCatalogue.Keys(typeof(CrmMessageKeys))));
+            ProblemCatalogue.Keys(typeof(CrmMessageKeys), typeof(ConnectMessageKeys))));
         document.AddComponent(FieldErrorSchema, FieldError(document));
         document.AddComponent(ProblemSchema, Problem(document));
     }
@@ -232,6 +233,12 @@ public static class CrmOpenApiDocument
             Type = JsonSchemaType.Array,
             Items = new OpenApiSchemaReference(FieldErrorSchema, document),
             Description = "Field errors of a validation problem."
+        };
+        properties[ConnectProblems.ActiveRunIdMember] = new OpenApiSchema
+        {
+            Type = JsonSchemaType.String,
+            Format = "uuid",
+            Description = "Only with " + ConnectProblemSlugs.SyncAlreadyRunning + ": the run in progress."
         };
         return new OpenApiSchema
         {

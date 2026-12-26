@@ -1,4 +1,4 @@
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Crm.IntegrationTests.Database;
 
@@ -71,8 +71,8 @@ public sealed class SyncRunTests
         var c0001 = await h.LinkedAccountAsync(connection, "C0001");
         var created = Assert.Single(events, e => e.ObjectId == c0001.ToString());
         var name = created.Changes!.RootElement.GetProperty("name");
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, name.GetProperty("Before").ValueKind);
-        Assert.Equal("Client fictif 01 (synthétique)", name.GetProperty("After").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, name.GetProperty("before").ValueKind);
+        Assert.Equal("Client fictif 01 (synthétique)", name.GetProperty("after").GetString());
     }
 
     [Fact(DisplayName = "AT-M1-11 changed fixture record is updated and audited with before and after")]
@@ -96,8 +96,8 @@ public sealed class SyncRunTests
         Assert.Equal("system:connect", updated.Actor);
         Assert.Equal(run.Id.ToString(), updated.CorrelationId);
         var city = updated.Changes!.RootElement.GetProperty("city");
-        Assert.Equal("Fès", city.GetProperty("Before").GetString());
-        Assert.Equal("Oujda", city.GetProperty("After").GetString());
+        Assert.Equal("Fès", city.GetProperty("before").GetString());
+        Assert.Equal("Oujda", city.GetProperty("after").GetString());
         Assert.Single(updated.Changes.RootElement.EnumerateObject());
     }
 

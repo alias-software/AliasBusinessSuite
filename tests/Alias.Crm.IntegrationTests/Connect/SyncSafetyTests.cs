@@ -1,4 +1,4 @@
-using Alias.Connect.Mock;
+using Alias.Connect.Adapters.Mock;
 using Alias.Connect.Runtime;
 using Alias.Crm.IntegrationTests.Database;
 
@@ -105,7 +105,9 @@ public sealed class SyncSafetyTests
         Assert.Equal(5, await h.LinkCountAsync(connection));
         Assert.Equal(5, (await h.AuditEventsAsync()).Count);
         Assert.Equal("2026-11-02T08:05:00.0000000+00:00|C0005", await h.WatermarkAsync(connection));
-        Assert.Contains("Simulated audit store failure", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.StartsWith("internal-error: ", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.DoesNotContain("Simulated audit store failure", failed.ErrorSummary, StringComparison.Ordinal);
+        Assert.Contains("Simulated audit store failure", h.Logs.AllText, StringComparison.Ordinal);
 
         h.Audit.FailOnCall = null;
         var recovered = await h.RunToEndAsync(connection);
@@ -204,8 +206,8 @@ public sealed class SyncSafetyTests
 
         Assert.Equal("Rabat", await h.AccountFieldAsync(account, "city"));
         var update = Assert.Single(await h.AuditEventsAsync(), e => e.Action == "crm.account.updated");
-        Assert.Equal("Saisie locale", update.Changes!.RootElement.GetProperty("city").GetProperty("Before").GetString());
-        Assert.Equal("Rabat", update.Changes.RootElement.GetProperty("city").GetProperty("After").GetString());
+        Assert.Equal("Saisie locale", update.Changes!.RootElement.GetProperty("city").GetProperty("before").GetString());
+        Assert.Equal("Rabat", update.Changes.RootElement.GetProperty("city").GetProperty("after").GetString());
     }
 
     [Fact(DisplayName = "AT-M1-19 manual account is never overwritten unless explicitly linked")]

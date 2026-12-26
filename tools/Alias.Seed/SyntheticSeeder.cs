@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Alias.Connect.Abstractions;
+using Alias.Connect.Runtime;
 using Alias.Connect.Runtime.Persistence;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Persistence.Database;
@@ -142,14 +143,16 @@ public static class SyntheticSeeder
             await connect.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
             foreach (var companyId in new[] { AtlasCompanyId, OasisCompanyId })
             {
+                var connectionId = Guid.CreateVersion7();
                 connect.Connections.Add(new Connection
                 {
+                    Id = connectionId,
                     CompanyId = companyId,
                     AdapterType = "mock",
                     AdapterProfile = "mock-v1",
                     DisplayName = "ERP fictif (mock, synthétique)",
                     Settings = """{"fixture":"synthetic-customers-v1"}""",
-                    SecretReference = "env:ALIAS_MOCK_ERP_CREDENTIAL",
+                    SecretReference = CredentialBinding.EnvironmentReference(connectionId),
                     IsEnabled = true,
                     CreatedAt = now,
                     UpdatedAt = now,

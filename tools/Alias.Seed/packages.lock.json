@@ -420,6 +420,7 @@
         "type": "Project",
         "dependencies": {
           "Alias.Connect.Abstractions": "[1.0.0, )",
+          "Alias.Core.Audit": "[1.0.0, )",
           "Alias.Core.Companies": "[1.0.0, )",
           "Alias.Core.Domain": "[1.0.0, )",
           "EFCore.NamingConventions": "[10.0.1, )",

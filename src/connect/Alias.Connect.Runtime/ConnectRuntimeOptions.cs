@@ -42,8 +42,17 @@ public sealed class ConnectRuntimeOptions
     public int MaxDeadLetterPayloadLength { get; set; } = 65_536;
 
     /// <summary>
+    /// How long a statement of a run waits for a lock (<c>lock_timeout</c> of every runtime transaction, review F8). While a
+    /// page is applied, a timeout fails the page; before the run exists, the start is unavailable.
+    /// </summary>
+    public TimeSpan LockTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long one statement of a run may take (<c>statement_timeout</c>), with the same effect.</summary>
+    public TimeSpan StatementTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// Fails fast on unbounded or inconsistent settings. The lease must outlive one fully retried adapter call, otherwise
-    /// a healthy but slow run would lose its lease to the next start.
+    /// a healthy but slow run would lose its lease to the next start; so must a single database wait.
     /// </summary>
     public void Validate()
     {
@@ -56,6 +65,10 @@ public sealed class ConnectRuntimeOptions
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxBackoff, BaseBackoff, nameof(MaxBackoff));
         var worstCall = (CallTimeout * MaxAttempts) + (MaxBackoff * (MaxAttempts - 1));
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(LeaseDuration, worstCall, nameof(LeaseDuration));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(LockTimeout, TimeSpan.Zero, nameof(LockTimeout));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(LockTimeout, LeaseDuration, nameof(LockTimeout));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(StatementTimeout, TimeSpan.Zero, nameof(StatementTimeout));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(StatementTimeout, LeaseDuration, nameof(StatementTimeout));
         ArgumentOutOfRangeException.ThrowIfLessThan(FutureChangeTolerance, TimeSpan.Zero, nameof(FutureChangeTolerance));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(FutureChangeTolerance, TimeSpan.FromHours(1), nameof(FutureChangeTolerance));
         ArgumentOutOfRangeException.ThrowIfLessThan(MaxRecordsPerRun, PageSize, nameof(MaxRecordsPerRun));

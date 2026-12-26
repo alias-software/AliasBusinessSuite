@@ -13,7 +13,7 @@ internal sealed record DependencyRule(string Name, Func<string, bool> AppliesTo,
                 .Select(dependency => $"{project} -> {dependency}"))];
 }
 
-/// <summary>Dependency rules of ADR-0002 and ADR-0007.</summary>
+/// <summary>Dependency rules of ADR-0002, ADR-0007 and ADR-0014.</summary>
 internal static class DependencyRules
 {
     private static bool IsCore(string p) => p.StartsWith("Alias.Core.", StringComparison.Ordinal);
@@ -39,21 +39,33 @@ internal static class DependencyRules
         p => IsCore(p) || IsConnect(p));
 
     public static readonly DependencyRule CrmUsesOnlyCoreAndConnectAbstractions = new(
-        "Alias.Crm depends only on Alias.Core.* and Alias.Connect.Abstractions (never Alias.Connect.Mock or another adapter)",
+        "Alias.Crm depends only on Alias.Core.* and Alias.Connect.Abstractions (never an adapter)",
         p => p == "Alias.Crm",
         p => IsCore(p) || p == "Alias.Connect.Abstractions");
 
-    private static bool IsAdapter(string p) => IsConnect(p) && p is not ("Alias.Connect.Abstractions" or "Alias.Connect.Runtime");
+    /// <summary>ADR-0014 rule 1: adapters are recognised by name only; <see cref="Classify"/> refuses any other Connect project.</summary>
+    private static bool IsAdapter(string p) => p.StartsWith("Alias.Connect.Adapters.", StringComparison.Ordinal);
 
-    public static readonly DependencyRule ConnectRuntimeReferencesNoAdapter = new(
-        "Alias.Connect.Abstractions and Alias.Connect.Runtime never depend on an adapter (adapters plug in through IErpAdapter)",
-        p => p is "Alias.Connect.Abstractions" or "Alias.Connect.Runtime",
+    /// <summary>The only class of a <c>src/</c> project (ADR-0014 rule 2, explicit lists), or null: unclassified fails the build.</summary>
+    public static string? Classify(string project) => project switch
+    {
+        "Alias.Connect.Abstractions" or "Alias.Connect.Runtime" => "connect",
+        "Alias.Crm" => "product module",
+        "Alias.Crm.Host" => "product host",
+        _ when IsCore(project) => "core",
+        _ when IsAdapter(project) => "adapter",
+        _ => null,
+    };
+
+    public static readonly DependencyRule OnlyHostsReferenceAdapters = new(
+        "only product hosts reference an adapter (ADR-0014 rule 3, amends ADR-0007)",
+        p => Classify(p) != "product host",
         p => !IsAdapter(p));
 
-    public static readonly DependencyRule ProductsReferenceNoAdapter = new(
-        "products (Alias.Crm, Alias.Crm.Host) reference only the Connect abstractions and runtime, never an adapter such as Alias.Connect.Mock (ADR-0007)",
-        p => p.StartsWith("Alias.Crm", StringComparison.Ordinal),
-        p => !IsAdapter(p));
+    public static readonly DependencyRule AdaptersReferenceOnlyAbstractionsAndDomain = new(
+        "an adapter depends only on Alias.Connect.Abstractions and Alias.Core.Domain (ADR-0014 rule 3)",
+        IsAdapter,
+        p => p is "Alias.Connect.Abstractions" or "Alias.Core.Domain");
 
     public static readonly DependencyRule NothingDependsOnHostsOrTests = new(
         "no ALIAS project depends on a host or a test project",
@@ -66,8 +78,8 @@ internal static class DependencyRules
         [nameof(ConnectAbstractionsReferenceNoProduct)] = ConnectAbstractionsReferenceNoProduct,
         [nameof(ConnectReferencesNoProduct)] = ConnectReferencesNoProduct,
         [nameof(CrmUsesOnlyCoreAndConnectAbstractions)] = CrmUsesOnlyCoreAndConnectAbstractions,
-        [nameof(ConnectRuntimeReferencesNoAdapter)] = ConnectRuntimeReferencesNoAdapter,
-        [nameof(ProductsReferenceNoAdapter)] = ProductsReferenceNoAdapter,
+        [nameof(OnlyHostsReferenceAdapters)] = OnlyHostsReferenceAdapters,
+        [nameof(AdaptersReferenceOnlyAbstractionsAndDomain)] = AdaptersReferenceOnlyAbstractionsAndDomain,
         [nameof(NothingDependsOnHostsOrTests)] = NothingDependsOnHostsOrTests,
     };
 }

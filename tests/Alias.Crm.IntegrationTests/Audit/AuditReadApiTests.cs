@@ -242,7 +242,8 @@ public sealed class AuditReadApiTests
     [Fact(DisplayName = "AT-M1-18 after an audit read no pooled connection keeps app.company_id (transaction-local SET LOCAL scoping)")]
     public async Task NoPooledConnectionKeepsTheCompanySetting()
     {
-        const int poolSize = 4;
+        // The smallest pool a host accepts: 2 x MaxConcurrent + 10. Every connection of it is checked below.
+        const int poolSize = 14;
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
         var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
@@ -250,7 +251,10 @@ public sealed class AuditReadApiTests
 
         // Pooled, and Npgsql does not reset session state on return, so a session-level SET would survive in the pool.
         var pooled = new NpgsqlConnectionStringBuilder(_db.App()) { Pooling = true, MaxPoolSize = poolSize, NoResetOnClose = true }.ConnectionString;
-        await using var host = new CrmHost(pooled);
+        var limits = new Dictionary<string, string>(StringComparer.Ordinal);
+        limits.Add("Connect:SyncRuns:MaxConcurrent", "2");
+        limits.Add("Connect:SyncRuns:MaxConcurrentPerCompany", "1");
+        await using var host = new CrmHost(pooled, settings: limits);
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
         var dataSource = host.Services.GetRequiredService<NpgsqlDataSource>();
@@ -263,15 +267,19 @@ public sealed class AuditReadApiTests
             await set.ExecuteScalarAsync(ct);
         }
 
-        Assert.Contains(company.ToString("D"), await DrainCompanySettingsAsync(dataSource, poolSize, clear: true));
+        var before = await DrainCompanySettingsAsync(dataSource, poolSize, clear: true);
+        Assert.Contains(before, c => c.Value == company.ToString("D"));
+        Assert.Equal(poolSize, before.Select(c => c.Backend).Distinct().Count());
 
         using (var read = await GetOkAsync(client, company, "?pageSize=1"))
         {
             Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id, company));
         }
 
-        var values = await DrainCompanySettingsAsync(dataSource, poolSize, clear: false);
-        Assert.All(values, value => Assert.True(string.IsNullOrEmpty(value), $"a pooled connection kept app.company_id = '{value}'"));
+        // The pool was full before the read, so the read used one of these connections; the same ones are all checked.
+        var after = await DrainCompanySettingsAsync(dataSource, poolSize, clear: false);
+        Assert.Equal(before.Select(c => c.Backend).Order(), after.Select(c => c.Backend).Order());
+        Assert.All(after, c => Assert.True(string.IsNullOrEmpty(c.Value), $"a pooled connection kept app.company_id = '{c.Value}'"));
     }
 
     [Theory(DisplayName = "AT-M1-18 pageSize outside 1..100 returns 400 validation-failed with messageKey validation.page_size")]
@@ -382,11 +390,11 @@ public sealed class AuditReadApiTests
     /// Opens every connection the pool can hold at once (so every idle pooled connection is among them), reads
     /// <c>current_setting('app.company_id', true)</c> on each and optionally clears it at session level.
     /// </summary>
-    private static async Task<List<string?>> DrainCompanySettingsAsync(NpgsqlDataSource dataSource, int poolSize, bool clear)
+    private static async Task<List<(int Backend, string? Value)>> DrainCompanySettingsAsync(NpgsqlDataSource dataSource, int poolSize, bool clear)
     {
         var ct = TestContext.Current.CancellationToken;
         var connections = new List<NpgsqlConnection>();
-        var values = new List<string?>();
+        var values = new List<(int Backend, string? Value)>();
         try
         {
             for (var i = 0; i < poolSize; i++)
@@ -398,7 +406,7 @@ public sealed class AuditReadApiTests
             {
                 await using var read = new NpgsqlCommand("SELECT current_setting('app.company_id', true)", connection);
                 var value = await read.ExecuteScalarAsync(ct);
-                values.Add(value as string);
+                values.Add((connection.ProcessID, value as string));
                 if (clear)
                 {
                     await using var reset = new NpgsqlCommand("SELECT set_config('app.company_id', '', false)", connection);

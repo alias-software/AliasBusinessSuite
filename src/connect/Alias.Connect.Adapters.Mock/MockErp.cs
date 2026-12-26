@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Alias.Connect.Mock;
+namespace Alias.Connect.Adapters.Mock;
 
 /// <summary>
 /// The simulated ERP system behind the mock adapter: in-process, no network, synthetic data only. Holds the customer

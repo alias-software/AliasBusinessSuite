@@ -2,7 +2,7 @@
   <Folder Name="/src/" />
   <Folder Name="/src/connect/">
     <Project Path="src/connect/Alias.Connect.Abstractions/Alias.Connect.Abstractions.csproj" />
-    <Project Path="src/connect/Alias.Connect.Mock/Alias.Connect.Mock.csproj" />
+    <Project Path="src/connect/Alias.Connect.Adapters.Mock/Alias.Connect.Adapters.Mock.csproj" />
     <Project Path="src/connect/Alias.Connect.Runtime/Alias.Connect.Runtime.csproj" />
   </Folder>
   <Folder Name="/src/core/">

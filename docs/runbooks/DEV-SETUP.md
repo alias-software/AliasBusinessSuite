@@ -74,3 +74,45 @@ Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgre
 - GitHub Actions: update the full commit SHA and the `# vX.Y.Z` comment in `.github/workflows/ci.yml` (Dependabot proposes these).
 - .NET SDK: `global.json` and `dotnet-version` in `.github/workflows/ci.yml` together; raise the runtime minimum in `scripts/ci.sh` and `scripts/ci.ps1` together when a runtime patch fixes an advisory. Node: `.node-version` and `engines`.
 - Every change: version published at least two weeks earlier, licence checked against docs/DEPENDENCIES.md §5, entry updated in docs/DEPENDENCIES.md.
+
+## 5. ERP sync with the mock adapter (development and demo, synthetic data)
+
+The mock adapter is the only adapter in M1. It serves fictitious customers and accepts any credential, so it runs only in the environments `Development`, `Test` and `Demo` (exact spelling) and only with the flag below. With the flag in any other environment, the host refuses to start.
+
+1. Seed the database: `dotnet run --project tools/Alias.Seed` (needs `ConnectionStrings__AliasApp`; database `alias_dev_*` or `alias_demo_*`). It creates one connection per company, each with a new id.
+2. Read the ids, as a database administrator: `SELECT id, company_id, secret_reference FROM connect.connections;`
+3. A connection may use only its own credential variable: `ALIAS_ERP_<connection id, 32 uppercase hex digits, no dashes>_CREDENTIAL`. `secret_reference` holds this name after `env:`. A run with any other reference fails before a value is read.
+4. Set the variables in the shell that starts the host. The value is synthetic, at least 8 characters; never use a real ERP credential.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Demo'
+$env:Connect__Adapters__Mock__Enabled = 'true'
+$id = '<connection id from step 2>'
+Set-Item "env:ALIAS_ERP_$($id.Replace('-', '').ToUpperInvariant())_CREDENTIAL" ([guid]::NewGuid().ToString('N'))
+dotnet run --project src/crm/Alias.Crm.Host --no-launch-profile
+```
+
+A run starts only when a signed-in, authorised user calls `POST /api/v1/connect/sync-runs`; nothing is scheduled.
+
+A database seeded before T06b has references that are no longer accepted. Seed a new database.
+
+**Connection pool.** Each run started over HTTP uses two pooled connections: the request's transaction for the whole run, and the runner's own. The limits below keep sync runs from using up the pool. The host refuses to start unless `Maximum Pool Size` in `ConnectionStrings__AliasApp` is at least 2 × `MaxConcurrent` + 10 (the Npgsql default pool of 100 covers the defaults, which need 30).
+
+| Setting | Default | Allowed |
+|---|---|---|
+| `Connect:SyncRuns:MaxConcurrent` | 10 starts in progress, whole host | above the company limit; see the pool rule |
+| `Connect:SyncRuns:MaxConcurrentPerCompany` | 5 | at least 1, below `MaxConcurrent` |
+| `Connect:SyncRuns:MaxDuration` | 5 minutes | 1 second to 1 hour |
+| `Connect:Runtime:MaxRunDuration` | 80 % of `MaxDuration` | shorter than `MaxDuration` |
+
+The limits apply per host process. What a client sees when something is short:
+
+| Situation | Answer |
+|---|---|
+| A limit is reached | 503 `sync-unavailable` with `Retry-After`, at once; nothing is stored. The answer does not say which limit |
+| No connection for the run itself, before it starts | 503 `sync-unavailable` after the pool `Timeout`; no run |
+| No connection for the request (sign-in check or its own transaction) | 500 `internal-error` after the pool `Timeout`; no run |
+| No connection while a page is applied | 201, run `failed`, summary `database-unavailable: …` |
+| The end of a run cannot be recorded after 3 attempts | 201, run still `running`. The next start answers 409 until the lease expires (5 minutes by default), then marks the run interrupted |
+
+`errorSummary` holds only text written by the runtime. The detail of database, ERP adapter and unexpected errors is in the server log (event 6007), with the credential redacted.

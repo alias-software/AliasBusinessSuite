@@ -6,10 +6,10 @@ namespace Alias.Connect.Runtime;
 
 /// <summary>
 /// Resolves <c>scheme:name</c> credential references. Built in: <c>env:NAME</c>, restricted to variables named
-/// <c>ALIAS_…ERP…</c> (e.g. <c>ALIAS_MOCK_ERP_CREDENTIAL</c>) so that a connection's reference can never read another
+/// <c>ALIAS_…ERP…</c> so that a connection's reference can never read another
 /// process secret (database passwords, the seed password, <c>PATH</c>…). Further schemes are added by the host (e.g.
 /// <c>config:</c> over user-secrets) or by tests (in-memory fixture). Unknown schemes, disallowed names and empty values
-/// resolve to null. Values are never logged.
+/// resolve to null. Values are never logged. Which variable a given connection may use is decided by <see cref="CredentialBinding"/>.
 /// </summary>
 public sealed partial class CredentialResolver : ICredentialResolver
 {
