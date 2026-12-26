@@ -10,7 +10,7 @@ namespace Alias.Crm.IntegrationTests.Connect;
 public sealed class ConnectOpenApiTests
 {
     [Theory(DisplayName = "AT-M1-02 the committed OpenAPI document describes the T06b operation and its statuses")]
-    [InlineData(T06bContract.SyncRuns, "post", "201 400 401 403 404 409 422")]
+    [InlineData(T06bContract.SyncRuns, "post", "201 400 401 403 404 409 422 503")]
     [InlineData(T06bContract.RunTemplate, "get", "200 401 403 404")]
     [InlineData(T06bContract.Connections, "get", "200 400 401 403")]
     public void DocumentDescribesTheOperation(string path, string method, string statuses)

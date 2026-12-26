@@ -18,8 +18,11 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <c>sync_runs.triggered_by</c> = the user (T06a G2). Errors: <see cref="Problems"/>; a missing or null
 /// <c>connectionId</c>/<c>object</c> → <see cref="Keys.Required"/> on that field; an unsupported object →
 /// <see cref="Keys.ObjectUnsupported"/> on <c>object</c>; invalid JSON → 400 <c>validation-failed</c> /
-/// <see cref="Keys.MalformedBody"/>; a <c>connectionId</c> that is not a UUID → 400 <c>validation-failed</c> (message key not
-/// pinned). Unknown and foreign connection ids give the same 404.</item>
+/// <see cref="Keys.MalformedBody"/>, and so does a <c>connectionId</c> that is not a UUID (D-38, as in T05). Unknown and
+/// foreign connection ids give the same 404.</item>
+/// <item><b>Start unavailable</b> (D-38): a lock or statement timeout before the run row exists → 503
+/// <see cref="Problems.Unavailable"/> with <c>Retry-After</c> in whole seconds (at least 1). No run, no start audit row, no ERP
+/// call; not stored by the idempotency filter, so a retry with the same key can succeed.</item>
 /// <item><b>Run lifetime:</b> not tied to <c>RequestAborted</c>. Bounded by <see cref="Settings.MaxDuration"/> [00:05:00] and
 /// host shutdown; when the bound is reached the run ends <c>interrupted</c> and the answer is still 201.</item>
 /// <item><b>Run record JSON:</b> exactly <see cref="RunFields"/>; <c>counters</c> exactly <see cref="CounterFields"/>
@@ -27,10 +30,10 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <c>errorSummary</c> present and null when there is none. <c>GET</c> <see cref="RunTemplate"/> returns the same
 /// record.</item>
 /// <item><b>Connections</b> <c>GET</c> <see cref="Connections"/>: exactly <see cref="ListFields"/>, items exactly
-/// <see cref="ConnectionFields"/>, never the credential reference or the settings; <c>pageSize</c> 1–100; a stable total
-/// order (the sort key and the default page size are not pinned).</item>
+/// <see cref="ConnectionFields"/>, never the credential reference or the settings; <c>pageSize</c> 1–100,
+/// default <see cref="DefaultPageSize"/>, echoed; order <c>displayName</c>, then <c>id</c>, both ascending (D-38).</item>
 /// <item><b>Idempotency</b> (T05 endpoint filter): operation <see cref="StartOperation"/>. 201 is stored and replayed (also
-/// for a <c>failed</c> run); 409, 404 and 400 are not stored. The record completes although the client disconnected.</item>
+/// for a <c>failed</c> run); 409, 404, 400 and 503 are not stored. The record completes although the client disconnected.</item>
 /// <item><b>User audit:</b> one <see cref="StartedAction"/> success row per started run (actor = user, company, object type
 /// <see cref="RunObjectType"/>, object id = run id in <c>D</c> format, correlation id = the request's trace id), in the
 /// request's unit of work; none for a replay or a refused start.</item>
@@ -85,6 +88,9 @@ internal static class T06bContract
 
     /// <summary>Same header as T05 (its contract is on another branch).</summary>
     public const string IdempotencyHeader = "Idempotency-Key";
+
+    /// <summary>Same value as <c>T05Contract.DefaultPageSize</c> (its contract is on another branch).</summary>
+    public const int DefaultPageSize = 25;
 
     public const string OpenApiDocument = "openapi/crm.v1.json";
 
@@ -159,11 +165,14 @@ internal static class T06bContract
 
         public static readonly T03Contract.ProblemType ConnectionDisabled = new(409, "connection-disabled", "connect.connection.disabled");
 
+        /// <summary>503 with <c>Retry-After</c>: lock or statement timeout before the run row exists (D-38).</summary>
+        public static readonly T03Contract.ProblemType Unavailable = new(503, "sync-unavailable", "connect.sync.unavailable");
+
         /// <summary>T05's 422 (same slug and key).</summary>
         public static readonly T03Contract.ProblemType IdempotencyKeyReused = new(422, "idempotency-key-reused", "idempotency.key_reused");
 
         /// <summary>Problem types T06b adds to the OpenAPI enums.</summary>
-        public static IReadOnlyList<T03Contract.ProblemType> Added { get; } = new[] { AlreadyRunning, ConnectionDisabled };
+        public static IReadOnlyList<T03Contract.ProblemType> Added { get; } = new[] { AlreadyRunning, ConnectionDisabled, Unavailable };
     }
 
     /// <summary>Host configuration keys (defaults in brackets).</summary>

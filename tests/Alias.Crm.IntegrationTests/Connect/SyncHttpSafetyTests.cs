@@ -278,6 +278,62 @@ public sealed class SyncHttpSafetyTests
         Assert.Equal("Oujda", await s.Data.AccountFieldAsync(locked, "city"));
     }
 
+    [Theory(Timeout = 120_000, DisplayName = "AT-M1-19 F8 a lock or statement timeout before the run row exists is 503 sync-unavailable with Retry-After, starts nothing and is not stored under the key")]
+    [InlineData("00:00:01", "00:00:30")]
+    [InlineData("00:00:30", "00:00:02")]
+    public async Task DatabaseTimeoutBeforeTheRunRowIs503(string lockTimeout, string statementTimeout)
+    {
+        await using var s = await T06bSession.StartAsync(
+            _db,
+            (T06bContract.Settings.Runtime + ":LockTimeout", lockTimeout),
+            (T06bContract.Settings.Runtime + ":StatementTimeout", statementTimeout));
+        var connection = await s.ConnectionAsync();
+        var key = T06b.NewKey();
+        await using (var blocker = new Npgsql.NpgsqlConnection(_db.App()))
+        {
+            await blocker.OpenAsync(TestContext.Current.CancellationToken);
+            await using var transaction = await blocker.BeginTransactionAsync(TestContext.Current.CancellationToken);
+
+            // Readers of the connection pass; the insert of the run row waits on its foreign key check.
+            await using var command = new Npgsql.NpgsqlCommand(
+                "SELECT id FROM connect.connections WHERE id = @id FOR UPDATE", blocker, transaction);
+            command.Parameters.AddWithValue("id", connection);
+            Assert.Equal(connection, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+
+            await AssertRunInsertIsBlockedAsync(s.Company, connection);
+
+            using var response = await s.StartRunAsync(connection, key).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+            using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.Unavailable);
+            Assert.True(response.Headers.RetryAfter?.Delta >= TimeSpan.FromSeconds(1), "503 without a Retry-After of at least 1 s");
+        }
+
+        Assert.Empty(await s.RunsAsync(connection));
+        Assert.Equal(0, s.Erp.CallCount);
+        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
+
+        // The lock is gone: the same key starts the run.
+        Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection, key)).Run));
+        Assert.Single(await s.RunsAsync(connection));
+    }
+
+    /// <summary>Precondition: the lock held by the test really blocks a new run row.</summary>
+    private async Task AssertRunInsertIsBlockedAsync(Guid company, Guid connection)
+    {
+        var exception = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => Sql.ExecAsync(
+            _db.App(),
+            """
+            SET lock_timeout = '200ms';
+            INSERT INTO connect.sync_runs (id, company_id, connection_id, object_type, status, started_at, lease_expires_at,
+                records_read, records_created, records_updated, records_skipped, records_failed)
+            VALUES (@id, @c, @n, 'customers', 'running', now(), now() + interval '1 minute', 0, 0, 0, 0, 0)
+            """,
+            ("id", Guid.CreateVersion7()),
+            ("c", company),
+            ("n", connection)));
+        Assert.Equal(Npgsql.PostgresErrorCodes.LockNotAvailable, exception.SqlState);
+    }
+
     private Task<long> CountAccountsAsync(Guid company) =>
         Sql.ScalarAsync<long>(_db.App(), "SELECT count(*) FROM crm.accounts WHERE company_id = @c", ("c", company));
 }
