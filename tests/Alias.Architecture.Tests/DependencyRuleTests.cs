@@ -14,7 +14,7 @@ public sealed class DependencyRuleTests
         "Alias.Core.AspNetCore",
         "Alias.Connect.Abstractions",
         "Alias.Connect.Runtime",
-        "Alias.Connect.Mock",
+        "Alias.Connect.Adapters.Mock",
         "Alias.Crm",
         "Alias.Crm.Host",
     ];
@@ -62,8 +62,8 @@ public sealed class DependencyRuleTests
     [InlineData(nameof(DependencyRules.ConnectAbstractionsReferenceNoProduct))]
     [InlineData(nameof(DependencyRules.ConnectReferencesNoProduct))]
     [InlineData(nameof(DependencyRules.CrmUsesOnlyCoreAndConnectAbstractions))]
-    [InlineData(nameof(DependencyRules.ConnectRuntimeReferencesNoAdapter))]
-    [InlineData(nameof(DependencyRules.ProductsReferenceNoAdapter))]
+    [InlineData(nameof(DependencyRules.OnlyHostsReferenceAdapters))]
+    [InlineData(nameof(DependencyRules.AdaptersReferenceOnlyAbstractionsAndDomain))]
     [InlineData(nameof(DependencyRules.NothingDependsOnHostsOrTests))]
     public void SourceProjectsRespectDependencyRule(string ruleName)
     {
@@ -90,25 +90,41 @@ public sealed class DependencyRuleTests
         var graph = new DependencyGraph(new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal)
         {
             ["Alias.Crm"] = ["Alias.Core.Domain", "Alias.Connect.Abstractions"],
-            ["Alias.Connect.Abstractions"] = ["Alias.Connect.Mock"],
+            ["Alias.Connect.Abstractions"] = ["Alias.Connect.Adapters.Mock"],
         });
 
         var violations = DependencyRules.CrmUsesOnlyCoreAndConnectAbstractions.Violations(graph);
 
-        Assert.Equal(["Alias.Crm -> Alias.Connect.Mock"], violations);
+        Assert.Equal(["Alias.Crm -> Alias.Connect.Adapters.Mock"], violations);
     }
 
-    [Fact]
-    public void AdapterRulesDetectAHostOrRuntimeReferencingTheMockAdapter()
+    [Fact(DisplayName = "ADR-0014 every source project has exactly one explicit class, and an unclassified project is reported")]
+    public void EverySourceProjectIsClassified()
+    {
+        Assert.DoesNotContain(Graph.Value.Projects, p => DependencyRules.Classify(p) is null);
+
+        Assert.Null(DependencyRules.Classify("Alias.Connect.Scheduler"));
+        Assert.Null(DependencyRules.Classify("Alias.Connect.Mock"));
+        Assert.Null(DependencyRules.Classify("Alias.Crm.Reports"));
+    }
+
+    [Fact(DisplayName = "ADR-0014 the adapter rules allow a host to reference an adapter and detect a runtime, a module or an adapter that breaks them")]
+    public void AdapterRulesDetectForbiddenReferences()
     {
         var graph = new DependencyGraph(new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal)
         {
-            ["Alias.Crm.Host"] = ["Alias.Crm", "Alias.Connect.Runtime", "Alias.Connect.Mock"],
-            ["Alias.Connect.Runtime"] = ["Alias.Connect.Abstractions", "Alias.Connect.Mock"],
+            ["Alias.Crm.Host"] = ["Alias.Crm", "Alias.Connect.Runtime", "Alias.Connect.Adapters.Mock"],
+            ["Alias.Crm"] = ["Alias.Connect.Adapters.Mock"],
+            ["Alias.Connect.Runtime"] = ["Alias.Connect.Abstractions", "Alias.Connect.Adapters.Mock"],
+            ["Alias.Connect.Adapters.Mock"] = ["Alias.Connect.Abstractions", "Alias.Core.Domain", "Alias.Core.Audit"],
         });
 
-        Assert.Equal(["Alias.Connect.Runtime -> Alias.Connect.Mock"], DependencyRules.ConnectRuntimeReferencesNoAdapter.Violations(graph));
-        Assert.Equal(["Alias.Crm.Host -> Alias.Connect.Mock"], DependencyRules.ProductsReferenceNoAdapter.Violations(graph));
+        Assert.Equal(
+            ["Alias.Connect.Runtime -> Alias.Connect.Adapters.Mock", "Alias.Crm -> Alias.Connect.Adapters.Mock"],
+            DependencyRules.OnlyHostsReferenceAdapters.Violations(graph));
+        Assert.Equal(
+            ["Alias.Connect.Adapters.Mock -> Alias.Core.Audit"],
+            DependencyRules.AdaptersReferenceOnlyAbstractionsAndDomain.Violations(graph));
     }
 
     [Fact]
