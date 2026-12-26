@@ -43,7 +43,7 @@ Measured with Playwright builds of Chromium 156, Firefox 159 and WebKit 27.2 on 
 
 The 500 comes from ASP.NET Core: with `SecurePolicy = Always`, antiforgery refuses to issue a token on a request that is not HTTPS. The integration tests did not show it because they set the scheme to https.
 
-**The demo therefore needs HTTPS on localhost.** I did not relax the check. A lead decision could allow plain HTTP for Chromium and Firefox only (a cookie builder that still always writes `Secure`), but WebKit would still fail.
+**Decision of the lead: the demo uses HTTPS on localhost.** The antiforgery check and the cookies stay as they are.
 
 The test used the ASP.NET Core development certificate already on this machine, which is not trusted there, with certificate errors ignored in the browser. Real Safari on macOS was not tested. `http://127.0.0.1` is refused with 400, because `AllowedHosts` is `localhost`.
 
@@ -62,11 +62,12 @@ The compiled `api-client` ran the same scenario against both. Same results for: 
 | Detail id that is not a GUID | 404 | 403 | none, the client router stops it first |
 | Dates | `Z`, milliseconds | `+00:00`, microseconds | none seen |
 | E-mail with spaces around it | accepted | 401 | none, the form trims |
-| Demo data | 28 accounts; `multi.company` is ReadOnly in Oasis | 3 + 2 accounts; SalesManager in Oasis | see below |
+| Order of the list | French alphabet | byte order: `Cèdre` after `Coquille`, `Écureuil` after `Zellige` | see below |
+| Demo data | 28 accounts; `multi.company` is ReadOnly in Oasis | 42 + 2 accounts; SalesManager in Oasis | none |
 
 No server-side defect was found that needed a fix, apart from the plain-HTTP question above.
 
-**Demo data is too small to show paging.** A page holds 25 accounts. Atlas has 3, and 15 after a mock sync, which was started through the API and created 12.
+**List order (open, for the lead).** Found with the larger demo data. The list sorts by name with the database's default collation, and on the PostgreSQL Alpine image that is byte order. Accented and lower-case names come after `Z`. Sorting in the user's alphabet needs a decision on the collation and on the index that serves the list, so I did not change it.
 
 ### Web defects for the lead (nothing changed in `web/`)
 1. The search field has no length limit. More than 100 characters gives the error screen instead of a message at the field.
@@ -82,10 +83,28 @@ No server-side defect was found that needed a fix, apart from the plain-HTTP que
 - **Health check:** `GET /health/live`, anonymous, no database. The request needs the host name `localhost`, otherwise 400.
 - **Database steps:** `Alias.Crm.Host db provision-roles`, then `db migrate`, then `Alias.Seed`, each with only its own connection string. Database name `alias_demo_*`. This order worked in the test.
 - **Seed passwords:** without `ALIAS_SEED_PASSWORD`, the seeder prints one password per user, which would end up in the container log. Set the variable from the generated secret.
-- **Mock ERP:** environment `Demo`, `Connect__Adapters__Mock__Enabled=true`, and one variable `ALIAS_ERP_<ID>_CREDENTIAL` per connection. The ids are random at each seed. I read them with SQL, which the brief does not allow in the demo, so the setup needs another way. Fixed ids in the seeder or a printed list are options; both change `tools/Alias.Seed`.
+- **Mock ERP:** environment `Demo`, `Connect__Adapters__Mock__Enabled=true`, and one generated value of at least 8 characters in each of these variables (no SQL needed):
+  - Atlas: `ALIAS_ERP_019AD00000007000800000000000C71A_CREDENTIAL`
+  - Oasis: `ALIAS_ERP_019AD00000007000800000000000C45A_CREDENTIAL`
 - **Rate limit:** in a container, all browsers probably share one client address, so 20 sign-ins per minute is a limit for the whole demo.
 - **ICU (from the lead):** the image must include ICU and leave `InvariantGlobalization` off. Some Alpine images turn it on, and .NET then leaves text un-normalised without an error, while D-40 stores account codes in NFC. I did not check any image.
 - The host logs a warning that Data Protection keys are stored unencrypted. Expected until PP-03.
+
+## Demo data (seeder follow-up)
+| User (`@demo.alias.example`) | Atlas Démo SARL | Oasis Démo SA |
+|---|---|---|
+| `tenant.admin` | TenantAdmin | TenantAdmin |
+| `sales.manager` | SalesManager | — |
+| `sales.rep` | SalesRep | — |
+| `read.only` | ReadOnly | — |
+| `oasis.rep` | — | SalesRep |
+| `multi.company` | SalesRep | SalesManager |
+
+- The mock connections have fixed ids: Atlas `019ad000-0000-7000-8000-00000000c71a`, Oasis `019ad000-0000-7000-8000-00000000c45a`. `DEV-SETUP.md` §5 lists them.
+- Atlas has 42 accounts (two pages before any sync, three after one, with 54), Oasis 2. 8 have Arabic names. Every name is invented and marked "(démo)" or "(تجريبي)".
+- Codes are ASCII, `ATL-001` to `ATL-042`, some in lower case, some missing, unique whatever their case. The mock sync uses `MOCK-`.
+- E-mail addresses use the reserved `.example` domain. **I know of no officially reserved Moroccan phone range**, so phones use the mock ERP's pattern `+212 5 00 00 …`.
+- Databases accepted and the second run are unchanged. A database seeded earlier keeps its random ids: seed a new one.
 
 ## Limits
 - A request that Kestrel itself refuses (malformed HTTP) gets an empty 400 without security headers. It never reaches the pipeline.
