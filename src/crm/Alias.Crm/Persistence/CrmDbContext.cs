@@ -93,7 +93,9 @@ public sealed class CrmDbContext : DbContext
                 .IsUnique()
                 .HasFilter("code IS NOT NULL")
                 .HasDatabaseName(AccountCodeIndex);
-            account.HasIndex(a => new { a.CompanyId, a.Name });
+
+            // The order of the account list. A null keeps the column's collation (Npgsql's signature does not say it accepts one).
+            account.HasIndex(a => new { a.CompanyId, a.Name, a.Id }).UseCollation(null!, AccountNames.OrderCollation, null!);
         });
     }
 

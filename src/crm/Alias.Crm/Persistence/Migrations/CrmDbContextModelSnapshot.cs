@@ -147,8 +147,10 @@ namespace Alias.Crm.Persistence.Migrations
                         .HasDatabaseName("ux_accounts_company_id_code")
                         .HasFilter("code IS NOT NULL");
 
-                    b.HasIndex("CompanyId", "Name")
-                        .HasDatabaseName("ix_accounts_company_id_name");
+                    b.HasIndex("CompanyId", "Name", "Id")
+                        .HasDatabaseName("ix_accounts_company_id_name_id");
+
+                    NpgsqlIndexBuilderExtensions.UseCollation(b.HasIndex("CompanyId", "Name", "Id"), new[] { null, "und-x-icu", null });
 
                     b.ToTable("accounts", "crm", t =>
                         {

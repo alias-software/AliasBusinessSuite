@@ -193,7 +193,7 @@ public static class AccountEndpoints
         return account is null ? Problems.NotFound() : TypedResults.Ok(ToResponse(account));
     }
 
-    /// <summary>The active company's accounts ordered by name then id, optionally filtered by <c>search</c>.</summary>
+    /// <summary>The active company's accounts in alphabetical order of name, then by id, optionally filtered by <c>search</c>.</summary>
     internal static async Task<IResult> ListAsync(HttpContext http, CrmDbContext db)
     {
         var cancellationToken = http.RequestAborted;
@@ -238,8 +238,7 @@ public static class AccountEndpoints
         var rows = offset >= totalCount
             ? new List<Account>()
             : await accounts
-                .OrderBy(a => a.Name)
-                .ThenBy(a => a.Id)
+                .InNameOrder()
                 .Skip((int)offset)
                 .Take(pageSize)
                 .ToListAsync(cancellationToken)
