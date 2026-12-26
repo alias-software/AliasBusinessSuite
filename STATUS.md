@@ -344,6 +344,8 @@
       - The problem: many simultaneous sync starts can use up the shared connection pool and block every company for up to 15 s, and can leave a run stuck in `running`.
       - Fix round 1 on `m1/06b-fix1`: non-queuing caps per company and per host, taken before the request transaction opens; start-up check against the pool size; bounded retries when finishing a run; plus CR-2, CR-3 and SEC-2 (QA saw driver text in `errorSummary`).
       - Confirmed closed by security: company isolation (F-10), credential binding (F5), start audit row (D-43), mock gating (F9), lease and timeouts (F8).
+      - **Fix round 1 done** and combined with QA's commits (head 6a7f984, local). Implementer's full run: 1293 total, 1288 passed, 5 failed (QA cases that pinned the old behaviour; QA is adapting them). Re-reviews running.
+      - Accepted by the lead: defaults of 10 simultaneous runs per host process and 5 per company; a pool of at least 2 × host cap + 10, checked at start-up; a replay also needs a slot; recording the end of a run can take up to about 47 s when no connection is free.
     - **T06b backlog:**
       - Before the first real ERP adapter: an allow-list for the hosts a credential may be sent to (SEC-7); no mock assembly in production artefacts (ADR-0014 gate).
       - Audit scope violations that happen during a run (SEC-3); rate limit on sequential starts (SEC-4).
