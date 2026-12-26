@@ -86,7 +86,7 @@ SELECT company_id, id FROM crm.accounts WHERE code IS NOT NFC NORMALIZED;
 | Full `dotnet test --solution AliasBusinessSuite.slnx -c Release --no-build` | exit 0: 1399 total, 1399 passed, 0 skipped |
 | Semgrep 1.185.0 on `src/crm`, `src/core`, `tests`: `p/csharp` and `.semgrep/alias.yml` | 0 findings, 0 errors |
 
-QA's tests were not changed. Added: the errors name the accounts and no code; a code that is too long in NFC stops the migration; the rewrite and the rollback; a decomposed search; the unique index answers the code search (query plan); `ToNfc`.
+QA's tests were not changed in this first round (round 1 made some of them stricter). Added: the errors name the accounts and no code; a code that is too long in NFC stops the migration; the rewrite and the rollback; a decomposed search; the unique index answers the code search (query plan); `ToNfc`.
 
 Not run: `scripts/ci.sh` as a whole, gitleaks, Trivy, the other registry packs, `pnpm` (no web change). Not tested: `pg_upgrade` between major versions (only the `SET EXPRESSION` statement was run), a server older than 18, a database that is not UTF-8.
 
@@ -123,3 +123,9 @@ Actual results: Release build 0 warnings and 0 errors; `dotnet format --verify-n
 - `SyncRunner.RecordProblem`: a length limit per value, **before the first real ERP adapter**.
 - ERP race: report `conflict:code` there too, with a test.
 - `db migrate`: a command timeout made for migrations, instead of the 30 s default.
+
+## Final results (lead, cf2ffab)
+- Release build and `dotnet format --verify-no-changes`: clean. Full .NET suite: 1409 of 1409 pass, 0 skipped.
+- Semgrep `p/csharp`: 0 errors, 0 findings. gitleaks on the branch's commits: no leaks.
+- Reviews: security APPROVE (4675922); code APPROVE after fix round 1 (cf2ffab).
+- Not run: `scripts/ci.sh` as a whole, Trivy, web tests (no change in `web/`).
