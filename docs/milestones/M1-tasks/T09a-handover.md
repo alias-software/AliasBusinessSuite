@@ -1,6 +1,6 @@
 # M1 · T09a step 1 handover — the CRM host serves the web app
 
-- Date: 2026-12-26 · Branch: `m1/09a-host-demo` on `origin/main` 983af4c. **Committed locally, not pushed.** Agent: `backend`.
+- Date: 2026-12-26 · Branch: `m1/09a-host-demo` rebased by the lead onto `main` 76e5e05 (with D-40). Agent: `backend`.
 - Step 2 (image, compose file, demo runbook) is for `devops`: see "Notes for devops".
 - No migration, no new package, nothing changed in `web/`, `.claude/` or `scripts/`. Synthetic data only.
 
@@ -158,6 +158,12 @@ Seeder follow-up and review round 1, targeted tests only:
 | Before the changes | 2 seeder tests failed; of the new review tests, the missing script, the later folder change, the linked folder and the 412 failed as expected |
 | Mock sync with only the two fixed credential variables | `succeeded`, 12 created |
 
-**The full suite has not run on the final code; the lead runs it.** These two changes came after that run, besides the two follow-ups above:
+These two changes came after that run, besides the two follow-ups above:
 - The failed test was "the host refuses to start with a web build path that is not a complete build" (missing folder): `Assert.Contains() Failure`, `System.ObjectDisposedException` instead of the setting name. `WebApplicationFactory` appears to read the host after the refused start has disposed it. The test now runs the start-up validator directly. The real process was checked by hand: exit code 1, and the message names the setting. Other tests that expect a refused start through `CrmHost` use the same pattern and may fail the same way now and then.
 - Semgrep reported one `unsafe-path-combine` in `WebAppFiles.cs`. The path is operator configuration, never request data. The code now opens only files found by listing the folder. The Chromium walk-through passed again after this change.
+
+## Final results (lead, bf00194)
+- Release build and format check: clean. Full .NET suite: 1483 total, 1480 passed, 0 failed, 3 skipped (the file-link cases, on Windows; they must run on Linux CI).
+- Semgrep `p/csharp`: 0 errors, 0 findings. gitleaks: no leaks.
+- Re-reviews: security APPROVE; code APPROVE WITH NITS.
+- **RR-1 (Low), before the first Windows deployment:** the link check refuses every reparse point, and files optimised by Windows Server deduplication carry that flag. Test `LinkTarget` instead.
