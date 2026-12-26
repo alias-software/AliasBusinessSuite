@@ -42,7 +42,7 @@ Accounts are only added and read in T05, so they cannot raise it. The one path t
 `AccountValidationTests.InvalidIdempotencyKeyIs400(key: "")` expects 400 and gets 201. TestServer drops a request header with an empty value, so the host never sees it; a throwaway probe showed that Kestrel does pass it on. The host's refusal of an empty key is covered by the unit test `IdempotencyRequestTests.InvalidKeyIsRefused("")`. Proposal: QA removes this case or runs it over Kestrel. **The branch's CI will be red until this is settled.**
 
 ## Limits and follow-ups
-- Unicode format characters (Cf, such as zero-width space) are accepted in name, code and search. QA's contract covers only control characters; PITFALLS suggests refusing Cf in identifiers and filters. **Lead to decide.**
+- Unicode format characters: decided and implemented in fix round 1 (below).
 - Search uses `ILIKE` over the company's rows, without a trigram index (M2).
 - Expired idempotency records are replaced when their key is reused, but nothing purges them (PP-05, M2).
 - The `Location` header of the 201 is not described in the OpenAPI document.
@@ -73,3 +73,47 @@ Accounts are only added and read in T05, so they cannot raise it. The one path t
 | `CI=true ALIAS_UPDATE_OPENAPI=1` | refused as intended |
 
 Not run: `scripts/ci.sh` as a whole, gitleaks, Trivy, a build from a fresh clone, and the code, security and QA reviews.
+
+## Fix round 1 (2026-12-26, branch `m1/05-fix1` from 29e1077)
+
+Security review: APPROVE. Code review: CHANGES REQUIRED (M-1, and the empty-key test, which QA owns). The other review findings go to the backlog.
+
+### M-1: a client disconnect undid a finished write (df54cb5)
+- Once the handler has returned, capture, record, commit and the rollback of a non-2xx result run on a 10 s server-side token instead of `RequestAborted`. A handler that is cancelled itself still rolls everything back and releases its key.
+- During capture, `HttpContext.RequestAborted` is replaced by that token and restored afterwards. A capture that runs out of time throws.
+- Framework behaviour, checked by a test: with `RequestAborted` cancelled, the JSON result of a 200 KB body is written truncated and no exception is raised.
+- Unchanged: opening the transaction, claiming the key, and the rollback after a replay, 409 or 422 still use `RequestAborted`; nothing has been written for the caller at that point.
+- Tests: `AccountDisconnectTests` (2), `StoredResponseCaptureTests` (3).
+- Proof: before the fix, the disconnect test failed with `Assert.Single() Failure: The collection was empty` (no record). With only the capture token reverted, `StoredResponseCaptureTests` fails on the truncated body, but the integration test passes, because an account response is small.
+
+### L-1 / L-6: invisible format characters (e3deb35)
+
+| Field | Rule |
+|---|---|
+| `code`, `email` | every Cf, U+2028 and U+2029 refused |
+| `phone` | bidi controls removed in normalisation, then as `code` |
+| `name`, `city`, `search` | U+200C to U+200F and U+061C allowed; every other Cf, U+2028 and U+2029 refused |
+| `name` | without a visible character: `validation.required` |
+
+- "Visible" excludes spaces, control and format characters, combining marks alone, the Hangul fillers and the blank Braille pattern.
+- The "visible" check comes first, so a name made only of refused characters is `required`, not `invalid_characters`.
+- U+2028 and U+2029 at the ends of a value are trimmed as white space, as before; inside a value they are refused.
+- `ice` and `countryCode` already refused these characters by their format.
+- In the port, `email` keeps its reason `invalid:email:format`; the other fields use `invalid:control-character`.
+- Tag-sequence emoji (the flags of England, Scotland and Wales) use Cf characters, so they are refused in names.
+- The port validates the whole account on update: a stored value that breaks the new rules, even in an ALIAS-owned field, makes the next ERP change of that account a dead letter.
+- The web client's own rules (`account-rules.ts`) were not changed: the server's answer applies.
+- Tests: `AccountFormatCharacterTests` (156 cases), `AccountFormatCharacterApiTests` (9 cases).
+
+### Results (code at e3deb35)
+
+| Check | Result |
+|---|---|
+| `dotnet restore --locked-mode` | exit 0 |
+| `dotnet format --verify-no-changes` | exit 0 |
+| `dotnet build -c Release --no-incremental` | 0 warnings, 0 errors |
+| Alias.Core.Tests / Alias.Crm.Tests / Alias.Architecture.Tests | 272 / 235 / 16, all passed |
+| Integration, namespaces `Accounts` (with idempotency and OpenAPI) and `Connect` | 252 total, 251 passed, 1 failed (the known empty-key case) |
+| Semgrep `p/csharp`, `--strict --error` | 0 findings, 0 errors, 214 files |
+
+`openapi/crm.v1.json` is unchanged; the drift test passes. Not run in this round: the full integration suite (lead instruction), the web gates (no web change), the Semgrep ALIAS rules, gitleaks and Trivy.
