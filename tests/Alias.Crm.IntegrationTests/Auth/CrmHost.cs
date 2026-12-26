@@ -34,11 +34,18 @@ internal sealed class CrmHost : WebApplicationFactory<Program>
     /// <summary>A client with its own cookie jar and its own remote IP address.</summary>
     public ApiClient NewClient() => ApiClient.For(this);
 
+    /// <summary>
+    /// Why the host refuses to start with this connection string and these settings, or null when it starts. Every test that
+    /// expects a refused start uses this, never <c>Services</c>, <c>Server</c> or <see cref="NewClient"/>, which may answer
+    /// <see cref="ObjectDisposedException"/> instead (see <see cref="HostStart"/>). This instance stays unstarted.
+    /// </summary>
+    public Task<Exception?> StartRefusalAsync() => _testServices is null
+        ? HostStart.RefusalAsync(Settings())
+        : throw new InvalidOperationException("A refused start is observed on the host's own services.");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // Always set explicitly (empty = missing), so an ambient environment variable can never leak into a test.
-        builder.UseSetting(T03Contract.AppConnectionStringKey, _appConnectionString ?? string.Empty);
-        foreach (var (key, value) in _settings ?? new Dictionary<string, string>())
+        foreach (var (key, value) in Settings())
         {
             builder.UseSetting(key, value);
         }
@@ -46,6 +53,19 @@ internal sealed class CrmHost : WebApplicationFactory<Program>
         {
             builder.ConfigureTestServices(_testServices);
         }
+    }
+
+    private Dictionary<string, string> Settings()
+    {
+        // Always set explicitly (empty = missing), so an ambient environment variable can never leak into a test.
+        var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        all[T03Contract.AppConnectionStringKey] = _appConnectionString ?? string.Empty;
+        foreach (var (key, value) in _settings ?? new Dictionary<string, string>())
+        {
+            all[key] = value;
+        }
+
+        return all;
     }
 }
 

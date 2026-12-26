@@ -56,7 +56,7 @@ public sealed class MockAdapterGatingTests
     {
         await using var host = Host(environment, "true");
 
-        var exception = Record.Exception(() => host.Services);
+        var exception = await host.StartRefusalAsync();
 
         Assert.True(exception is not null, $"the host started in {environment} with the mock ERP adapter enabled");
         Assert.Contains(T06bContract.Settings.MockEnabled, exception.ToString(), StringComparison.Ordinal);
@@ -73,7 +73,7 @@ public sealed class MockAdapterGatingTests
         settings.Add(T06bContract.Settings.Runtime + ":" + option, "00:05:00");
         await using var host = new CrmHost(_db.App(), settings: settings);
 
-        var exception = Record.Exception(() => host.Services);
+        var exception = await host.StartRefusalAsync();
 
         Assert.True(exception is not null, $"the host started with {option} equal to the lease");
         Assert.Contains(option, exception.ToString(), StringComparison.Ordinal);

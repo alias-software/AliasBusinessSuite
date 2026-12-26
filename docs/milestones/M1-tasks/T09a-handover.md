@@ -117,12 +117,12 @@ No server-side defect was found that needed a fix, apart from the plain-HTTP que
 | S-03 | Headers checked on 304, 412 and 429 |
 | S-04 | `index.html`, `favicon.svg`, a served asset or the `assets` folder as a link refuses the start. The configured folder itself may be a link |
 | S-08 | Threat model: T3 updated, E7 and T9 added |
+| CR-5 | Done by QA. Tests that expect a refused start call `CrmHost.StartRefusalAsync()`, which runs the entry point of the real `Program` as a plain call and returns the exception it throws. Before, `WebApplicationFactory` read the services from another thread and could find a host that `Program` had already disposed (`ObjectDisposedException`; it failed the CI of PR #32 once) |
 | CR-6, CR-8 | Reuse limits documented in `WebAppExtensions`; summary line fixed |
 
 **S-04 tests.** Folder links run everywhere (a junction on Windows). Windows refuses file links without administrator rights, so those 3 cases are **skipped on this machine** and run on Linux CI. I checked them on Linux with a small program outside the repository that calls the same start-up check, in the `mcr.microsoft.com/dotnet/aspnet:10.0` image: all three refused, the assets folder refused, a linked root accepted.
 
 ### Backlog
-- **CR-5:** a shared test helper that captures the real start-up exception. No retries, and `ObjectDisposedException` never counts as success.
 - **CR-7:** Vite can inline small images as `data:`, which the CSP blocks. None in today's build. Decide on `assetsInlineLimit` in the web build.
 - **S-05:** size limit for the files read into memory.
 - **S-06, S-07:** with real hosting (D-07).

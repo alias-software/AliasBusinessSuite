@@ -213,23 +213,8 @@ public sealed class HostStartupSafetyTests
 
     private async Task AssertRefusesToStartAsync(string? appConnectionString, string token)
     {
-        var host = new CrmHost(appConnectionString);
-        Exception? failure;
-        try
-        {
-            failure = Record.Exception(() => host.Server);
-        }
-        finally
-        {
-            try
-            {
-                await host.DisposeAsync();
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or AggregateException or ObjectDisposedException)
-            {
-                // Disposing a host that never started may throw; the start result is what is asserted.
-            }
-        }
+        await using var host = new CrmHost(appConnectionString);
+        var failure = await host.StartRefusalAsync();
 
         Assert.True(failure is not null, $"the host started although '{token}' is violated");
         var messages = Messages(failure);

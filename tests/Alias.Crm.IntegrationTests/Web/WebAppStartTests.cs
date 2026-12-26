@@ -11,8 +11,7 @@ namespace Alias.Crm.IntegrationTests.Web;
 
 /// <summary>
 /// T09a: the web build is checked and read once, at start-up. The refusals run the start-up validator directly and once as a
-/// real process, not through <see cref="CrmHost"/>: its factory may report a refused start as ObjectDisposedException when
-/// the entry point has already ended.
+/// real process, which also shows the exit code. For any other refused start, use <see cref="CrmHost.StartRefusalAsync"/>.
 /// </summary>
 public sealed class WebAppStartTests
 {
