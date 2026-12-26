@@ -1,5 +1,5 @@
 import { isValidEmail, type Account } from "@alias/api-client";
-import { useFormatters, useTranslation } from "@alias/i18n";
+import { isolateText, useFormatters, useTranslation } from "@alias/i18n";
 import {
   Drawer,
   DrawerContent,
@@ -77,7 +77,9 @@ function AccountFacts({ account }: { readonly account: Account }) {
             </a>
           )}
         </Item>
-        <Item label={t("accounts.fields.city")}>{account.city ?? <EmptyValue />}</Item>
+        <Item label={t("accounts.fields.city")}>
+          {account.city === null ? <EmptyValue /> : <bdi>{account.city}</bdi>}
+        </Item>
         <Item label={t("accounts.fields.country")}>{country(account.countryCode)}</Item>
       </dl>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 border-t border-border pt-4 text-sm sm:grid-cols-2">
@@ -112,15 +114,18 @@ export function AccountDetailDrawer({ id, onClose }: AccountDetailDrawerProps) {
     api.getAccount(id, { signal }),
   );
 
-  let title = t("accounts.detail.loadingTitle");
+  let title: ReactNode = t("accounts.detail.loadingTitle");
   let description: string | undefined;
   let media: ReactNode;
   let body: ReactNode = <LoadingState lines={6} label={t("accounts.detail.loading")} />;
   if (state.status === "success") {
     const account = state.data;
-    title = account.name;
+    title = <bdi>{account.name}</bdi>;
     description = account.city
-      ? t("accounts.detail.place", { city: account.city, country: country(account.countryCode) })
+      ? t("accounts.detail.place", {
+          city: isolateText(account.city),
+          country: country(account.countryCode),
+        })
       : country(account.countryCode);
     media = <Monogram name={account.name} size="lg" tone="ink" />;
     body = <AccountFacts account={account} />;

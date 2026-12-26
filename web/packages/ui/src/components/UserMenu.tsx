@@ -4,7 +4,12 @@ import { Check, ChevronDown, LogOut, SlidersHorizontal } from "lucide-react";
 import { cn } from "../cn";
 import { buttonClassName } from "./button-styles";
 import { densities, isDensity, useDensity } from "./density-context";
-import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import {
+  menuCollisionPadding,
+  menuContentClassName,
+  menuItemClassName,
+  menuLabelClassName,
+} from "./menu";
 import { initialsOf } from "./initials";
 import { Monogram } from "./Monogram";
 
@@ -75,9 +80,9 @@ export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
               aria-hidden="true"
               className="hidden flex-col items-end text-end leading-4 lg:flex"
             >
-              <span className="text-sm font-semibold">{user.name}</span>
+              <bdi className="text-sm font-semibold">{user.name}</bdi>
               {user.detail ? (
-                <span className="text-xs font-normal text-fg-muted">{user.detail}</span>
+                <bdi className="text-xs font-normal text-fg-muted">{user.detail}</bdi>
               ) : null}
             </span>
             <Monogram initials={initials} name={user.name} shape="round" size="md" />
@@ -88,7 +93,12 @@ export function UserMenu({ user, onSignOut, className }: UserMenuProps) {
         )}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={6} className={menuContentClassName}>
+        <Menu.Content
+          align="end"
+          sideOffset={6}
+          collisionPadding={menuCollisionPadding}
+          className={menuContentClassName}
+        >
           <Menu.Label className={menuLabelClassName}>{t("density.label")}</Menu.Label>
           <Menu.RadioGroup
             value={density}

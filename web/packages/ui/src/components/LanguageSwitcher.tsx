@@ -9,7 +9,12 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Check, Languages } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "./Button";
-import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import {
+  menuCollisionPadding,
+  menuContentClassName,
+  menuItemClassName,
+  menuLabelClassName,
+} from "./menu";
 
 export interface LanguageSwitcherProps {
   readonly className?: string;
@@ -48,7 +53,12 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={4} className={menuContentClassName}>
+        <Menu.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={menuCollisionPadding}
+          className={menuContentClassName}
+        >
           <Menu.Label className={menuLabelClassName}>{t("common:locale.label")}</Menu.Label>
           <Menu.RadioGroup
             value={locale}

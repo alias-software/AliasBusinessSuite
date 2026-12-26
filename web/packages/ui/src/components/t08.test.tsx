@@ -283,3 +283,34 @@ describe("DrawerContent — initial focus (review F-R2-1)", () => {
     });
   });
 });
+
+describe("direction of user data in the header (T09b)", () => {
+  const arabicName = "\u0634\u0631\u0643\u0629 \u0627\u0644\u0623\u0637\u0644\u0633 (SARL)";
+
+  it("isolates company and user names, in the menu and on the triggers", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <DensityProvider>
+        <CompanySwitcher
+          companies={[
+            { id: "a", name: arabicName, detail: "Commercial" },
+            { id: "b", name: "Oasis Démo SA" },
+          ]}
+          currentId="a"
+          onSelect={() => undefined}
+        />
+        <UserMenu user={{ name: arabicName, detail: "Commercial" }} />
+      </DensityProvider>,
+    );
+    const [company, person] = screen.getAllByRole("button");
+    if (!company || !person) throw new Error("two header controls expected");
+    for (const trigger of [company, person]) {
+      expect(within(trigger).getByText(arabicName).tagName).toBe("BDI");
+    }
+    company.focus();
+    await user.keyboard("{Enter}");
+    const item = screen.getByRole("menuitemradio", { name: new RegExp("SARL") });
+    expect(within(item).getByText(arabicName).tagName).toBe("BDI");
+    expect(within(item).getByText("Commercial").tagName).toBe("BDI");
+  });
+});

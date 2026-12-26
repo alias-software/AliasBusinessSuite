@@ -15,7 +15,8 @@ export const DrawerClose = DialogPrimitive.Close;
 export type DrawerSide = "start" | "end";
 
 export interface DrawerContentProps {
-  readonly title: string;
+  /** Names the sheet. For user data (a record's name), pass it in `<bdi>`: it keeps its own direction. */
+  readonly title: ReactNode;
   readonly description?: string;
   /** Shown before the title, e.g. a record's monogram (decorative: the title names the record). */
   readonly media?: ReactNode;

@@ -205,7 +205,7 @@ describe("L1 — a single company is not squeezed to one letter on a phone", () 
       const monogram = screen.getByText("AD");
       expect(classes(monogram)).toContain("sm:hidden");
       const wrapper = monogram.parentElement;
-      expect(wrapper?.getAttribute("title")).toBe("Atlas Démo SARL");
+      expect(wrapper?.getAttribute("title")).toBe("\u2068Atlas Démo SARL\u2069"); // isolated (T09b)
       const name = screen.getByText("Atlas Démo SARL", { selector: "[aria-hidden='true']" });
       expect(classes(name)).toEqual(
         expect.arrayContaining([

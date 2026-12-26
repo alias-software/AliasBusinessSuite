@@ -1,4 +1,4 @@
-import { useTranslation } from "@alias/i18n";
+import { isolateText, useTranslation } from "@alias/i18n";
 import {
   AppShell,
   CompanySwitcher,
@@ -77,7 +77,7 @@ export function CrmShell({ children }: { readonly children: ReactNode }) {
               if (next) {
                 toast.show({
                   tone: "info",
-                  title: t("company.switched", { company: next.companyName }),
+                  title: t("company.switched", { company: isolateText(next.companyName) }),
                 });
               }
             }}

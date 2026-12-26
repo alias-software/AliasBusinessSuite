@@ -30,6 +30,7 @@ import { toFieldError } from "../messages";
 import { problemMessageKey } from "../problems";
 import { useSession } from "../session/session-context";
 import { useCountryOptions } from "./country";
+import { inputDirection } from "./direction";
 
 type FormProblem = "network" | "inFlight" | "keyReused" | "forbidden" | "unexpected";
 type FieldErrors = Partial<Record<AccountField, FieldError>>;
@@ -254,7 +255,14 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
           </div>
 
           <Field label={t("accounts.fields.name")} error={errors.name} required>
-            {(control) => <Input {...control} {...bind("name")} autoComplete="organization" />}
+            {(control) => (
+              <Input
+                {...control}
+                {...bind("name")}
+                {...inputDirection(draft.name)}
+                autoComplete="organization"
+              />
+            )}
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -263,7 +271,13 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
               error={errors.code}
             >
               {(control) => (
-                <Input {...control} {...bind("code")} autoComplete="off" spellCheck={false} />
+                <Input
+                  {...control}
+                  {...bind("code")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  dir="ltr"
+                />
               )}
             </Field>
             <Field
@@ -304,7 +318,14 @@ export function AccountCreateDrawer({ onClose, onCreated }: AccountCreateDrawerP
               )}
             </Field>
             <Field label={t("accounts.fields.city")} error={errors.city}>
-              {(control) => <Input {...control} {...bind("city")} autoComplete="address-level2" />}
+              {(control) => (
+                <Input
+                  {...control}
+                  {...bind("city")}
+                  {...inputDirection(draft.city)}
+                  autoComplete="address-level2"
+                />
+              )}
             </Field>
           </div>
           <Field label={t("accounts.fields.country")} error={errors.countryCode} required>

@@ -1,9 +1,14 @@
-import { useLocale, useTranslation } from "@alias/i18n";
+import { isolateText, useLocale, useTranslation } from "@alias/i18n";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { Building2, Check, ChevronsUpDown } from "lucide-react";
 import { cn } from "../cn";
 import { Button } from "./Button";
-import { menuContentClassName, menuItemClassName, menuLabelClassName } from "./menu";
+import {
+  menuCollisionPadding,
+  menuContentClassName,
+  menuItemClassName,
+  menuLabelClassName,
+} from "./menu";
 import { initialsOf } from "./initials";
 import { Monogram } from "./Monogram";
 
@@ -99,18 +104,18 @@ function CompanySwitcherView({
   if (companies.length === 1 && current) {
     return (
       <span
-        title={current.name}
+        title={isolateText(current.name)}
         className={cn(staticClass, "h-(--alias-shell-header-control-size) px-0 text-fg sm:px-2")}
       >
         <Building2 aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
         <Monogram name={current.name} shape="arch" size="md" className="sm:hidden" />
         <span className="sr-only">{t("company.current", { company: current.name })}</span>
-        <span
+        <bdi
           aria-hidden="true"
           className="hidden max-w-(--alias-company-switcher-name-max-width) truncate sm:inline"
         >
           {current.name}
-        </span>
+        </bdi>
       </span>
     );
   }
@@ -149,18 +154,23 @@ function CompanySwitcherView({
             </>
           )}
           <span className="sr-only">{t("company.change", { company: currentName })}</span>
-          <span
+          <bdi
             aria-hidden="true"
             title={currentName}
             className="hidden max-w-(--alias-company-switcher-name-max-width) truncate sm:inline"
           >
             {currentName}
-          </span>
+          </bdi>
           <ChevronsUpDown aria-hidden="true" className="text-fg-muted max-sm:hidden" />
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={4} className={menuContentClassName}>
+        <Menu.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={menuCollisionPadding}
+          className={menuContentClassName}
+        >
           <Menu.Label className={menuLabelClassName}>{t("company.label")}</Menu.Label>
           <Menu.RadioGroup
             value={currentId ?? ""}
@@ -175,13 +185,14 @@ function CompanySwitcherView({
                     <Check aria-hidden="true" className="size-4" />
                   </Menu.ItemIndicator>
                 </span>
-                {/* Full names, wrapped (round 5 D2): below 640 px the menu is the only place they show. */}
-                <span className="flex min-w-0 flex-col py-1.5">
-                  <span className="wrap-break-word">{company.name}</span>
+                {/* Full names, wrapped (round 5 D2): below 640 px the menu is the only place they show. Each keeps
+                    its own direction; `items-start` keeps them at the menu's start edge, under each other. */}
+                <span className="flex min-w-0 flex-col items-start py-1.5">
+                  <bdi className="max-w-full wrap-break-word">{company.name}</bdi>
                   {company.detail ? (
-                    <span className="text-xs font-normal wrap-break-word text-fg-muted">
+                    <bdi className="max-w-full text-xs font-normal wrap-break-word text-fg-muted">
                       {company.detail}
-                    </span>
+                    </bdi>
                   ) : null}
                 </span>
               </Menu.RadioItem>

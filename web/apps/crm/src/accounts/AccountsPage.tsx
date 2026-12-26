@@ -1,5 +1,5 @@
 import { defaultPageSize, permissions, type Account } from "@alias/api-client";
-import { useFormatters, useTranslation } from "@alias/i18n";
+import { isolateText, useFormatters, useTranslation } from "@alias/i18n";
 import {
   Badge,
   Button,
@@ -21,10 +21,11 @@ import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
 import { paths, useRouter } from "../routes";
 import { useSession } from "../session/session-context";
-import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
+import { AccountName, EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { AccountCreateDrawer } from "./AccountCreateDrawer";
 import { AccountDetailDrawer } from "./AccountDetailDrawer";
 import { useCountryName } from "./country";
+import { inputDirection } from "./direction";
 
 const searchDelayMs = 300;
 
@@ -52,7 +53,7 @@ export function AccountsPage() {
   const { t } = useTranslation("crm");
   const { route } = useRouter();
   const { can, activeCompany } = useSession();
-  const companyName = activeCompany?.companyName ?? "";
+  const companyName = isolateText(activeCompany?.companyName ?? "");
 
   useEffect(() => {
     document.title = t("accounts.documentTitle");
@@ -153,10 +154,9 @@ function AccountsList() {
               <span className="flex min-w-0 items-center gap-2">
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
-                  className="truncate font-semibold text-fg hover:text-fg-link-hover hover:underline"
-                  title={account.name}
+                  className="min-w-0 font-semibold text-fg hover:text-fg-link-hover hover:underline"
                 >
-                  <bdi>{account.name}</bdi>
+                  <AccountName name={account.name} />
                 </Link>
                 {account.id === justCreated?.id ? (
                   <Badge tone="success" icon={Sparkles}>
@@ -183,7 +183,9 @@ function AccountsList() {
         id: "city",
         header: t("accounts.table.city"),
         cell: (account) => (
-          <span className="whitespace-nowrap">{account.city ?? <EmptyValue />}</span>
+          <span className="whitespace-nowrap">
+            {account.city === null ? <EmptyValue /> : <bdi>{account.city}</bdi>}
+          </span>
         ),
       },
       {
@@ -263,7 +265,7 @@ function AccountsList() {
             <EmptyState
               announce
               icon={SearchX}
-              title={t("accounts.noResults.title", { search })}
+              title={t("accounts.noResults.title", { search: isolateText(search) })}
               description={t("accounts.noResults.text")}
               action={
                 <Button
@@ -292,13 +294,17 @@ function AccountsList() {
               <span className="flex min-w-0 flex-1 flex-col">
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
-                  className="truncate font-semibold text-fg-strong hover:underline"
-                  title={account.name}
+                  className="max-w-full self-start font-semibold text-fg-strong hover:underline"
                 >
-                  <bdi>{account.name}</bdi>
+                  <AccountName name={account.name} />
                 </Link>
                 <span className="truncate text-sm text-fg-muted">
-                  {[account.city, country(account.countryCode)].filter(Boolean).join(", ")}
+                  {account.city
+                    ? t("accounts.detail.place", {
+                        city: isolateText(account.city),
+                        country: country(account.countryCode),
+                      })
+                    : country(account.countryCode)}
                 </span>
               </span>
             </span>
@@ -353,6 +359,7 @@ function AccountsList() {
             aria-label={t("accounts.search.label")}
             placeholder={t("accounts.search.placeholder")}
             value={term}
+            {...inputDirection(term)}
             onChange={(event) => {
               setTerm(event.target.value);
             }}
@@ -386,7 +393,7 @@ function AccountsList() {
             reload();
             toast.show({
               tone: "success",
-              title: t("accounts.create.created", { name: account.name }),
+              title: t("accounts.create.created", { name: isolateText(account.name) }),
             });
           }}
         />
