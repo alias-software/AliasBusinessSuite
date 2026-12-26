@@ -21,6 +21,9 @@ public sealed record SyncRunRequest(Guid CompanyId, Guid ConnectionId, string Ob
     /// database timeout here is <see cref="SyncStartUnavailable"/>. Not called when the start is refused.
     /// </summary>
     public Func<DbTransaction, CancellationToken, Task>? RecordStart { get; init; }
+
+    /// <summary>Why the caller's token stopped the run, for the run record (no secret, no personal data); null = a default text.</summary>
+    public Func<string>? DescribeStop { get; init; }
 }
 
 /// <summary>Typed outcome of <see cref="SyncRunner.RunAsync"/>; the host maps it to HTTP.</summary>
@@ -28,6 +31,12 @@ public abstract record SyncRunResult;
 
 /// <summary>The run was started and has ended (<c>succeeded</c>, <c>partial</c>, <c>failed</c> or <c>interrupted</c>).</summary>
 public sealed record SyncRunFinished(SyncRunSnapshot Run) : SyncRunResult;
+
+/// <summary>
+/// The run was started and has stopped, but the database did not let its end be recorded or its record be read. The stored
+/// status may still be <c>running</c>; the next start after the lease expires marks it interrupted.
+/// </summary>
+public sealed record SyncRunUnfinished(Guid RunId) : SyncRunResult;
 
 /// <summary>Another run of the same (connection, object type) holds a valid lease (HTTP 409).</summary>
 public sealed record SyncRunAlreadyRunning(Guid ActiveRunId) : SyncRunResult;

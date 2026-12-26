@@ -31,8 +31,7 @@ public sealed class SyncStartAuditTests
         await using var host = new CrmHost(_db.App(), services =>
         {
             services.AddSingleton<IErpAdapter>(new MockErpAdapter(s.Erp));
-            var writer = services.Last(d => d.ServiceType == typeof(IAuditWriter)).ImplementationType!;
-            services.AddScoped<IAuditWriter>(sp => new FailingAuditWriter((IAuditWriter)ActivatorUtilities.CreateInstance(sp, writer), failure));
+            FailingAuditWriter.Replace(services, failure);
         });
         using var client = host.NewClient();
         await client.StartSessionAsync(s.User);
@@ -74,6 +73,7 @@ public sealed class SyncStartAuditTests
 
             var (run, _) = await T06b.AssertRunCreatedAsync(response);
             Assert.Equal("interrupted", T06b.Status(run));
+            Assert.StartsWith("Stopped at the maximum duration", run.GetProperty("errorSummary").GetString(), StringComparison.Ordinal);
             var after = Assert.Single(await StartedRowsAsync(s));
             Assert.Equal(during, after);
             Assert.Equal(T06b.Id(run).ToString("D"), after.ObjectId);
@@ -89,7 +89,7 @@ public sealed class SyncStartAuditTests
     private async Task<List<Audit.AuditRow>> StartedRowsAsync(T06bSession s) =>
         (await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company)).ToList();
 
-    private sealed class AuditFailure
+    internal sealed class AuditFailure
     {
         public Exception? Exception { get; set; }
 
@@ -97,7 +97,7 @@ public sealed class SyncStartAuditTests
     }
 
     /// <summary>Inserts the start row, then fails: the insert must be rolled back together with the run row.</summary>
-    private sealed class FailingAuditWriter : IAuditWriter
+    internal sealed class FailingAuditWriter : IAuditWriter
     {
         private readonly IAuditWriter _inner;
         private readonly AuditFailure _failure;
@@ -106,6 +106,12 @@ public sealed class SyncStartAuditTests
         {
             _inner = inner;
             _failure = failure;
+        }
+
+        public static void Replace(IServiceCollection services, AuditFailure failure)
+        {
+            var writer = services.Last(d => d.ServiceType == typeof(IAuditWriter)).ImplementationType!;
+            services.AddScoped<IAuditWriter>(sp => new FailingAuditWriter((IAuditWriter)ActivatorUtilities.CreateInstance(sp, writer), failure));
         }
 
         public async Task AppendAsync(AuditEntry entry, DbTransaction transaction, CancellationToken cancellationToken)

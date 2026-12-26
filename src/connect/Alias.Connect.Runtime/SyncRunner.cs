@@ -99,6 +99,19 @@ public sealed class SyncRunner
         new EventId(6010, "ConnectStartUnavailable"),
         "No sync run was started for connection {ConnectionId}: database timeout.");
 
+    private static readonly Action<ILogger, Guid, int, string, Exception?> LogFinishRetry = LoggerMessage.Define<Guid, int, string>(
+        LogLevel.Warning,
+        new EventId(6011, "ConnectRunFinishRetry"),
+        "Sync run {RunId}: attempt {Attempt} to record its end failed ({Error}); retrying.");
+
+    private static readonly Action<ILogger, Guid, int, string, Exception?> LogFinishFailed = LoggerMessage.Define<Guid, int, string>(
+        LogLevel.Error,
+        new EventId(6012, "ConnectRunFinishFailed"),
+        "Sync run {RunId}: its end could not be recorded after {Attempts} attempt(s) ({Error}); it stays running until its lease expires.");
+
+    /// <summary>Wait after the first failed attempt to record the end of a run; longer after each further one.</summary>
+    private static readonly TimeSpan FinishRetryDelay = TimeSpan.FromMilliseconds(500);
+
     private readonly NpgsqlDataSource _dataSource;
     private readonly ICompanyScopedDbContextFactory<ConnectDbContext> _contexts;
     private readonly Dictionary<string, IErpAdapter> _adapters;
@@ -171,37 +184,34 @@ public sealed class SyncRunner
         var connection = start.Connection!;
         var run = new RunState(start.RunId, connection, request.ObjectType, _time.GetUtcNow());
         LogRunStarted(_logger, run.Id, connection.Id, run.ObjectType, null);
+        string status;
+        string? summary;
         try
         {
-            var status = await ExecuteAsync(run, cancellationToken).ConfigureAwait(false);
-            var summary = Summary(run);
-            if (await FinishAsync(run, status, summary, CancellationToken.None).ConfigureAwait(false))
-            {
-                LogRunFinished(_logger, run.Id, status, null);
-            }
-            else
-            {
-                LogLeaseLost(_logger, run.Id, null);
-            }
+            status = await ExecuteAsync(run, cancellationToken).ConfigureAwait(false);
+            summary = Summary(run);
         }
         catch (LeaseLostException)
         {
             LogLeaseLost(_logger, run.Id, null);
+            return await SnapshotAsync(run).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            await FinishAsync(run, SyncRunStatuses.Interrupted, "Cancelled by the caller.", CancellationToken.None).ConfigureAwait(false);
+            await FinishAsync(run, SyncRunStatuses.Interrupted, request.DescribeStop?.Invoke() ?? "Cancelled by the caller.").ConfigureAwait(false);
             throw;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // Never pass the exception object to the logger or the record: its message may carry the credential.
-            var summary = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
+            status = SyncRunStatuses.Failed;
+            summary = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
             LogRunFailed(_logger, run.Id, summary, null);
-            await FinishAsync(run, SyncRunStatuses.Failed, summary, CancellationToken.None).ConfigureAwait(false);
         }
 
-        return new SyncRunFinished(await SnapshotAsync(run, CancellationToken.None).ConfigureAwait(false));
+        return await FinishAsync(run, status, summary).ConfigureAwait(false)
+            ? await SnapshotAsync(run).ConfigureAwait(false)
+            : new SyncRunUnfinished(run.Id);
     }
 
     private async Task<string> ExecuteAsync(RunState run, CancellationToken cancellationToken)
@@ -657,22 +667,76 @@ public sealed class SyncRunner
         throw new LeaseLostException();
     }
 
-    /// <summary>Ends the run if it still holds its lease (status <c>running</c>); false when a newer start took it over.</summary>
-    private async Task<bool> FinishAsync(RunState run, string status, string? summary, CancellationToken cancellationToken)
+    /// <summary>
+    /// Ends the run if it still holds its lease, with a few attempts when the database does not answer or has no free
+    /// connection. Never throws; false when the end could not be recorded, and the lease then frees the connection.
+    /// </summary>
+    private async Task<bool> FinishAsync(RunState run, string status, string? summary)
     {
-        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
+        const int MaxAttempts = 3;
+        var finishedAt = _time.GetUtcNow();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (await TryFinishAsync(run, status, summary, finishedAt).ConfigureAwait(false))
+                {
+                    if (status != SyncRunStatuses.Failed)
+                    {
+                        LogRunFinished(_logger, run.Id, status, null);
+                    }
+                }
+                else
+                {
+                    LogLeaseLost(_logger, run.Id, null);
+                }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                var error = run.Redactor.Redact(Describe(exception), ErrorSummaryMaxLength);
+                if (attempt == MaxAttempts || !(IsDatabaseTimeout(exception) || IsTransient(exception)))
+                {
+                    LogFinishFailed(_logger, run.Id, attempt, error, null);
+                    return false;
+                }
+
+                LogFinishRetry(_logger, run.Id, attempt, error, null);
+                await Task.Delay(FinishRetryDelay * attempt, _time).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>False when a newer start took the run over. Repeating it after a commit whose answer was lost is still true.</summary>
+    private async Task<bool> TryFinishAsync(RunState run, string status, string? summary, DateTimeOffset finishedAt)
+    {
+        await using var work = await BeginAsync(CancellationToken.None).ConfigureAwait(false);
         var companyId = run.Connection.CompanyId;
-        var now = _time.GetUtcNow();
         var finished = await work.Db.SyncRuns
-            .Where(r => r.CompanyId == companyId && r.Id == run.Id && r.Status == SyncRunStatuses.Running)
+            .Where(r => r.CompanyId == companyId && r.Id == run.Id
+                && (r.Status == SyncRunStatuses.Running || (r.Status == status && r.FinishedAt == finishedAt)))
             .ExecuteUpdateAsync(
                 s => s.SetProperty(r => r.Status, status)
-                    .SetProperty(r => r.FinishedAt, now)
+                    .SetProperty(r => r.FinishedAt, finishedAt)
                     .SetProperty(r => r.ErrorSummary, summary),
-                cancellationToken)
+                CancellationToken.None)
             .ConfigureAwait(false);
-        await work.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await work.Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         return finished == 1;
+    }
+
+    private static bool IsTransient(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is NpgsqlException { IsTransient: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<DateTimeOffset?> ReadWatermarkAsync(RunState run, CancellationToken cancellationToken)
@@ -686,14 +750,21 @@ public sealed class SyncRunner
         return marker is null ? null : ChangeMarker.ParseTimestamp(marker);
     }
 
-    private async Task<SyncRunSnapshot> SnapshotAsync(RunState run, CancellationToken cancellationToken)
+    private async Task<SyncRunResult> SnapshotAsync(RunState run)
     {
-        await using var work = await BeginAsync(cancellationToken).ConfigureAwait(false);
-        var companyId = run.Connection.CompanyId;
-        var row = await work.Db.SyncRuns.AsNoTracking()
-            .SingleAsync(r => r.CompanyId == companyId && r.Id == run.Id, cancellationToken)
-            .ConfigureAwait(false);
-        return SyncRunSnapshot.Of(row);
+        try
+        {
+            await using var work = await BeginAsync(CancellationToken.None).ConfigureAwait(false);
+            var companyId = run.Connection.CompanyId;
+            var row = await work.Db.SyncRuns.AsNoTracking()
+                .SingleAsync(r => r.CompanyId == companyId && r.Id == run.Id, CancellationToken.None)
+                .ConfigureAwait(false);
+            return new SyncRunFinished(SyncRunSnapshot.Of(row));
+        }
+        catch (Exception exception) when (IsDatabaseTimeout(exception) || IsTransient(exception))
+        {
+            return new SyncRunUnfinished(run.Id);
+        }
     }
 
     /// <summary>

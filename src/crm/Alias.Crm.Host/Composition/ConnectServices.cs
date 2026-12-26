@@ -16,15 +16,26 @@ internal static class ConnectServices
 {
     private const string RuntimeSection = "Connect:Runtime";
 
+    private const string MaxRunDurationKey = RuntimeSection + ":" + nameof(ConnectRuntimeOptions.MaxRunDuration);
+
     public static IServiceCollection AddConnectRuntime(this IServiceCollection services)
     {
-        services.AddOptions<ConnectRuntimeOptions>().BindConfiguration(RuntimeSection).ValidateOnStart();
+        services.AddOptions<ConnectRuntimeOptions>()
+            .BindConfiguration(RuntimeSection)
+            .PostConfigure<IConfiguration, IOptions<SyncRunHostOptions>>(static (runtime, configuration, host) =>
+            {
+                // Unless configured, a run stops at a page boundary well before the host's bound would interrupt it.
+                if (string.IsNullOrEmpty(configuration[MaxRunDurationKey]))
+                {
+                    runtime.MaxRunDuration = host.Value.MaxDuration * 0.8;
+                }
+            })
+            .ValidateOnStart();
         services.AddSingleton<IValidateOptions<ConnectRuntimeOptions>, RuntimeOptionsValidator>();
         services.AddSingleton(static sp => sp.GetRequiredService<IOptions<ConnectRuntimeOptions>>().Value);
-        services.AddOptions<SyncRunHostOptions>()
-            .BindConfiguration(SyncRunHostOptions.Section)
-            .Validate(static o => o.IsValid(), SyncRunHostOptions.Section + ":MaxDuration must be between 1 s and 1 h.")
-            .ValidateOnStart();
+        services.AddOptions<SyncRunHostOptions>().BindConfiguration(SyncRunHostOptions.Section).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<SyncRunHostOptions>, SyncRunHostOptionsValidator>();
+        services.AddSingleton<SyncRunSlots>();
         services.AddSingleton<ICredentialResolver>(CredentialResolver.FromEnvironment());
         services.AddScoped<IConnectAuditPort, ConnectAuditPort>();
         services.AddScoped<IAccountUpsertPort, CrmAccountUpsertPort>();
@@ -32,15 +43,25 @@ internal static class ConnectServices
         return services;
     }
 
-    /// <summary>Reports the runtime's own bounds as a start-up refusal that names the setting.</summary>
+    /// <summary>Reports the runtime's own bounds, and a run duration the host would cut short, as a start-up refusal.</summary>
     private sealed class RuntimeOptionsValidator : IValidateOptions<ConnectRuntimeOptions>
     {
+        private readonly IOptions<SyncRunHostOptions> _host;
+
+        public RuntimeOptionsValidator(IOptions<SyncRunHostOptions> host)
+        {
+            _host = host;
+        }
+
         public ValidateOptionsResult Validate(string? name, ConnectRuntimeOptions options)
         {
             try
             {
                 options.Validate();
-                return ValidateOptionsResult.Success;
+                return options.MaxRunDuration < _host.Value.MaxDuration
+                    ? ValidateOptionsResult.Success
+                    : ValidateOptionsResult.Fail(MaxRunDurationKey + " must be shorter than " + SyncRunHostOptions.Section
+                        + ":MaxDuration, otherwise runs are interrupted instead of stopping between two pages.");
             }
             catch (ArgumentOutOfRangeException exception)
             {

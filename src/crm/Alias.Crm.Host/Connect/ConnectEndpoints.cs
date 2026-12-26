@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json.Serialization;
 using Alias.Connect.Abstractions;
 using Alias.Connect.Runtime;
@@ -57,7 +58,11 @@ public static class ConnectEndpoints
 
     private const string GetRunEndpointName = "getSyncRun";
 
-    /// <summary>Time to read the record of a run that was stopped by its bound.</summary>
+    private const string StoppedAtMaxDuration = "Stopped at the maximum duration of a run; the next run continues from the watermark.";
+
+    private const string StoppedByShutdown = "Stopped because the service was shutting down; the next run continues from the watermark.";
+
+    /// <summary>Time to read back the record of a run the runner could not return.</summary>
     private static readonly TimeSpan ReadBackTimeout = TimeSpan.FromSeconds(10);
 
     public static IEndpointRouteBuilder MapConnectEndpoints(this IEndpointRouteBuilder api)
@@ -66,6 +71,7 @@ public static class ConnectEndpoints
         api.MapPost(RunsRoute, StartAsync)
             .RequireAuthorization(ConnectPermissions.SyncRun)
             .WithJsonBody<StartSyncRunRequest>()
+            .AddEndpointFilter(SyncRunSlots.FilterAsync)
             .WithIdempotentWrite(StartOperation)
             .WithName("startSyncRun")
             .WithTags("Connect")
@@ -100,7 +106,8 @@ public static class ConnectEndpoints
     /// together before the first ERP call, then one transaction per page.</item>
     /// </list>
     /// Nothing here uses <c>RequestAborted</c>: a client that disconnects does not stop the run. The run ends at
-    /// <see cref="SyncRunHostOptions.MaxDuration"/> or when the host stops.
+    /// <see cref="SyncRunHostOptions.MaxDuration"/> or when the host stops. If the end of a run cannot be recorded, the answer
+    /// is still 201, with the record as stored: status <c>running</c> until the lease expires.
     /// </summary>
     internal static async Task<IResult> StartAsync(
         HttpContext http,
@@ -141,12 +148,21 @@ public static class ConnectEndpoints
             var request = new SyncRunRequest(companyId, connectionId, objectType, userId)
             {
                 RunId = runId,
-                RecordStart = (transaction, cancellationToken) => audit.AppendAsync(started, transaction, cancellationToken)
+                RecordStart = (transaction, cancellationToken) => audit.AppendAsync(started, transaction, cancellationToken),
+                DescribeStop = () => lifetime.ApplicationStopping.IsCancellationRequested ? StoppedByShutdown : StoppedAtMaxDuration
             };
             switch (await runner.RunAsync(request, bounded.Token).ConfigureAwait(false))
             {
                 case SyncRunFinished finished:
                     run = ToResponse(finished.Run);
+                    break;
+                case SyncRunUnfinished:
+                    if (await ReadBackAsync(db, companyId, runId).ConfigureAwait(false) is not { } unfinished)
+                    {
+                        return ConnectProblems.SyncUnavailable(http);
+                    }
+
+                    run = unfinished;
                     break;
                 case SyncRunAlreadyRunning running:
                     return ConnectProblems.SyncAlreadyRunning(running.ActiveRunId);
@@ -165,8 +181,7 @@ public static class ConnectEndpoints
         catch (OperationCanceledException) when (bounded.IsCancellationRequested)
         {
             // The bound was reached. The runner has marked the run interrupted, unless it had not started one yet.
-            using var readBack = new CancellationTokenSource(ReadBackTimeout);
-            if (await FindRunAsync(db, companyId, runId, readBack.Token).ConfigureAwait(false) is not { } interrupted)
+            if (await ReadBackAsync(db, companyId, runId).ConfigureAwait(false) is not { } interrupted)
             {
                 return ConnectProblems.SyncUnavailable(http);
             }
@@ -256,6 +271,24 @@ public static class ConnectEndpoints
     }
 
     private static ProblemFieldError ObjectUnsupported() => new("object", ConnectMessageKeys.SyncObjectUnsupported);
+
+    /// <summary>
+    /// The stored record of a run, read on the request's own open connection, so it needs no free connection in the pool. Null
+    /// when no run was started, or when the database does not answer.
+    /// </summary>
+    private static async Task<SyncRunResponse?> ReadBackAsync(ConnectDbContext db, Guid companyId, Guid runId)
+    {
+        using var timeout = new CancellationTokenSource(ReadBackTimeout);
+        try
+        {
+            return await FindRunAsync(db, companyId, runId, timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is DbException or InvalidOperationException or TimeoutException or OperationCanceledException)
+        {
+            // EF wraps transient database errors in InvalidOperationException.
+            return null;
+        }
+    }
 
     private static async Task<SyncRunResponse?> FindRunAsync(ConnectDbContext db, Guid companyId, Guid runId, CancellationToken cancellationToken)
     {
