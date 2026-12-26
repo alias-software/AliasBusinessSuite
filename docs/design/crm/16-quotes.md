@@ -60,6 +60,8 @@ All tables are company-owned (shared §1).
 | `subtotal`, `discount_total`, `net_total`, `tax_total`, `grand_total` | numeric(19,4) | server-computed, at currency precision |
 | `customer_snapshot`, `issuer_snapshot`, `calculation_snapshot`, `template_snapshot` | jsonb | copied at issue (section 5) |
 | `contact_snapshot` | jsonb | the contact's name, kept apart from the rest so that it can be erased alone ([privacy](20-privacy-and-retention.md) §5) |
+| `custom_fields` | jsonb | draft values of the [custom fields](21-custom-fields.md); empty after issue |
+| `custom_snapshot`, `custom_personal_snapshot` | jsonb | definitions and values frozen at issue; personal and text ones apart, so that they can be erased alone |
 | `decided_at`, `rejection_reason`, `cancel_reason` | | varchar(500) for reasons |
 | `source_quote_id` | uuid | set when created as a copy |
 | `root_quote_id`, `previous_quote_id` | uuid | revision chain |
@@ -224,9 +226,10 @@ At issue, the quote copies:
 - customer (name, ICE, billing address) and, separately, the contact's name;
 - issuer details;
 - calculation: method, mode, decimals, calculator version, and for each code its classification, percent and exemption text;
-- template options, texts and the logo's id.
+- template options, texts and the logo's id;
+- custom fields: names in three languages, type, value, order and print mark (TD-115).
 
-Recalculating an issued quote from its snapshot must give the stored totals; a test checks this for every calculator version kept in the code. A database trigger refuses changes to the lines, amounts and snapshots of an issued quote (**TD-62**). The only exception is replacing `contact_snapshot` by the erasure marker.
+Recalculating an issued quote from its snapshot must give the stored totals; a test checks this for every calculator version kept in the code. A database trigger refuses changes to the lines, amounts and snapshots of an issued quote (**TD-62**). The only exception is replacing `contact_snapshot` or `custom_personal_snapshot` by the erasure marker.
 
 ### Numbering engine (TD-61, TD-65)
 **Format**, one current row per company and document type, with history:
@@ -260,7 +263,7 @@ Result: `DEV-2027-00001`. Sage X3 counters are the inspiration only: no X3 setti
 
 | From | To | Who | Condition |
 |---|---|---|---|
-| `draft` | `issued` | `issue` + write rule | customer active, 1–100 lines, usable VAT codes with a rate on the date, required reasons, validity date, billing address, issuer details, values confirmed in `live` mode |
+| `draft` | `issued` | `issue` + write rule | customer active, 1–100 lines, usable VAT codes with a rate on the date, required reasons, validity date, billing address, issuer details, required custom fields, values confirmed in `live` mode |
 | `issued` | `accepted` | `update` + write rule | not expired |
 | `issued` | `rejected` | `update` + write rule | reason optional |
 | `issued` | `superseded` | system | when its revision is issued |
@@ -277,6 +280,7 @@ Result: `DEV-2027-00001`. Sage X3 counters are the inspiration only: no X3 setti
 - An `accepted` quote cannot be revised: cancel it with a reason, or copy it.
 - The history lists every version with date, author, total and status, and each one can still be opened and printed. A superseded document prints "REMPLACÉ PAR LA RÉVISION 1".
 - **Copy** is different: a new, unrelated quote that gets its own number.
+- Both carry over the custom fields that are still active. The others are listed for the user and stay on the original.
 
 ## 6. Data ownership and document
 CRM owns all tables of this module. No ERP read or write; how an accepted quote reaches Sage is outside V1 and needs its own ADR (ADR-0007 has no write interface).
@@ -289,6 +293,7 @@ CRM owns all tables of this module. No ERP read or write; how an accepted quote 
 | ICE, IF, RC, Patente | issuer snapshot |
 | Customer name, billing address, ICE | customer snapshot; without an ICE the line is left out, and the editor warns before issue |
 | Number with revision, date, validity date, currency, commercial reference | quote |
+| Custom fields marked "printed" | custom snapshots; block "Informations complémentaires" under the header, names in the document language, at most 10 |
 | Description, quantity, unit, unit price, discount, line net | lines |
 | VAT breakdown | one row per code: label, base, VAT; exemption reasons below |
 | Total HT, total VAT, total TTC | stored totals |

@@ -45,6 +45,7 @@ Deny by default. Permission names follow the existing database format (`crm.<obj
 | `crm.quotes.cancel` | yes | yes | — | — |
 | `crm.quotes.configure` (VAT, numbering, issuer details, templates, logo) | yes | — | — | — |
 | `crm.privacy.read`, `.manage`, `.approve`, `.configure` ([privacy](20-privacy-and-retention.md)) | yes | — | — | — |
+| `crm.custom_fields.manage` ([custom fields](21-custom-fields.md)) | yes | — | — | — |
 | `crm.records.manage_all` (write any record, reassign) | yes | yes | — | — |
 | `crm.dashboard.read`, `crm.search.use` | yes | yes | yes | yes |
 | `crm.data.import`, `crm.data.export` | yes | yes | — | — |
@@ -90,13 +91,14 @@ A refused write answers 403 `forbidden` / `crm.record.not_owner` and writes one 
 Person names and free text go further than D-31, which masks e-mail and phone only. D-42 asks to minimise personal data in audit events: a value that was never written needs no later anonymisation.
 - **Customer without an ICE:** it may be an individual, so name and code are treated as `Personal`. This changes the M1 accounts audit slightly and is done in F3.
 - A module declares its personal fields once. The audit builder and the erasure service both read that declaration, so they cannot disagree.
+- **Custom fields** appear as `customFields.<key>` in the event of the record. Personal and text values are masked, and a new field is personal by default ([custom fields](21-custom-fields.md) §3).
 - Reads are not audited, except exports, privacy requests and the audit API itself.
 
 ## 5. Transactions and idempotency
 - Every state-changing endpoint uses `WithIdempotentWrite(operation)`. The filter owns the transaction, with or without a key. `Idempotency-Key` stays optional on the API; the web client always sends one on creates and actions.
 - Operation name = permission-style name of the action, for example `crm.leads.convert`.
 - Handlers call `SaveChanges`, never begin or commit.
-- `WithJsonBody` gets an optional size limit per endpoint (default stays 64 KB). Quotes need 256 KB: 100 Arabic lines of 500 characters exceed 64 KB (**TD-03**).
+- `WithJsonBody` gets an optional size limit per endpoint (default stays 64 KB). Quotes need 256 KB: 100 Arabic lines of 500 characters exceed 64 KB (**TD-03**). The other objects with custom fields need 128 KB.
 - Idempotency records hold response bodies, so also personal data. The purge job is a **prerequisite before real customer data** (gate PP-20, plan item P4); this pack multiplies the volume.
 
 ## 6. Optimistic concurrency (TD-04)
@@ -104,7 +106,7 @@ Person names and free text go further than D-31, which masks e-mail and phone on
 
 **Contract.** Responses contain `version`. `PUT` and every action (`archive`, `move`, `issue`, …) require it in the JSON body. Missing → 400 `validation.required`.
 
-**Updates are `PUT` with the full set of writable fields.** Every writable member must be present, `null` to clear. A missing member gives 400 `validation.missing_member`, so that an older client can never erase a field it does not know.
+**Updates are `PUT` with the full set of writable fields.** Every writable member must be present, `null` to clear. A missing member gives 400 `validation.missing_member`, so that an older client can never erase a field it does not know. Custom fields follow the same rule inside `customFields`; if their definitions changed since the record was read, the answer is 409 `custom-fields-changed` (TD-112).
 
 **Telling a stale update from a company-scope violation.** Today both end as 404. The shared helper `VersionedWrite` does this:
 
@@ -137,6 +139,8 @@ One rules class per object, shared by API, CSV import and lead conversion (as `A
 | Single-line text | as an account name: joiners and direction marks allowed, other control and format characters refused, needs a visible character when required |
 | Multi-line text | same, plus line feed and tab; CRLF becomes LF |
 
+Custom fields are validated by one class, `CustomFieldRules`, from the company's definitions (TD-113), called by the same three paths.
+
 Everything is trimmed, blank becomes null, lengths count code points, and text is normalised to NFC. Dates without time are `date` (`YYYY-MM-DD`); instants are UTC.
 
 **Business date (TD-05).** "Today" (overdue tasks, issue date, quote year) uses one deployment setting, `Alias:BusinessTimeZone`, default `Africa/Casablanca`. The company entity has no time zone.
@@ -162,6 +166,7 @@ Everything is trimmed, blank becomes null, lengths count code points, and text i
 | 409 | `record-in-use` | archive or removal blocked by dependent records |
 | 409 | `invalid-transition` | state change not allowed from the current state |
 | 409 | `processing-restricted` | write on a record whose processing is restricted |
+| 409 | `custom-fields-changed` | custom field definitions changed since the record was read |
 | 403 | `forbidden` with `crm.record.not_owner` | section 3 |
 
 Feature files list their own. All slugs and keys go into the OpenAPI enums and into the fr/en/ar translations.
@@ -186,15 +191,17 @@ src/crm/Alias.Crm/<Feature>/
 web/apps/crm/src/<feature>/  page, drawers, bits, tests
 web/apps/crm/src/locales/<lang>/<feature>.json
 ```
+**Custom fields are part of the template**, not an extra for each module. An entity that implements `IHasCustomFields` gets the column mapping, validation, audit, the two contract members and the personal data holder. The web form and detail page add one shared component, `CustomFieldsSection`. In OpenAPI they are the same two members for all objects (TD-111).
+
 Two differences from Accounts, both deliberate:
 1. **An application service (TD-10).** In M1 the logic sits in the endpoint. Lead conversion and CSV import must reuse the same create logic, and ADR-0012/0013 require CLI and MCP to share it. Accounts is refactored first, without a contract change.
 2. **One mapping class per entity (TD-11).** `CrmDbContext.OnModelCreating` would otherwise be edited by all three tracks.
 
-Definition of done per module: company isolation (read, write, reference ids), permissions per role, write rule, audit content, idempotent create, stale version, validation, paging, archive, OpenAPI, three languages, three widths, axe.
+Definition of done per module: company isolation (read, write, reference ids), permissions per role, write rule, audit content, idempotent create, stale version, validation, custom fields, paging, archive, OpenAPI, three languages, three widths, axe.
 
 ## 13. Helpers to move to Alias.Core.AspNetCore
 From `AccountEndpoints`: LIKE escaping, page and page-size parsing, search parsing, `ToDatabasePrecision`, the generic page response, rule-to-`ProblemFieldError` mapping, and the generic OpenAPI conventions.
-New: `VersionedWrite`, `IVersioned` and its interceptor, sort parsing, required-member check for `PUT`, search-text normaliser (pure part in `Alias.Core.Domain`), `Money`, business date, body-size option, raw-body reader with fingerprint (CSV upload), audit diff builder.
+New: `VersionedWrite`, `IVersioned` and its interceptor, sort parsing, required-member check for `PUT`, search-text normaliser (pure part in `Alias.Core.Domain`), `Money`, business date, body-size option, raw-body reader with fingerprint (CSV upload), audit diff builder, custom field value types and rules (without tables).
 
 CRM-specific rules (`CrmVisibility`, the write rule, role catalogue) stay in `Alias.Crm`.
 
@@ -233,7 +240,7 @@ These run for **every** module; each module adds its own case set.
 | AT-M2-009 | Archived record: hidden from list, count, search, dashboard; write → 409; restore works | integration |
 | AT-M2-010 | Search ignores case and accents (Latin) and diacritics (Arabic); `%`, `_`, `\` are literal | integration |
 | AT-M2-011 | Assignee list contains only enabled members of the active company, and no e-mail | API-authz |
-| AT-M2-012 | Every read endpoint uses the visibility function; every entity has filter, version and composite keys; no `float` or `double` in money or tax code | architecture |
+| AT-M2-012 | Every read endpoint uses the visibility function; every entity has filter, version and composite keys; the seven objects of [custom fields](21-custom-fields.md) implement `IHasCustomFields`; no `float` or `double` in money or tax code | architecture |
 | AT-M2-013 | Every screen state of section 11 in fr/en/ar at 1440/768/390; axe 0 serious or critical; keyboard-only path | e2e |
 | AT-M2-014 | `db setup-company` twice → no duplicate, no removed permission | integration |
 | AT-M2-015 | Migration from the M1 schema with M1 data keeps every account, with version 1 | integration |

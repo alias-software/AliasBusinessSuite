@@ -17,6 +17,7 @@ Not included: address, RC, IF, Patente, credit terms (deferred by D-10); merging
 | `archived_at`, `archived_by` | timestamptz, uuid | both set or both null |
 | `search_text` | text | name, code, ICE, city |
 | `processing_restricted_at`, `marketing_objection_at`, `anonymised_at` | timestamptz | privacy marks, for customers who are individuals ([privacy](20-privacy-and-retention.md) §5) |
+| `custom_fields` | jsonb | [custom fields](21-custom-fields.md); never touched by the ERP sync |
 
 `source` is not editable. The code is compared without case (**D-40**, separate task, prerequisite).
 
@@ -53,7 +54,7 @@ CRM owns the account. Connect owns the link. The CRM learns which fields are ERP
 
 ## 7. Migration plan
 Migration `CrmFoundation`, after the D-40 migration:
-1. Add the columns of section 2. Existing rows: version 1, owner null, `search_text` backfilled in SQL with `lower`, `normalize(…, NFKD)` and mark removal.
+1. Add the columns of section 2 and the three definition tables of [custom fields](21-custom-fields.md). Existing rows: version 1, owner null, `search_text` backfilled in SQL with `lower`, `normalize(…, NFKD)` and mark removal.
 2. Indexes: `(company_id, owner_id)`, partial index for non-archived rows on `(company_id, name)`, trigram index (TD-08).
 
 Rollback: drop the columns; owners and archive marks are lost, M1 data is intact.
