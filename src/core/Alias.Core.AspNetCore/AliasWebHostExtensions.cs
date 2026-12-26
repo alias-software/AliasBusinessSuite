@@ -3,15 +3,18 @@ using Alias.Core.AspNetCore.Hosting;
 using Alias.Core.AspNetCore.Idempotency;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
+using Alias.Core.AspNetCore.Web;
 using Alias.Core.Audit;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -36,6 +39,12 @@ public static class AliasWebHostExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(applicationName);
         ArgumentNullException.ThrowIfNull(permissions);
         var permissionList = permissions.ToList();
+
+        // First in the list, before the framework's host filtering: security headers on every response, no server banner, and
+        // no HTML page for a refused host name.
+        services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, SecurityHeaders>());
+        services.Configure<KestrelServerOptions>(static options => options.AddServerHeader = false);
+        services.Configure<HostFilteringOptions>(static options => options.IncludeFailureMessage = false);
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
@@ -147,9 +156,9 @@ public static class AliasWebHostExtensions
     }
 
     /// <summary>
-    /// The security pipeline, in order: problem details for errors → rate limits → authentication (session revalidation)
-    /// → company context → authorization (401/403 problems) → antiforgery on state-changing requests. Call before mapping
-    /// endpoints.
+    /// The security pipeline, in order: problem details for errors → routing and the web app's files → rate limits
+    /// → authentication (session revalidation) → company context → authorization (401/403 problems) → antiforgery on
+    /// state-changing requests. Call before mapping endpoints.
     /// </summary>
     public static WebApplication UseAliasWebSecurity(this WebApplication app)
     {
@@ -172,6 +181,11 @@ public static class AliasWebHostExtensions
         });
         app.UseExceptionHandler();
         app.UseStatusCodePages();
+
+        // Routing here and not at its default place, first: the static files run inside it, and pages right after it, both
+        // before authentication.
+        app.UseRouting();
+        app.UseWebAppRoutes();
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseMiddleware<CompanyContextMiddleware>();

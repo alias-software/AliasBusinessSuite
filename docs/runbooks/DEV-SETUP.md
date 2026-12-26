@@ -79,8 +79,14 @@ Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgre
 
 The mock adapter is the only adapter in M1. It serves fictitious customers and accepts any credential, so it runs only in the environments `Development`, `Test` and `Demo` (exact spelling) and only with the flag below. With the flag in any other environment, the host refuses to start.
 
-1. Seed the database: `dotnet run --project tools/Alias.Seed` (needs `ConnectionStrings__AliasApp`; database `alias_dev_*` or `alias_demo_*`). It creates one connection per company, each with a new id.
-2. Read the ids, as a database administrator: `SELECT id, company_id, secret_reference FROM connect.connections;`
+1. Seed the database: `dotnet run --project tools/Alias.Seed` (needs `ConnectionStrings__AliasApp`; database `alias_dev_*` or `alias_demo_*`). It creates one connection per company, with a fixed id. Ids are not secrets.
+2. Take the ids from this table:
+
+   | Company | Connection id | Credential variable |
+   |---|---|---|
+   | Atlas Démo SARL | `019ad000-0000-7000-8000-00000000c71a` | `ALIAS_ERP_019AD00000007000800000000000C71A_CREDENTIAL` |
+   | Oasis Démo SA | `019ad000-0000-7000-8000-00000000c45a` | `ALIAS_ERP_019AD00000007000800000000000C45A_CREDENTIAL` |
+
 3. A connection may use only its own credential variable: `ALIAS_ERP_<connection id, 32 uppercase hex digits, no dashes>_CREDENTIAL`. `secret_reference` holds this name after `env:`. A run with any other reference fails before a value is read.
 4. Set the variables in the shell that starts the host. The value is synthetic, at least 8 characters; never use a real ERP credential.
 
@@ -94,7 +100,7 @@ dotnet run --project src/crm/Alias.Crm.Host --no-launch-profile
 
 A run starts only when a signed-in, authorised user calls `POST /api/v1/connect/sync-runs`; nothing is scheduled.
 
-A database seeded before T06b has references that are no longer accepted. Seed a new database.
+A database seeded before T06b has references that are no longer accepted, and one seeded before T09a has random ids. Seed a new database.
 
 **Connection pool.** Each run started over HTTP uses two pooled connections: the request's transaction for the whole run, and the runner's own. The limits below keep sync runs from using up the pool. The host refuses to start unless `Maximum Pool Size` in `ConnectionStrings__AliasApp` is at least 2 × `MaxConcurrent` + 10 (the Npgsql default pool of 100 covers the defaults, which need 30).
 

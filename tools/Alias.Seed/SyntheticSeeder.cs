@@ -24,8 +24,8 @@ public sealed record SeedResult(bool AlreadySeeded, IReadOnlyList<SeededUser> Us
 /// <summary>
 /// Seeds <b>synthetic, fictitious</b> demo data (M1 §8, T02): the tenant "ALIAS Démo (synthétique)" — tenant identity is
 /// deployment configuration (ADR-0004), so no tenant row — companies "Atlas Démo SARL" and "Oasis Démo SA", the M1
-/// role→permission catalogue, users per role plus one user in both companies, a mock ERP connection per company and a
-/// few accounts. Never part of production migrations. Runs as <c>alias_app</c>, only on databases named
+/// role→permission catalogue, users per role plus one user in both companies, a mock ERP connection per company, 42 accounts
+/// in Atlas (more than one page) and 2 in Oasis. Never part of production migrations. Runs as <c>alias_app</c>, only on databases named
 /// <c>alias_dev_*</c>, <c>alias_demo_*</c>, <c>alias_test</c> or <c>alias_test_*</c>, in one transaction, and does nothing if already seeded.
 /// </summary>
 public static class SyntheticSeeder
@@ -37,6 +37,15 @@ public static class SyntheticSeeder
     public static readonly Guid AtlasCompanyId = Guid.Parse("019ad000-0000-7000-8000-00000000a71a");
 
     public static readonly Guid OasisCompanyId = Guid.Parse("019ad000-0000-7000-8000-00000000045a");
+
+    /// <summary>
+    /// Mock ERP connection of Atlas. Fixed, like the company ids, so that a setup can name its credential variable
+    /// (<see cref="CredentialBinding"/>) without reading the database. An id is not a secret.
+    /// </summary>
+    public static readonly Guid AtlasConnectionId = Guid.Parse("019ad000-0000-7000-8000-00000000c71a");
+
+    /// <summary>Mock ERP connection of Oasis; fixed like <see cref="AtlasConnectionId"/>.</summary>
+    public static readonly Guid OasisConnectionId = Guid.Parse("019ad000-0000-7000-8000-00000000c45a");
 
     private static readonly string[] AllowedDatabasePrefixes = { "alias_dev_", "alias_demo_", "alias_test_" };
 
@@ -141,9 +150,8 @@ public static class SyntheticSeeder
         await using (var connect = new ConnectDbContext(new DbContextOptionsBuilder<ConnectDbContext>().UseNpgsql(connection).Options))
         {
             await connect.Database.UseTransactionAsync(transaction, cancellationToken).ConfigureAwait(false);
-            foreach (var companyId in new[] { AtlasCompanyId, OasisCompanyId })
+            foreach (var (companyId, connectionId) in new[] { (AtlasCompanyId, AtlasConnectionId), (OasisCompanyId, OasisConnectionId) })
             {
-                var connectionId = Guid.CreateVersion7();
                 connect.Connections.Add(new Connection
                 {
                     Id = connectionId,
@@ -171,6 +179,8 @@ public static class SyntheticSeeder
                 Account(AtlasCompanyId, "Souss Agro (démo)", null, "000000000000003", "Agadir", adminId, now),
                 Account(OasisCompanyId, "Draa Services (démo)", "OAS-001", "000000000000004", "Ouarzazate", adminId, now),
                 Account(OasisCompanyId, "Atlas Pièces (démo)", "ATL-001", null, "Marrakech", adminId, now));
+            crm.Accounts.AddRange(DemoAccounts.Atlas.Select(a =>
+                Account(AtlasCompanyId, a.Name, a.Code, a.Ice, a.City, adminId, now, a.Phone)));
             await crm.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
@@ -193,7 +203,7 @@ public static class SyntheticSeeder
         return new string(chars) + "Aa7!";
     }
 
-    private static Account Account(Guid companyId, string name, string? code, string? ice, string city, Guid createdBy, DateTimeOffset now) =>
+    private static Account Account(Guid companyId, string name, string? code, string? ice, string city, Guid createdBy, DateTimeOffset now, string? phone = null) =>
         new()
         {
             CompanyId = companyId,
@@ -202,6 +212,7 @@ public static class SyntheticSeeder
             Ice = ice,
             City = city,
             Email = $"contact.{code?.ToLowerInvariant() ?? "sans-code"}@{EmailDomain}",
+            Phone = phone,
             Source = AccountSource.Manual,
             CreatedAt = now,
             CreatedBy = createdBy,

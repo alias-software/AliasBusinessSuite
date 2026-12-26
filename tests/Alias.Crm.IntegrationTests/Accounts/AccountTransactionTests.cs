@@ -114,7 +114,7 @@ public sealed class AccountTransactionTests
         settings[T05Contract.Settings.IdempotencyLockTimeout] = value;
         await using var host = new CrmHost(_db.App(), settings: settings);
 
-        var exception = Record.Exception(() => host.NewClient());
+        var exception = await host.StartRefusalAsync();
 
         Assert.NotNull(exception);
         Assert.Contains(T05Contract.Settings.IdempotencyLockTimeout, exception.ToString(), StringComparison.Ordinal);

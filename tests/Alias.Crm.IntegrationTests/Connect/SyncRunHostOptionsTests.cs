@@ -29,7 +29,7 @@ public sealed class SyncRunHostOptionsTests
         var app = new NpgsqlConnectionStringBuilder(_db.App()) { Pooling = true, MaxPoolSize = poolSize };
         await using var host = Host(app.ConnectionString, ("MaxConcurrent", perHost), ("MaxConcurrentPerCompany", perCompany));
 
-        var exception = Record.Exception(() => host.Services);
+        var exception = await host.StartRefusalAsync();
 
         if (starts)
         {
@@ -55,7 +55,7 @@ public sealed class SyncRunHostOptionsTests
     {
         await using var host = Host(_db.App(), ("MaxConcurrent", perHost), ("MaxConcurrentPerCompany", perCompany));
 
-        var exception = Record.Exception(() => host.Services);
+        var exception = await host.StartRefusalAsync();
 
         Assert.NotNull(exception);
         Assert.Contains(Runs + "MaxConcurrentPerCompany", exception.ToString(), StringComparison.Ordinal);
@@ -69,7 +69,7 @@ public sealed class SyncRunHostOptionsTests
     {
         await using var host = Host(_db.App(), ("../MaxRunDuration", runDuration));
 
-        var exception = Record.Exception(() => host.Services);
+        var exception = await host.StartRefusalAsync();
 
         Assert.Equal(starts, exception is null);
         if (exception is not null)

@@ -4,6 +4,7 @@ using Alias.Connect.Runtime.Persistence;
 using Alias.Core.AspNetCore;
 using Alias.Core.AspNetCore.Endpoints;
 using Alias.Core.AspNetCore.Persistence;
+using Alias.Core.AspNetCore.Web;
 using Alias.Core.Identity;
 using Alias.Crm;
 using Alias.Crm.Accounts;
@@ -45,6 +46,9 @@ builder.Services.AddAliasDbContext<ConnectDbContext>(ConnectDbContext.Migrations
 builder.Services.AddConnectRuntime();
 builder.Services.AddConnectAdapters(builder.Configuration, builder.Environment);
 
+// The built web app (web/apps/crm/dist) on the API's origin, when Alias:WebApp:Path names it.
+builder.Services.AddAliasWebApp();
+
 // OpenAPI document generator for the committed contract openapi/crm.v1.json; no endpoint serves it.
 builder.Services.AddCrmOpenApiDocument();
 
@@ -57,6 +61,8 @@ app.UseAliasWebSecurity();
 // deny-by-default fallback authorization policy (ADR-0005) does not hide it.
 app.MapHealthChecks("/health/live", new() { Predicate = static _ => false })
     .AllowAnonymous();
+
+app.MapAliasWebApp();
 
 var api = app.MapGroup("/api/v1");
 api.MapAliasAuthEndpoints();
