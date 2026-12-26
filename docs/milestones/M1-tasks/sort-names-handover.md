@@ -110,6 +110,22 @@ Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157). **Not fixe
 
 Not run: the full suite (left to the lead), `scripts/ci.sh`, gitleaks, Trivy, web tests (no change in `web/`). Not tested: a real ICU upgrade, `pg_upgrade`, dump and restore, the check of the database collation.
 
+### Fix of the slow lookups: measurements before the pause (2026-12-26)
+
+Written by the lead from the output of the stopped `database` agent. PostgreSQL 18.6 in two disposable containers, autovacuum off, one run per case. No product code is changed yet.
+
+| Case (company missing from the statistics, 180,000 accounts) | Today | A: `company_id SET STATISTICS 0` | B: new form of the lookups |
+|---|---|---|---|
+| Lookup by code, name index created last | 182,021 to 182,024 pages, 144 to 172 ms | 3 pages, under 0.2 ms | 3 pages, under 0.2 ms |
+| Lookup by id, only 1 account analysed before | 2,072 to 2,685 pages, 9 to 13 ms | 4 pages, under 0.2 ms | 4 pages, under 0.2 ms |
+| First page of the list, only 1 account analysed before | 28 pages, under 0.2 ms | **4,748 pages, 162 to 236 ms** | not affected |
+
+- **A makes other queries slower**, also for a company that is in the statistics: page 200 of the list goes from 5 to 230 ms, and page 590 from 12 to 687 ms.
+- **B read 3 or 4 pages or fewer in every case measured**, with both index orders. **Direction for the resume: B.** To confirm by the implementer, with the documentation behind it.
+- Form B, by code: `SELECT EXISTS (SELECT 1 FROM (SELECT id, code_key FROM crm.accounts WHERE <company> AND code IS NOT NULL AND code_key >= :key ORDER BY code_key LIMIT 1) s WHERE s.code_key = :key AND s.id <> :id)`. The code is unique per company, so the first row is enough.
+- Form B, by id: `SELECT * FROM (SELECT ... WHERE <company> AND id >= :id ORDER BY id LIMIT 1) s WHERE s.id = :id`.
+- **Still to do:** B in the application, written once; the same check for the other lookups that filter on company and id; tests with a company created after `ANALYZE`, both index orders and an unknown code; option C (evaluation only); then code re-review, rebase onto `main`, full suite, push.
+
 ## Review
 Code review at 9afac0b, with the security points: **APPROVE WITH NITS**, no defect in code, migration or tests. SN-1 (operator notes) and SN-3 (commit ids) are corrected above. SN-2 (Info): in the pinned image the `en_US` test case probably sorts by bytes like the C one; the C and Turkish cases prove the independence from the locale.
 
