@@ -318,6 +318,10 @@
   - T06b is rebased onto the T05 branch so that coding can start before the merge; it moves to `main` afterwards.
   - **PR #25 merged (T05, 1e810ee)**, CI green, tree identical to the reviewed branch. T06b implementation running (`integration`); it moves to `main` when the agent reports.
   - CRM V1 design pack (D-35 item 6) dispatched to the `architect`, branch `docs/crm-v1-design`. No implementation until the owner validates it.
+  - **PAUSED by the owner (26 Dec, usage limit).** Both agents were stopped mid-task. Nothing waits for a merge. To resume:
+    1. **T06b** (`.claude/worktrees/m1-06b`, local only): adapter rename (1a06f0e), company-scoped contexts, timeouts, bound credentials and audit port (21bcd81), then a WIP commit for the seeder. None of it is verified or reviewed, and the HTTP endpoints, host composition, OpenAPI update, demo runbook and handover have no commit yet. Move the branch to `main` first: `git rebase --onto origin/main 491d100`. Then continue the `integration` agent with the T06b brief.
+    2. **Design pack** (`.claude/worktrees/crm-design`): no file written yet; dispatch the `architect` again.
+    3. Then T06b reviews and PR, D-40 (case-insensitive codes), T09, T10.
   - **D-40 (owner, 2026-12-26, "Yes"): account codes are case-insensitive within a company.** `CLI-1` and `cli-1` are the same code; today both can exist.
     - Lead's plan: keep the code as typed for display and compare without case; the second one gets the existing 409. Normalise codes to NFC in the same change (T05 backlog).
     - Needs a migration for the unique index, so the `database` agent owns it, with QA tests first. It starts after T06b, which changes the same ERP port, and before any real customer data.
