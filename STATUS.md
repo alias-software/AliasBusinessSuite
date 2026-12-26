@@ -319,6 +319,10 @@
   - **PR #25 merged (T05, 1e810ee)**, CI green, tree identical to the reviewed branch. T06b implementation running (`integration`); it moves to `main` when the agent reports.
   - CRM V1 design pack (D-35 item 6) dispatched to the `architect`, branch `docs/crm-v1-design`. No implementation until the owner validates it.
   - **Resumed by the owner.** T06b is rebased onto `main` 1e810ee (head c8f938b, build 0 warnings); the `integration` agent and the `architect` are running again. The pause notes below are kept as history; commit ids changed with the rebase.
+  - **D-41 (owner, 2026-12-26, "all as recommended"): CRM V1 design pack validated; O-01 to O-16 decided as recommended.** This includes the order of cuts (O-16).
+    - Still needed from outside: the accountant on O-07 (VAT, rounding, mandatory mentions) and O-08 (quote numbering); the legal adviser on O-13 (retention periods). Building can start; quotes cannot be accepted, and no real contact data used, before those answers.
+    - Coding starts after M1 closes (plan item F0).
+  - **T06b, plugin finding (Medium) on `ConnectEndpoints.cs`:** the `connect.sync_run.started` row is not atomic with the run. This is the known limit of D-38 item 4. Triage: no change mid-implementation; the security reviewer assesses it and the suggested fix (write the row in the transaction that inserts the run).
   - **CRM V1 design pack written** (architect; 13 files in `docs/design/crm/`, branch `docs/crm-v1-design`). **Proposed: 16 owner decisions, O-01 to O-16, in `00-overview.md`.** O-01 comes first; O-07 and O-08 need the accountant, O-13 the legal adviser. No implementation before validation.
     - **Schedule risk, for the owner:** the architect estimates about 10 times the accounts module, with a longest chain of about 5.5, and considers full scope by the end of February unlikely. The estimate rests on one completed module.
     - **Gaps outside the pack that a real pilot needs:** screens to create companies, users and roles (minimum Core), and roles outside the demo seeder.
