@@ -7,6 +7,7 @@ import {
   demoUsers,
   type FakeAccount,
 } from "@alias/api-client/fixtures";
+import { isolateText } from "@alias/i18n";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations, findAccountsTable, renderApp } from "../test/render";
@@ -88,12 +89,80 @@ describe("accounts list", () => {
   it("AT-M1-13 empty (search): shows the empty-search state with a way to clear the search", async () => {
     const { user } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts?search=zzz" });
     expect(
-      await screen.findByRole("heading", { name: "Aucun compte ne correspond à « zzz »" }),
+      await screen.findByRole("heading", {
+        name: `Aucun compte ne correspond à « ${isolateText("zzz")} »`,
+      }),
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Effacer la recherche" }));
     await findAccountsTable();
     expect(window.location.search).toBe("");
     expect(screen.getByRole<HTMLInputElement>("searchbox").value).toBe("");
+  });
+
+  it("explains a search with a refused character, and searches again once it is corrected", async () => {
+    const { user } = renderApp({
+      signedInAs: demoUsers.rep,
+      path: `/accounts?search=${encodeURIComponent("Sahara\u202E")}`,
+    });
+    const alert = await screen.findByRole("alert");
+    // The search is named, not only "this value" (review CR-5); the same search is not offered again.
+    expect(within(alert).getByText("Cette recherche n'est pas acceptée")).toBeTruthy();
+    expect(within(alert).getByText(/caractère non autorisé, parfois invisible/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).toBeNull();
+    const search = screen.getByRole("searchbox", { name: "Rechercher un compte" });
+    expect(search.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(search.getAttribute("aria-describedby") ?? "");
+    expect(described?.contains(alert)).toBe(true);
+    fireEvent.change(search, { target: { value: "Sahara" } });
+    expect(search.hasAttribute("aria-invalid")).toBe(false);
+    await user.click(search);
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+  });
+
+  it("says at the field that a search is too long, and sends no request", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const lists = () => fake.requests.filter((item) => item.path === "/crm/accounts").length;
+    const before = lists();
+    const search = screen.getByRole("searchbox", { name: "Rechercher un compte" });
+    await user.click(search);
+    fireEvent.change(search, { target: { value: "x".repeat(101) } });
+    const message = await screen.findByText("Saisissez au plus 100 caractères.");
+    expect(search.getAttribute("aria-invalid")).toBe("true");
+    const described = document.getElementById(search.getAttribute("aria-describedby") ?? "");
+    expect(described?.contains(message)).toBe(true);
+    await user.keyboard("{Enter}");
+    // Longer than the pause after typing (300 ms).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    expect(lists()).toBe(before);
+    expect(window.location.search).toBe("");
+    expect(rowNames(screen.getByRole("table"))).toHaveLength(25);
+
+    fireEvent.change(search, { target: { value: "sahara" } });
+    expect(screen.queryByText("Saisissez au plus 100 caractères.")).toBeNull();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+  });
+
+  it("does not send a search from the address that is too long; clearing it cleans the address", async () => {
+    const { fake } = renderApp({
+      signedInAs: demoUsers.rep,
+      path: `/accounts?search=${"x".repeat(101)}`,
+    });
+    await findAccountsTable();
+    expect(screen.getByText("Saisissez au plus 100 caractères.")).toBeTruthy();
+    expect(screen.queryByText("Cette recherche n'est pas acceptée")).toBeNull();
+    expect(fake.requests.every((item) => (item.query.get("search") ?? "").length <= 100)).toBe(
+      true,
+    );
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    await waitFor(() => {
+      expect(window.location.search).toBe("");
+    });
   });
 
   it("pages through the list (page size 25, at most 100)", async () => {
@@ -126,7 +195,7 @@ describe("accounts list", () => {
     expect(screen.queryByText("Aucun compte client pour le moment")).toBeNull();
   });
 
-  it.each(["1e1", "+2", "2.5", "-1", "abc"])(
+  it.each(["1e1", "+2", "2.5", "-1", "0", "abc", "2147483648", "99999999999999999999"])(
     "reads a malformed page number %s as page 1 (review nit)",
     async (value) => {
       const { fake } = renderApp({ signedInAs: demoUsers.rep, path: `/accounts?page=${value}` });
@@ -228,7 +297,7 @@ describe("permissions (AT-M1-07, AT-M1-13)", () => {
     expect(await screen.findByRole("heading", { name: "Accès non autorisé" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Votre rôle chez Atlas Démo SARL ne permet pas de créer des comptes clients.",
+        `Votre rôle chez ${isolateText("Atlas Démo SARL")} ne permet pas de créer des comptes clients.`,
       ),
     ).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -242,7 +311,7 @@ describe("permissions (AT-M1-07, AT-M1-13)", () => {
     renderApp({ fake, signedInAs: demoUsers.rep });
     expect(
       await screen.findByText(
-        "Votre rôle chez Atlas Démo SARL ne permet pas de consulter les comptes clients.",
+        `Votre rôle chez ${isolateText("Atlas Démo SARL")} ne permet pas de consulter les comptes clients.`,
       ),
     ).toBeTruthy();
     expect(fake.requests.some((item) => item.path === "/crm/accounts")).toBe(false);
@@ -301,7 +370,9 @@ describe("create drawer (M1 §3)", () => {
     await screen.findByRole("dialog", { name: "Nouveau compte client" });
     await user.paste("Focus Retour SARL");
     await user.click(screen.getByRole("button", { name: "Créer le compte" }));
-    expect(await screen.findByText("Compte « Focus Retour SARL » créé")).toBeTruthy();
+    expect(
+      await screen.findByText(`Compte « ${isolateText("Focus Retour SARL")} » créé`),
+    ).toBeTruthy();
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
     });
@@ -327,7 +398,9 @@ describe("create drawer (M1 §3)", () => {
     act(() => {
       held.release();
     });
-    expect(await screen.findByText("Compte « Premier Client SARL » créé")).toBeTruthy();
+    expect(
+      await screen.findByText(`Compte « ${isolateText("Premier Client SARL")} » créé`),
+    ).toBeTruthy();
     expect(window.location.pathname).toBe("/accounts/new");
     expect(screen.getByRole("dialog", { name: "Nouveau compte client" })).toBe(second);
     expect(within(second).getByLabelText<HTMLInputElement>(/Raison sociale/).value).toBe(
@@ -415,7 +488,9 @@ describe("create drawer (M1 §3)", () => {
     expect(post?.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
     expect(post?.headers.get("X-XSRF-TOKEN")).toMatch(/^fake-af-/);
     expect(post?.headers.get("X-Alias-Company")).toBe(atlas);
-    expect(await screen.findByText("Compte « Zagora Négoce SARL » créé")).toBeTruthy();
+    expect(
+      await screen.findByText(`Compte « ${isolateText("Zagora Négoce SARL")} » créé`),
+    ).toBeTruthy();
     // Back to the full list (search cleared); the new account is first, marked "Nouveau".
     await waitFor(() => {
       expect(rowNames(screen.getByRole("table"))[0]).toBe("Zagora Négoce SARL");
@@ -424,6 +499,137 @@ describe("create drawer (M1 §3)", () => {
     const firstRow = only(within(screen.getByRole("table")).getAllByRole("row")[1]);
     expect(within(firstRow).getByText("Nouveau")).toBeTruthy();
     expect(fake.accountsOf(atlas).filter((a) => a.name === "Zagora Négoce SARL")).toHaveLength(1);
+  });
+
+  // D-39 (T09b): the same message whether the form or the server finds the character.
+  it("refuses an invisible character before sending, and shows the server's refusal on the same field", async () => {
+    const message = /contient un caractère non autorisé, parfois invisible/;
+    const fake = createFakeApi();
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    const code = within(dialog).getByLabelText(/Code client/);
+    const submit = () => user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await user.paste("Nouveau Client SARL");
+    fireEvent.change(code, { target: { value: "CLI\u200B01" } });
+    await submit();
+    expect(within(dialog).getByText(message)).toBeTruthy();
+    expect(document.activeElement).toBe(code);
+    expect(fake.requests.some((item) => item.method === "POST")).toBe(false);
+
+    fireEvent.change(code, { target: { value: "CLI-01" } });
+    expect(within(dialog).queryByText(message)).toBeNull();
+    fake.failNext(
+      { method: "POST", path: "/crm/accounts" },
+      {
+        status: 400,
+        problem: {
+          type: "/problems/validation-failed",
+          errors: [{ field: "code", messageKey: "validation.invalid_characters" }],
+        },
+      },
+    );
+    await submit();
+    expect(await within(dialog).findByText(message)).toBeTruthy();
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("sends the phone without the direction controls of a copied number", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    fireEvent.change(within(dialog).getByLabelText(/Téléphone/), {
+      target: { value: "\u202A+212 522 00 00 00\u202C" },
+    });
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await waitFor(() => {
+      expect(fake.requests.some((item) => item.method === "POST")).toBe(true);
+    });
+    expect(fake.requests.find((item) => item.method === "POST")?.body).toEqual({
+      name: "Nouveau Client SARL",
+      phone: "+212 522 00 00 00",
+      countryCode: "MA",
+    });
+  });
+
+  it("explains an unreadable request (validation.malformed_body), not only 'values not valid'", async () => {
+    const fake = createFakeApi();
+    fake.failNext(
+      { method: "POST", path: "/crm/accounts" },
+      {
+        status: 400,
+        problem: {
+          type: "/problems/validation-failed",
+          messageKey: "validation.malformed_body",
+        },
+      },
+    );
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Nouveau Client SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    expect(await within(dialog).findByText(/n'a pas pu lire la demande/)).toBeTruthy();
+  });
+
+  describe("refused idempotency key (CR-4)", () => {
+    const refusedKey = {
+      status: 400,
+      problem: {
+        type: "/problems/validation-failed",
+        messageKey: "validation.failed",
+        errors: [{ field: "Idempotency-Key", messageKey: "validation.idempotency_key" }],
+      },
+    };
+    const post = { method: "POST", path: "/crm/accounts" };
+
+    async function fill(fake: ReturnType<typeof createFakeApi>) {
+      const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts/new" });
+      const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+      await user.paste("Nouveau Client SARL");
+      const submit = () => user.click(screen.getByRole("button", { name: "Créer le compte" }));
+      const keys = () =>
+        fake.requests
+          .filter((item) => item.method === "POST" && item.path === post.path)
+          .map((item) => item.headers.get("Idempotency-Key"));
+      return { dialog, submit, keys };
+    }
+
+    it("sends a new key on the next try, with the values kept", async () => {
+      const fake = createFakeApi();
+      fake.failNext(post, refusedKey);
+      const { dialog, submit, keys } = await fill(fake);
+      await submit();
+      expect(await within(dialog).findByText(/un nouvel identifiant sera utilisé/)).toBeTruthy();
+      await submit();
+      expect(
+        await screen.findByText(`Compte « ${isolateText("Nouveau Client SARL")} » créé`),
+      ).toBeTruthy();
+      expect(new Set(keys()).size).toBe(2);
+      expect(
+        fake.accountsOf(atlas).filter((account) => account.name === "Nouveau Client SARL"),
+      ).toHaveLength(1);
+    });
+
+    it.each([
+      ["no answer", "network"],
+      ["a server error", { status: 503, problem: { status: 503 } }],
+    ] as const)(
+      "keeps the key after %s: the first request may have been accepted",
+      async (_label, failure) => {
+        const fake = createFakeApi();
+        fake.failNext(post, failure);
+        const { dialog, submit, keys } = await fill(fake);
+        await submit();
+        await within(dialog).findByText(/Le compte n'a pas été créé/);
+        fake.failNext(post, refusedKey);
+        await submit();
+        expect(await within(dialog).findByText(/Vérifiez la liste des comptes/)).toBeTruthy();
+        await submit();
+        await waitFor(() => {
+          expect(keys()).toHaveLength(3);
+        });
+        expect(new Set(keys()).size).toBe(1);
+      },
+    );
   });
 
   it("maps server field errors (path + message key) onto the fields, unknown keys to a generic text", async () => {
@@ -506,7 +712,9 @@ describe("create drawer (M1 §3)", () => {
     act(() => {
       held.release();
     });
-    expect(await screen.findByText("Compte « Nouveau Client SARL » créé")).toBeTruthy();
+    expect(
+      await screen.findByText(`Compte « ${isolateText("Nouveau Client SARL")} » créé`),
+    ).toBeTruthy();
     expect(window.location.pathname).toBe(record);
     expect(screen.getByRole("dialog", { name: "Sahara Emballages SA" })).toBeTruthy();
   });
@@ -641,9 +849,12 @@ describe("long names (QA F2: no horizontal page overflow)", () => {
     const { user } = renderApp({ fake, signedInAs: demoUsers.rep });
     const table = await findAccountsTable();
     const link = within(table).getByRole("link", { name: longName });
-    expect(link.getAttribute("title")).toBe(longName);
-    expect(link.querySelector("bdi")?.textContent).toBe(longName);
-    expect(link.className).toMatch(/\btruncate\b/);
+    // The name itself is cut, at its own end, and has the tooltip (T09b); the link shrinks to let it.
+    const shown = only(link.querySelector("bdi") ?? undefined);
+    expect(shown.textContent).toBe(longName);
+    expect(shown.title).toBe(longName);
+    expect(shown.className).toMatch(/\btruncate\b/);
+    expect(link.className).toMatch(/\bmin-w-0\b/);
     expect(link.closest("span.max-w-\\(--alias-table-name-max-width\\)")).not.toBeNull();
     expect(table.closest("[class*='overflow-x-auto']")?.className).toMatch(/\brelative\b/);
     await user.click(link);
@@ -651,6 +862,63 @@ describe("long names (QA F2: no horizontal page overflow)", () => {
     expect(within(dialog).getByRole("heading", { name: longName }).className).toMatch(
       /\bwrap-anywhere\b/,
     );
+  });
+});
+
+describe("direction of user data (T09b)", () => {
+  const arabicName = "\u0634\u0631\u0643\u0629 \u0627\u0644\u0623\u0637\u0644\u0633 (SARL)";
+  const arabicCity = "\u0627\u0644\u0631\u0628\u0627\u0637";
+
+  it("isolates the name and city of an account in the list, the cards and the record", async () => {
+    const data = demoData();
+    const accounts = data.accounts.map((account) =>
+      account.name === "Anfa Conseil SARL"
+        ? { ...account, name: arabicName, city: arabicCity }
+        : account,
+    );
+    const fake = createFakeApi({ ...data, accounts });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep, path: "/accounts?search=sarl" });
+    const table = await findAccountsTable();
+    // Every place that shows the value: alone in <bdi>, or isolated inside the sentence.
+    for (const value of [arabicName, arabicCity]) {
+      const shown = screen.getAllByText((text) => text.includes(value));
+      expect(shown.length).toBeGreaterThan(1);
+      for (const element of shown) {
+        expect(element.tagName === "BDI" || element.textContent.includes(isolateText(value))).toBe(
+          true,
+        );
+      }
+    }
+    await user.click(within(table).getByRole("link", { name: arabicName }));
+    const dialog = await screen.findByRole("dialog", { name: arabicName });
+    expect(within(dialog).getByText(arabicName).tagName).toBe("BDI");
+    expect(within(dialog).getByText(arabicCity).tagName).toBe("BDI");
+    expect(within(dialog).getByText(`${isolateText(arabicCity)}, Maroc`)).toBeTruthy();
+  });
+
+  // CR-1: the icon follows the page and the padding follows the text, so the room is reserved on both sides.
+  it.each([
+    ["fr", arabicCity],
+    ["ar", "Rabat"],
+  ] as const)("keeps the search icon clear of the text, [%s] with %s", async (locale, text) => {
+    renderApp({ signedInAs: demoUsers.rep, locale });
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: text } });
+    expect(search.getAttribute("dir")).toBe("auto");
+    const classes = search.className.split(/\s+/);
+    expect(classes).toContain("px-9");
+    expect(classes.filter((name) => /^(ps|pe|pl|pr)-|^px-3$/.test(name))).toEqual([]);
+  });
+
+  it("lets the typed text set the direction of the free-text fields; an empty field follows the page", async () => {
+    renderApp({ signedInAs: demoUsers.rep, path: "/accounts/new" });
+    const dialog = await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    for (const label of [/Raison sociale/, /Ville/]) {
+      const input = within(dialog).getByLabelText(label);
+      expect(input.hasAttribute("dir")).toBe(false);
+      fireEvent.change(input, { target: { value: arabicName } });
+      expect(input.getAttribute("dir")).toBe("auto");
+    }
   });
 });
 
@@ -664,7 +932,7 @@ describe("account record", () => {
     expect(window.location.pathname).toMatch(/^\/accounts\/0190f3a1-/);
     expect(within(dialog).getByText("SAH-0142")).toBeTruthy();
     expect(within(dialog).getByText("000000000000001")).toBeTruthy();
-    expect(within(dialog).getByText("Casablanca, Maroc")).toBeTruthy();
+    expect(within(dialog).getByText(`${isolateText("Casablanca")}, Maroc`)).toBeTruthy();
     expect(within(dialog).getByText("Saisi dans ALIAS")).toBeTruthy();
     expect(fake.requests.at(-1)?.path).toMatch(/^\/crm\/accounts\/0190f3a1-/);
     await expectNoSeriousA11yViolations(dialog);
@@ -762,7 +1030,7 @@ describe("company switcher (ADR-0004)", () => {
       expect(rowNames(screen.getByRole("table"))).toEqual(["Draa Services SARL", "Oasis Tapis SA"]);
     });
     expect(fake.requests.at(-1)?.headers.get("X-Alias-Company")).toBe(demoCompanies.oasis.id);
-    expect(screen.getByText("Société active : Oasis Démo SA")).toBeTruthy();
+    expect(screen.getByText(`Société active : ${isolateText("Oasis Démo SA")}`)).toBeTruthy();
     // ReadOnly in Oasis: no create action there.
     expect(screen.queryByRole("link", { name: "Nouveau compte" })).toBeNull();
     expect(window.localStorage.getItem(`alias.crm.company:${demoUsers.multi.id}`)).toBe(

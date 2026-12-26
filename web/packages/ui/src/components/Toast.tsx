@@ -55,18 +55,18 @@ export function ToastProvider({ children }: ToastProviderProps) {
                 if (!open) remove(toast.id);
               }}
               className={cn(
-                "pointer-events-auto flex w-full items-start gap-3 rounded-container border p-4 shadow-overlay",
+                "pointer-events-auto flex w-full items-start gap-3 rounded-container border p-4 shadow-overlay max-2xs:gap-2 max-2xs:p-2",
                 toneClasses[tone],
               )}
             >
               <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <ToastPrimitive.Title className="text-sm font-semibold">
+                <ToastPrimitive.Title className="text-sm font-semibold wrap-anywhere">
                   <span className="sr-only">{`${t(`toast.tone.${tone}`)} — `}</span>
                   {toast.title}
                 </ToastPrimitive.Title>
                 {toast.description ? (
-                  <ToastPrimitive.Description className="text-sm text-fg">
+                  <ToastPrimitive.Description className="text-sm wrap-anywhere text-fg">
                     {toast.description}
                   </ToastPrimitive.Description>
                 ) : null}
@@ -85,7 +85,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
         <ToastPrimitive.Viewport
           // Name of the notification region; Radix substitutes the {hotkey} placeholder (F8).
           label={t("toast.region", { hotkey: "{hotkey}" })}
-          className="pointer-events-none fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4"
+          className="pointer-events-none fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4 max-2xs:p-2"
         />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>

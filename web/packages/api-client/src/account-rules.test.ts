@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   accountRules,
+  accountSearchError,
+  accountSearchMax,
   emptyAccountDraft,
   toCreateAccountRequest,
   validateAccountDraft,
@@ -17,6 +19,19 @@ const errorsOf = (values: Partial<AccountDraft>) => validateAccountDraft(draft(v
 
 // M1 §3 (D-10): name 2–200, code ≤ 30, ICE exactly 15 digits as text, email ≤ 254 and valid, phone ≤ 30,
 // city ≤ 100, country ISO 3166-1 alpha-2 (default MA).
+describe("account search length", () => {
+  it("allows 100 code points of the composed text, without the spaces around it", () => {
+    for (const character of ["x", "\u{20000}", "e\u0301"]) {
+      expect(accountSearchError(` ${character.repeat(accountSearchMax)} `)).toBeUndefined();
+      expect(accountSearchError(character.repeat(accountSearchMax + 1))).toEqual({
+        field: "search",
+        messageKey: "validation.max_length",
+        params: { max: 100 },
+      });
+    }
+  });
+});
+
 describe("account rules (M1 §3)", () => {
   it("accepts a minimal valid draft with the default country MA", () => {
     expect(emptyAccountDraft.countryCode).toBe("MA");
@@ -90,10 +105,25 @@ describe("account rules (M1 §3)", () => {
     ]);
   });
 
-  it.each(["", "ma", "XX", "MAR", "FX"])("rejects the country code %j", (countryCode) => {
-    expect(errorsOf({ countryCode })).toEqual([
-      { field: "countryCode", messageKey: "validation.country_code" },
-    ]);
+  it.each(["XX", "xx", "MAR", "M", "FX", "UK", "XK"])(
+    "rejects the country code %j",
+    (countryCode) => {
+      expect(errorsOf({ countryCode })).toEqual([
+        { field: "countryCode", messageKey: "validation.country_code" },
+      ]);
+    },
+  );
+
+  // As the server (Normalize): trimmed, upper-cased, the default when blank.
+  it.each([
+    ["ma", "MA"],
+    [" eh ", "EH"],
+    ["it", "IT"],
+    ["", "MA"],
+    ["   ", "MA"],
+  ])("normalises the country code %j to %s", (countryCode, sent) => {
+    expect(errorsOf({ countryCode })).toEqual([]);
+    expect(toCreateAccountRequest(draft({ countryCode })).countryCode).toBe(sent);
   });
 
   it("knows the 249 assigned ISO 3166-1 alpha-2 codes, without duplicates", () => {
@@ -106,7 +136,7 @@ describe("account rules (M1 §3)", () => {
 
   it("reports errors in form order", () => {
     expect(
-      errorsOf({ name: "", ice: "1", email: "x", countryCode: "" }).map((error) => error.field),
+      errorsOf({ name: "", ice: "1", email: "x", countryCode: "XX" }).map((error) => error.field),
     ).toEqual(["name", "ice", "email", "countryCode"]);
   });
 

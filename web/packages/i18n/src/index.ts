@@ -26,4 +26,5 @@ export {
 export { createI18n, type CreateI18nOptions, type I18nInstance } from "./createI18n";
 export { useFormatters, useLocale, type LocaleContextValue } from "./context";
 export { I18nProvider, type I18nProviderProps } from "./I18nProvider";
+export { isolateText } from "./bidi";
 export { Trans, useTranslation } from "react-i18next";

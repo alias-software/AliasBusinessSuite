@@ -85,7 +85,8 @@
     },
     "search": {
       "label": "Rechercher un compte",
-      "placeholder": "Nom ou code du compte"
+      "placeholder": "Nom ou code du compte",
+      "refused": "Cette recherche n'est pas acceptée"
     },
     "table": {
       "caption": "Comptes clients",

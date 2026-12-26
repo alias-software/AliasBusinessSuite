@@ -3,7 +3,7 @@ import { createContext, useContext } from "react";
 export type StatusTone = "success" | "info" | "warning" | "danger";
 
 export interface ToastMessage {
-  /** Title (translated). */
+  /** Title (translated); user data in it goes through `isolateText`. */
   readonly title: string;
   readonly description?: string;
   readonly tone?: StatusTone;

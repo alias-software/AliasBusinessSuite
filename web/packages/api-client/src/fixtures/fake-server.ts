@@ -2,7 +2,7 @@
 // SYNTHETIC data. Imported by tests and by the CRM dev entry (web/apps/crm/fixtures/dev.html) only; the
 // production entry never imports it (ESLint no-restricted-imports on `**/fixtures/**`; the CRM build's
 // check-dist fails if the marker header name below appears in the bundle).
-import { emptyAccountDraft, validateAccountDraft } from "../account-rules";
+import { emptyAccountDraft, normalizeAccountDraft, validateAccountDraft } from "../account-rules";
 import type { FetchLike } from "../client";
 import {
   apiBasePath,
@@ -19,6 +19,7 @@ import {
   type ProblemFieldError,
 } from "../contract";
 import { canonicalJson } from "../idempotency";
+import { hasInvalidNameCharacter, trimText } from "../unicode-text";
 
 /** Header set on every fake response; also the production-bundle marker checked by check-dist. */
 export const fakeApiMarker = "x-alias-fake-api";
@@ -466,7 +467,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       const pageSize = Number(query.get("pageSize") ?? "25");
       const errors: ProblemFieldError[] = [];
       if (!Number.isInteger(page) || page < 1)
-        errors.push({ field: "page", messageKey: "validation.page" });
+        errors.push({ field: "page", messageKey: serverMessageKeys.page });
       if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > maxPageSize) {
         errors.push({
           field: "pageSize",
@@ -474,10 +475,14 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           params: { max: maxPageSize },
         });
       }
+      const term = trimText(query.get("search") ?? "");
+      if (hasInvalidNameCharacter(term)) {
+        errors.push({ field: "search", messageKey: serverMessageKeys.invalidCharacters });
+      }
       if (errors.length > 0) {
         return problem(400, problemTypes.validation, keys.validationFailed, { errors });
       }
-      const search = (query.get("search") ?? "").trim().toLocaleLowerCase("fr");
+      const search = term.toLocaleLowerCase("fr");
       const all = sorted(companyId).filter(
         (account) =>
           search.length === 0 ||
@@ -528,8 +533,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       unknown
     >;
     const text = (key: string) => (typeof input[key] === "string" ? input[key] : "");
-    const draft = {
-      ...emptyAccountDraft,
+    const draft = normalizeAccountDraft({
       name: text("name"),
       code: text("code"),
       ice: text("ice"),
@@ -540,12 +544,12 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
         typeof input["countryCode"] === "string"
           ? input["countryCode"]
           : emptyAccountDraft.countryCode,
-    };
+    });
     const errors = validateAccountDraft(draft);
     if (errors.length > 0) {
       return problem(400, problemTypes.validation, keys.validationFailed, { errors });
     }
-    const code = draft.code.trim() || null;
+    const code = draft.code || null;
     if (
       code &&
       accounts.some((account) => account.companyId === companyId && account.code === code)
@@ -559,12 +563,12 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     const account: FakeAccount = {
       id,
       companyId,
-      name: draft.name.trim(),
+      name: draft.name,
       code,
-      ice: draft.ice.trim() || null,
-      email: draft.email.trim() || null,
-      phone: draft.phone.trim() || null,
-      city: draft.city.trim() || null,
+      ice: draft.ice || null,
+      email: draft.email || null,
+      phone: draft.phone || null,
+      city: draft.city || null,
       countryCode: draft.countryCode,
       source: "manual",
       createdAt: now,

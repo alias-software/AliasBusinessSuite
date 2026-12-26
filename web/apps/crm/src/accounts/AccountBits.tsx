@@ -38,3 +38,15 @@ export function Identifier({ value }: { readonly value: string | null }) {
     </bdi>
   );
 }
+
+/**
+ * An account name on one line, cut at its own end when it is too long (an Arabic name on its left side, even in
+ * French), with the full name in the tooltip. It sits at the start edge of the page, like the other names.
+ */
+export function AccountName({ name }: { readonly name: string }) {
+  return (
+    <bdi title={name} className="block truncate">
+      {name}
+    </bdi>
+  );
+}

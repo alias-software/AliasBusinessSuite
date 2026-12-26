@@ -5,8 +5,11 @@ export * from "./contract";
 export {
   accountFields,
   accountRules,
+  accountSearchError,
+  accountSearchMax,
   emptyAccountDraft,
   isValidEmail,
+  normalizeAccountDraft,
   toCreateAccountRequest,
   validateAccountDraft,
   type AccountDraft,

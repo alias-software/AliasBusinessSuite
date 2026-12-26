@@ -84,7 +84,8 @@
     },
     "search": {
       "label": "Search accounts",
-      "placeholder": "Account name or code"
+      "placeholder": "Account name or code",
+      "refused": "This search is not accepted"
     },
     "table": {
       "caption": "Customer accounts",

@@ -1,5 +1,5 @@
-import { defaultPageSize, permissions, type Account } from "@alias/api-client";
-import { useFormatters, useTranslation } from "@alias/i18n";
+import { accountSearchError, defaultPageSize, permissions, type Account } from "@alias/api-client";
+import { isolateText, useFormatters, useTranslation } from "@alias/i18n";
 import {
   Badge,
   Button,
@@ -13,26 +13,31 @@ import {
   PermissionDenied,
   useToast,
   type DataTableColumn,
+  type FieldError,
 } from "@alias/ui";
-import { Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { CircleAlert, Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
 import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
 import { paths, useRouter } from "../routes";
 import { useSession } from "../session/session-context";
-import { EmptyValue, Identifier, SourceBadge } from "./AccountBits";
+import { AccountName, EmptyValue, Identifier, SourceBadge } from "./AccountBits";
 import { AccountCreateDrawer } from "./AccountCreateDrawer";
 import { AccountDetailDrawer } from "./AccountDetailDrawer";
 import { useCountryName } from "./country";
+import { inputDirection } from "./direction";
 
 const searchDelayMs = 300;
+/** The server reads the page as a 32-bit integer; it would refuse a larger number, so the page falls back to 1. */
+const maxServerPage = 2_147_483_647;
 
 function pageOf(value: string | null): number {
   // Digits only (no "1e1", "+2", " 3", review nit); anything else is page 1.
   if (value === null || !/^\d+$/.test(value)) return 1;
   const page = Number(value);
-  return Number.isSafeInteger(page) && page >= 1 ? page : 1;
+  return page >= 1 && page <= maxServerPage ? page : 1;
 }
 
 function listUrl(search: string, page: number): string {
@@ -52,7 +57,7 @@ export function AccountsPage() {
   const { t } = useTranslation("crm");
   const { route } = useRouter();
   const { can, activeCompany } = useSession();
-  const companyName = activeCompany?.companyName ?? "";
+  const companyName = isolateText(activeCompany?.companyName ?? "");
 
   useEffect(() => {
     document.title = t("accounts.documentTitle");
@@ -98,8 +103,19 @@ function Denied({
   );
 }
 
+/** The message of a search that is not sent, under the field (same look as the errors of `Field`). */
+function SearchFieldError({ error }: { readonly error: FieldError }) {
+  const { t } = useTranslation("common");
+  return (
+    <p className="flex items-start gap-1.5 text-sm font-medium text-danger-fg">
+      <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      {t(error.key, { ...error.values })}
+    </p>
+  );
+}
+
 function AccountsList() {
-  const { t } = useTranslation(["crm", "ui"]);
+  const { t } = useTranslation(["crm", "ui", "common"]);
   const errorDescription = useErrorDescription();
   const format = useFormatters();
   const country = useCountryName();
@@ -108,29 +124,41 @@ function AccountsList() {
   const { api, can } = useSession();
   const canCreate = can(permissions.accountsCreate);
 
-  const search = (query.get("search") ?? "").trim();
+  const urlSearch = (query.get("search") ?? "").trim();
+  // A search that is too long is never sent (an old link): the field says why, over the unfiltered list.
+  const search = accountSearchError(urlSearch) ? "" : urlSearch;
   const page = pageOf(query.get("page"));
   const { state, reload } = useResource(`accounts:${search}:${String(page)}`, (signal) =>
     api.listAccounts({ search, page, pageSize: defaultPageSize }, { signal }),
   );
+  // The server refused the search itself (a character, the length): said on the field and in place of the list.
+  const refusal =
+    state.status === "error" && state.error.kind === "validation"
+      ? state.error.fieldErrors.find((fieldError) => fieldError.field === "search")
+      : undefined;
+  const searchError = refusal ? toFieldError(refusal) : undefined;
+  const searchErrorId = useId();
+  const lengthErrorId = useId();
   const [justCreated, setJustCreated] = useState<Account | undefined>();
 
   // Search field: follows the URL (back/forward), updates it after a short pause or on Enter.
-  const [term, setTerm] = useState(search);
-  const [urlSearch, setUrlSearch] = useState(search);
-  if (urlSearch !== search) {
-    setUrlSearch(search);
-    setTerm(search);
+  const [term, setTerm] = useState(urlSearch);
+  const [shownSearch, setShownSearch] = useState(urlSearch);
+  if (shownSearch !== urlSearch) {
+    setShownSearch(urlSearch);
+    setTerm(urlSearch);
   }
+  const lengthError = accountSearchError(term);
+  const tooLong = lengthError !== undefined;
   useEffect(() => {
-    if (term.trim() === search) return undefined;
+    if (tooLong || term.trim() === urlSearch) return undefined;
     const timer = setTimeout(() => {
       navigate(listUrl(term.trim(), 1), { replace: true });
     }, searchDelayMs);
     return () => {
       clearTimeout(timer);
     };
-  }, [term, search, navigate]);
+  }, [term, tooLong, urlSearch, navigate]);
 
   const listSuffix = useMemo(() => {
     const value = query.toString();
@@ -153,10 +181,9 @@ function AccountsList() {
               <span className="flex min-w-0 items-center gap-2">
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
-                  className="truncate font-semibold text-fg hover:text-fg-link-hover hover:underline"
-                  title={account.name}
+                  className="min-w-0 font-semibold text-fg hover:text-fg-link-hover hover:underline"
                 >
-                  <bdi>{account.name}</bdi>
+                  <AccountName name={account.name} />
                 </Link>
                 {account.id === justCreated?.id ? (
                   <Badge tone="success" icon={Sparkles}>
@@ -183,7 +210,9 @@ function AccountsList() {
         id: "city",
         header: t("accounts.table.city"),
         cell: (account) => (
-          <span className="whitespace-nowrap">{account.city ?? <EmptyValue />}</span>
+          <span className="whitespace-nowrap">
+            {account.city === null ? <EmptyValue /> : <bdi>{account.city}</bdi>}
+          </span>
         ),
       },
       {
@@ -242,6 +271,14 @@ function AccountsList() {
     content =
       error.kind === "forbidden" ? (
         <PermissionDenied />
+      ) : searchError ? (
+        // No retry: the same search would be refused again.
+        <div id={searchErrorId}>
+          <ErrorState
+            title={t("accounts.search.refused")}
+            description={t(searchError.key, { ns: "common", ...searchError.values })}
+          />
+        </div>
       ) : (
         <ErrorState
           title={t("accounts.error.title")}
@@ -263,7 +300,7 @@ function AccountsList() {
             <EmptyState
               announce
               icon={SearchX}
-              title={t("accounts.noResults.title", { search })}
+              title={t("accounts.noResults.title", { search: isolateText(search) })}
               description={t("accounts.noResults.text")}
               action={
                 <Button
@@ -292,18 +329,23 @@ function AccountsList() {
               <span className="flex min-w-0 flex-1 flex-col">
                 <Link
                   to={`${paths.account(account.id)}${listSuffix}`}
-                  className="truncate font-semibold text-fg-strong hover:underline"
-                  title={account.name}
+                  className="max-w-full self-start font-semibold text-fg-strong hover:underline"
                 >
-                  <bdi>{account.name}</bdi>
+                  {/* Wrapped, not cut: a phone has no tooltip, and large text leaves little room. */}
+                  <bdi className="block wrap-anywhere">{account.name}</bdi>
                 </Link>
-                <span className="truncate text-sm text-fg-muted">
-                  {[account.city, country(account.countryCode)].filter(Boolean).join(", ")}
+                <span className="text-sm wrap-anywhere text-fg-muted">
+                  {account.city
+                    ? t("accounts.detail.place", {
+                        city: isolateText(account.city),
+                        country: country(account.countryCode),
+                      })
+                    : country(account.countryCode)}
                 </span>
               </span>
             </span>
             <span className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border pt-(--alias-card-gap)">
-              <span className="flex items-center gap-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
                 <SourceBadge source={account.source} />
                 {account.id === justCreated?.id ? (
                   <Badge tone="success" icon={Sparkles}>
@@ -340,24 +382,40 @@ function AccountsList() {
           aria-label={t("accounts.search.label")}
           onSubmit={(event) => {
             event.preventDefault();
+            if (tooLong) return;
             navigate(listUrl(term.trim(), 1), { replace: true });
           }}
-          className="relative md:max-w-sm"
+          className="flex flex-col gap-1.5 md:max-w-sm"
         >
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
-          />
-          <Input
-            type="search"
-            aria-label={t("accounts.search.label")}
-            placeholder={t("accounts.search.placeholder")}
-            value={term}
-            onChange={(event) => {
-              setTerm(event.target.value);
-            }}
-            className="ps-9"
-          />
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
+            />
+            <Input
+              type="search"
+              aria-label={t("accounts.search.label")}
+              placeholder={t("accounts.search.placeholder")}
+              value={term}
+              {...inputDirection(term)}
+              onChange={(event) => {
+                setTerm(event.target.value);
+              }}
+              // The text as shown was refused; an edit is a new search.
+              {...(lengthError
+                ? { "aria-invalid": true, "aria-describedby": lengthErrorId }
+                : searchError && term.trim() === search
+                  ? { "aria-invalid": true, "aria-describedby": searchErrorId }
+                  : {})}
+              // Both sides: the icon follows the page, the padding and the browser's clear button follow the text.
+              className="px-9"
+            />
+          </div>
+          {lengthError ? (
+            <div id={lengthErrorId} role="alert">
+              <SearchFieldError error={toFieldError(lengthError)} />
+            </div>
+          ) : null}
         </form>
 
         {content}
@@ -386,7 +444,7 @@ function AccountsList() {
             reload();
             toast.show({
               tone: "success",
-              title: t("accounts.create.created", { name: account.name }),
+              title: t("accounts.create.created", { name: isolateText(account.name) }),
             });
           }}
         />

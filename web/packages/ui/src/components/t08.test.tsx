@@ -6,6 +6,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
 import { renderWithI18n } from "../test/render";
+import { AppShell } from "./AppShell";
+import { Badge } from "./Badge";
+import { Button } from "./Button";
 import { DensityProvider } from "./DensityProvider";
 import { Drawer, DrawerContent } from "./Drawer";
 import { Monogram } from "./Monogram";
@@ -281,5 +284,87 @@ describe("DrawerContent — initial focus (review F-R2-1)", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(opener);
     });
+  });
+});
+
+describe("direction of user data in the header (T09b)", () => {
+  const arabicName = "\u0634\u0631\u0643\u0629 \u0627\u0644\u0623\u0637\u0644\u0633 (SARL)";
+
+  it("isolates company and user names, in the menu and on the triggers", async () => {
+    const user = userEvent.setup();
+    renderWithI18n(
+      <DensityProvider>
+        <CompanySwitcher
+          companies={[
+            { id: "a", name: arabicName, detail: "Commercial" },
+            { id: "b", name: "Oasis Démo SA" },
+          ]}
+          currentId="a"
+          onSelect={() => undefined}
+        />
+        <UserMenu user={{ name: arabicName, detail: "Commercial" }} />
+      </DensityProvider>,
+    );
+    const [company, person] = screen.getAllByRole("button");
+    if (!company || !person) throw new Error("two header controls expected");
+    for (const trigger of [company, person]) {
+      expect(within(trigger).getByText(arabicName).tagName).toBe("BDI");
+    }
+    company.focus();
+    await user.keyboard("{Enter}");
+    const item = screen.getByRole("menuitemradio", { name: new RegExp("SARL") });
+    expect(within(item).getByText(arabicName).tagName).toBe("BDI");
+    expect(within(item).getByText("Commercial").tagName).toBe("BDI");
+  });
+});
+
+// jsdom has no layout: these pin the classes; the browser run of T09b measured them (T09b handover).
+describe("large text, 200 % at 320 px (T09b, WCAG 1.4.4)", () => {
+  const classesOf = (element: Element | null | undefined) =>
+    (element?.getAttribute("class") ?? "").split(/\s+/);
+
+  it("lets the header controls take a second row, and the header grow", () => {
+    renderWithI18n(
+      <AppShell headerEnd={<LanguageSwitcher />}>
+        <p>Contenu</p>
+      </AppShell>,
+    );
+    const row = screen.getByRole("banner").firstElementChild;
+    expect(classesOf(row)).toEqual(
+      expect.arrayContaining(["flex-wrap", "min-h-(--alias-shell-header-height)"]),
+    );
+  });
+
+  it("lets a button wrap its text instead of leaving its container", () => {
+    renderWithI18n(<Button>Nouveau compte</Button>);
+    const classes = classesOf(screen.getByRole("button"));
+    expect(classes).toEqual(
+      expect.arrayContaining(["max-w-full", "min-h-(--alias-control-height-md)"]),
+    );
+    expect(classes).not.toContain("whitespace-nowrap");
+  });
+
+  it("wraps the text of a badge at every width, except in a table (review CR-3)", () => {
+    renderWithI18n(<Badge>Saisi dans ALIAS</Badge>);
+    const text = screen.getByText("Saisi dans ALIAS");
+    const badge = classesOf(text.parentElement);
+    expect(badge).toEqual(expect.arrayContaining(["min-h-6.5", "in-[td]:whitespace-nowrap"]));
+    expect([...badge, ...classesOf(text)]).not.toContain("whitespace-nowrap");
+    expect([...badge, ...classesOf(text)]).not.toContain("truncate");
+  });
+
+  it("scrolls the whole sheet when it is too short for its header, content and footer", () => {
+    renderWithI18n(
+      <Drawer open>
+        <DrawerContent title="Fiche" footer={<Button>Créer</Button>}>
+          <p>Contenu</p>
+        </DrawerContent>
+      </Drawer>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(classesOf(dialog)).toContain("overflow-y-auto");
+    expect(classesOf(screen.getByText("Contenu").parentElement)).toContain(
+      "min-h-(--alias-drawer-body-min-height)",
+    );
   });
 });

@@ -16,6 +16,10 @@
     "maxLength_other": "Saisissez au plus {{count}} caractères.",
     "invalid": "Cette valeur n'est pas valide.",
     "ice": "L'ICE comporte exactement 15 chiffres (0 à 9), sans espace.",
-    "countryCode": "Choisissez un pays de la liste."
+    "countryCode": "Choisissez un pays de la liste.",
+    "page": "Le numéro de page n'est pas valide.",
+    "invalidCharacters": "Cette valeur contient un caractère non autorisé, parfois invisible. Effacez-la, puis saisissez-la au clavier.",
+    "malformedBody": "Le serveur n'a pas pu lire la demande. Gardez cette page ouverte, vérifiez vos saisies, puis réessayez.",
+    "idempotencyKey": "L'identifiant de l'envoi a été refusé. Gardez cette page ouverte et réessayez : un nouvel identifiant sera utilisé."
   }
 }
