@@ -15,7 +15,7 @@
 1. **Credential binding:** confirmed, `env:ALIAS_ERP_<connection id, 32 uppercase hex>_CREDENTIAL`. The seed and the demo runbook change with it.
 2. **Company scope of an HTTP run:** the runner is scoped per request and uses the request's company; `SetForSystemActor` is not used. Record-level audit rows still carry the actor `system:connect`.
 3. **Lock or statement timeout before the run row exists:** 503, slug `sync-unavailable`, messageKey `connect.sync.unavailable`, with `Retry-After`. No run is created and the idempotency filter does not store the response. QA adds a test.
-4. **`connect.sync_run.started` in the request's unit of work:** accepted as the brief specifies. Known limit: a host crash mid-run loses this row, so the user who started the run is not recorded; the run row and committed pages' audit rows remain. Put it in the handover and to the security reviewer.
+4. **`connect.sync_run.started`** is written in the transaction that inserts the run row, before any ERP call, with the signed-in user as actor. If it cannot be written, no run starts (D-43; replaces the request's unit of work).
 5. **Names chosen by QA:** confirmed (`connect.sync_run`, the `Connect:*` configuration keys, `deadLettered` = `records_failed`, `unchanged` = `records_skipped`).
 6. **Unpinned details:** a non-UUID `connectionId` gives 400 `validation.malformed_body`, as in T05. The connection list uses the T05 default page size and sorts by display name, then id.
 7. **Wire keys are dotted snake_case (D-34)**, for example `connect.sync.already_running`. Validation errors use the list form (D-37).
