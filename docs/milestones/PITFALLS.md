@@ -37,6 +37,7 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 - Acceptance tests are written first by `qa`. Implementers never weaken them; if one conflicts with an approved design, report it and the lead decides with QA.
 - Time-dependent tests: use `TimeProvider`, or windows of 2 s or more with an elapsed-time "inconclusive" guard. No sub-second wall-clock assumptions.
 - Integration tests run against Testcontainers PostgreSQL; Docker must be up. Each reviewer and QA works in **its own worktree** (shared worktrees caused locked binaries and contaminated runs).
+- Do not run several full integration suites at once on one Windows machine: they exhaust local ports (SocketException 10048) and fail at random. Run one at a time, and always keep the names and messages of failing tests.
 
 ## Process
 - Reviewers classify findings: **must-fix** (Critical, High, Medium, and acceptance-test gaps) or **follow-up** (Low, Info, Nit). Only must-fix findings trigger a fix round; follow-ups go to the backlog.

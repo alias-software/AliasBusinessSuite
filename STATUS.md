@@ -270,6 +270,15 @@
     3. Re-run the reviews to completion in the r-t04-* worktrees.
     4. Open the T04 PR, then the owner decisions.
 
+- **26 Dec: T04 fix round 3 (461d329) pushed; draft PR #24 opened.**
+  - Implementer: 690/0; Semgrep 0 results / 0 errors. gitleaks over the branch: no leaks.
+  - **Code re-review: APPROVE WITH NITS. Security re-review: APPROVE.** No must-fix findings. QA still running.
+  - **Unstable local test runs.** Code reviewer: 114 failures, then 690/0. Security reviewer: 5 failures, later 1 (a timing guard, "inconclusive"). Fresh-clone `ci.sh`: **70 of 690 failed**.
+    - Cause in the fresh-clone log: SocketException 10048, local port exhaustion on Windows. The fixtures use `Pooling = false` and several full suites ran at once. The causes of the reviewers' failures were not captured.
+    - The CI run on #24 (51935304258) is the uncontended check. The PR stays a draft until CI is green and QA has reported.
+  - Fresh-clone `ci.sh`, other gates so far: toolchain FAIL (known Node drift); the rest PASS up to and including the Semgrep registry scan.
+  - **Backlog:** pool connections in the integration fixtures; isolate window-based timing tests; refresh model snapshots at the next migration; code FU-3 to FU-6; security FU-2 and FU-3.
+  - **T05:** QA is writing the acceptance tests first in `.claude/worktrees/m1-05`.
 - **D-35 (lead, 2026-12-26; owner asked for a faster pace with full CRM V1 scope, "i trust you"). Process changes, gates unchanged:**
   1. **Lows go to the backlog.**
      - Reviewers classify every finding as must-fix before merge (Critical/High/Medium, plus test gaps on acceptance criteria) or follow-up (Low/Info/Nit).
