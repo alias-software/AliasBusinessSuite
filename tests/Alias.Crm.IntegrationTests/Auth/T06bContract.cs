@@ -35,8 +35,9 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <item><b>Idempotency</b> (T05 endpoint filter): operation <see cref="StartOperation"/>. 201 is stored and replayed (also
 /// for a <c>failed</c> run); 409, 404, 400 and 503 are not stored. The record completes although the client disconnected.</item>
 /// <item><b>User audit:</b> one <see cref="StartedAction"/> success row per started run (actor = user, company, object type
-/// <see cref="RunObjectType"/>, object id = run id in <c>D</c> format, correlation id = the request's trace id), in the
-/// request's unit of work; none for a replay or a refused start.</item>
+/// <see cref="RunObjectType"/>, object id = run id in <c>D</c> format, correlation id = the request's trace id),
+/// committed in the transaction that inserts the run row, before any ERP call (D-43, replaces the request's unit of work). If
+/// it cannot be written there is no run. An interrupted run keeps it. None for a replay or a refused start.</item>
 /// <item><b>Sync audit</b> (T04 item 7): <see cref="AuditPortType"/> implements <see cref="IConnectAuditPort"/> with the
 /// constructor <c>(IAuditWriter)</c> over <c>AppendAsync(entry, DbTransaction, ct)</c>: actor <c>system:connect</c>, actor id
 /// null, client IP null, correlation id = sync run id, <c>email</c> and <c>phone</c> <c>Personal</c>.</item>

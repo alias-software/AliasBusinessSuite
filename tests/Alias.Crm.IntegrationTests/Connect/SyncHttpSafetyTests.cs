@@ -93,6 +93,10 @@ public sealed class SyncHttpSafetyTests
 
             Assert.Single(await s.RunsAsync(connection));
             Assert.Equal(s.Erp.Customers.Count, await s.Data.AccountCountAsync());
+
+            // The losers of the race left no start row (D-43: it commits with the run row or not at all).
+            var started = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
+            Assert.Equal(T06b.Id(run).ToString("D"), started.ObjectId);
         }
         finally
         {
@@ -198,6 +202,7 @@ public sealed class SyncHttpSafetyTests
         using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.ConnectionDisabled);
         Assert.Empty(await s.RunsAsync(connection));
         Assert.Equal(0, s.Erp.CallCount);
+        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
         await s.SetEnabledAsync(connection, true);
         Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection, key)).Run));
     }
