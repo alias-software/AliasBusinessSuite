@@ -38,6 +38,8 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 - Time-dependent tests: use `TimeProvider`, or windows of 2 s or more with an elapsed-time "inconclusive" guard. No sub-second wall-clock assumptions.
 - Integration tests run against Testcontainers PostgreSQL; Docker must be up. Each reviewer and QA works in **its own worktree** (shared worktrees caused locked binaries and contaminated runs).
 - Do not run several full integration suites at once on one Windows machine: they exhaust local ports (SocketException 10048) and fail at random. Run one at a time, and always keep the names and messages of failing tests.
+- A test that expects the host to **refuse to start** uses `CrmHost.StartRefusalAsync()`, never `Services`, `Server` or `NewClient()`: `WebApplicationFactory` can lose the real reason (`ObjectDisposedException`; CI of #32).
+- A test of a **query plan** uses its own database, thousands of rows, `ANALYZE` and default planner settings. On the shared, nearly empty table two indexes cost the same and the choice is random (CI of #33).
 
 ## Process
 - Reviewers classify findings: **must-fix** (Critical, High, Medium, and acceptance-test gaps) or **follow-up** (Low, Info, Nit). Only must-fix findings trigger a fix round; follow-ups go to the backlog.
