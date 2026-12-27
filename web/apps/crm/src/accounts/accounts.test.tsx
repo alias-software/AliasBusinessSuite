@@ -265,6 +265,17 @@ describe("accounts list", () => {
     expect(count.previousElementSibling).toBe(title);
     expect(count.hasAttribute("aria-hidden")).toBe(false);
     expect(title.parentElement?.querySelectorAll("p")).toHaveLength(1);
+
+    // The next load: the last count keeps its place, hidden from everyone.
+    const again = fake.hold({ path: "/crm/accounts" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sahara" } });
+    await waitFor(() => {
+      expect(title.nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
+    });
+    expect(title.nextElementSibling?.className).toContain("invisible");
+    expect(title.nextElementSibling?.textContent).toBe("28 comptes clients");
+    again.release();
+    expect((await screen.findByText("1 compte client")).hasAttribute("aria-hidden")).toBe(false);
   });
 
   it("AT-M1-13 error: shows an error with a support reference and retries", async () => {

@@ -8,8 +8,8 @@ export interface PageHeaderProps {
   /** One line under the title, e.g. a count (translated). */
   readonly description?: ReactNode;
   /**
-   * The description is not known yet (loading): an empty line keeps its place, so the actions below it do not move.
-   * Nothing for screen readers.
+   * The description is not known yet (loading): its place is kept, so the actions below it do not move. Pass the
+   * previous one meanwhile, as it may wrap; it is not shown, nor read by screen readers. Without it: one line.
    */
   readonly descriptionPending?: boolean;
   /** Page actions at the end side (e.g. Import, New account). */
@@ -44,12 +44,12 @@ export function PageHeader({
         <h1 className="text-2xl leading-9 font-bold tracking-tight text-fg-strong md:text-(length:--alias-page-title-size)">
           {title}
         </h1>
-        {description ? (
-          <p className="mt-0.5 text-sm text-fg-muted">{description}</p>
-        ) : descriptionPending ? (
-          <p aria-hidden="true" className="mt-0.5 text-sm">
-            {"\u00a0"}
+        {descriptionPending ? (
+          <p aria-hidden="true" className="invisible mt-0.5 text-sm">
+            {description ?? "\u00a0"}
           </p>
+        ) : description ? (
+          <p className="mt-0.5 text-sm text-fg-muted">{description}</p>
         ) : null}
       </div>
       {actions ? (

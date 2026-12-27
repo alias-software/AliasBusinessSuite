@@ -248,6 +248,9 @@ function AccountsList() {
       ? [justCreated, ...items.filter((account) => account.id !== justCreated.id)]
       : items;
   const total = state.status === "success" ? state.data.totalCount : undefined;
+  // While the next count is unknown, the last one keeps its place in the header (not shown).
+  const [lastTotal, setLastTotal] = useState(total);
+  if (total !== undefined && total !== lastTotal) setLastTotal(total);
   const pageCount = total === undefined ? 1 : Math.max(1, Math.ceil(total / defaultPageSize));
   // A page past the end (old link, accounts removed meanwhile): go to the last page instead of showing
   // "no accounts yet" (review L3). Shown as loading until the URL is replaced.
@@ -374,9 +377,9 @@ function AccountsList() {
       <PageHeader
         title={t("accounts.title")}
         description={
-          total === undefined
+          lastTotal === undefined
             ? undefined
-            : t("accounts.count", { count: total, formatted: format.number(total) })
+            : t("accounts.count", { count: lastTotal, formatted: format.number(lastTotal) })
         }
         // The line keeps its place, so "New account" does not move under the finger on a phone (E2E-1).
         descriptionPending={total === undefined}
