@@ -1,0 +1,3 @@
+# Written by run.mjs and Playwright. .auth holds live sessions of the disposable host; run.mjs deletes it.
+.auth/
+test-results/

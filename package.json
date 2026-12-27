@@ -15,6 +15,9 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "build": "pnpm -r build",
+    "e2e": "pnpm --filter @alias/e2e e2e",
+    "e2e:screens": "pnpm --filter @alias/e2e e2e:screens",
+    "e2e:clean": "pnpm --filter @alias/e2e e2e:clean",
     "i18n:check": "node web/packages/i18n/scripts/i18n-completeness.mjs"
   },
   "devDependencies": {

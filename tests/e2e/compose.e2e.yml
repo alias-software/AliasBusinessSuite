@@ -1,0 +1,22 @@
+# Changes to deploy/compose.demo.yml for the end-to-end tests (tests/e2e/run.mjs): own image names and own volumes, so
+# that a run never touches the owner's demo. run.mjs gives the project name and a free port.
+x-host: &host
+  image: alias-crm-host:e2e
+
+x-tools: &tools
+  image: alias-crm-demo-tools:e2e
+
+services:
+  secrets: *tools
+  provision-roles: *host
+  migrate: *host
+  seed: *tools
+  host: *host
+  scenario: *tools
+  show: *tools
+
+volumes:
+  data:
+    name: alias-crm-e2e_data
+  secrets:
+    name: alias-crm-e2e_secrets

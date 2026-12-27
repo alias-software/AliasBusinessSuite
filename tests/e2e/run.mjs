@@ -1,0 +1,320 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * End-to-end tests against the real host (M1 T09c). One command: starts a disposable stack, runs Playwright, always
+ * removes the stack.
+ *
+ *   pnpm e2e                         all suites: Chromium, and the main path in Firefox and WebKit
+ *   pnpm e2e --project chromium      Playwright arguments are passed on
+ *   pnpm e2e:screens                 the screenshots for approval (tests/e2e/test-results/screens)
+ *   pnpm e2e:clean                   removes what a killed run left behind
+ *
+ * The stack is the demo's (deploy/compose.demo.yml: the image, PostgreSQL 18, HTTPS on localhost) with its own project,
+ * images, volumes and port. The password is new for each run and only in the memory of this process and its child.
+ */
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..", "..");
+const results = join(here, "test-results");
+const sessions = join(here, ".auth");
+const lock = join(tmpdir(), "alias-crm-e2e.lock");
+const project = "alias-crm-e2e";
+const images = ["alias-crm-host:e2e", "alias-crm-demo-tools:e2e"];
+const browsers = ["chromium", "firefox", "webkit"];
+const playwrightCli = join(
+  dirname(createRequire(import.meta.url).resolve("@playwright/test/package.json")),
+  "cli.js",
+);
+
+let interrupted = false;
+for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
+  // The child gets the signal too and ends; this process stays to remove the stack.
+  process.on(signal, () => {
+    interrupted = true;
+  });
+}
+
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {{ env?: Record<string, string>, input?: string, capture?: boolean, quiet?: boolean }} [options]
+ * @returns {Promise<{ code: number, output: string }>}
+ */
+function run(command, args, { env = {}, input, capture = false, quiet = false } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: here,
+      env: { ...process.env, ...env },
+      stdio: [
+        input === undefined ? "ignore" : "pipe",
+        capture ? "pipe" : "inherit",
+        quiet ? "ignore" : "inherit",
+      ],
+    });
+    let output = "";
+    child.stdout?.setEncoding("utf8").on("data", (chunk) => (output += chunk));
+    child.stdin?.end(input);
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code: code ?? 1, output }));
+  });
+}
+
+/** @type {Record<string, string>} */
+const composeEnv = {};
+/** @param {string[]} args @param {Parameters<typeof run>[2]} [options] */
+const compose = (args, options = {}) =>
+  run(
+    "docker",
+    [
+      ...["compose", "--project-name", project],
+      ...[
+        "--file",
+        join(root, "deploy", "compose.demo.yml"),
+        "--file",
+        join(here, "compose.e2e.yml"),
+      ],
+      ...args,
+    ],
+    { ...options, env: composeEnv },
+  );
+
+/** @param {string} what @param {Promise<{ code: number, output: string }>} step */
+async function must(what, step) {
+  const { code, output } = await step;
+  if (interrupted) throw new Error("Interrupted.");
+  if (code !== 0) throw new Error(`${what} failed (exit code ${String(code)}).`);
+  return output;
+}
+
+/** Nothing below may reach the owner's demo: every name in the merged configuration must be ours. */
+async function checkNames() {
+  const config = JSON.parse(
+    await must(
+      "Reading the compose files",
+      compose(["--profile", "*", "config", "--format", "json"], { capture: true }),
+    ),
+  );
+  const names = [
+    config.name,
+    ...Object.values(config.volumes).map((/** @type {{ name: string }} */ v) => v.name),
+    ...Object.values(config.networks).map((/** @type {{ name: string }} */ n) => n.name),
+  ];
+  const foreign = names.filter((name) => !name.startsWith(project));
+  for (const [name, service] of Object.entries(config.services)) {
+    if (name !== "db" && !images.includes(service.image)) foreign.push(service.image);
+  }
+  if (foreign.length > 0)
+    throw new Error(`Not a name of the end-to-end tests: ${foreign.join(", ")}`);
+}
+
+async function removeStack() {
+  const down = await compose([
+    "--profile",
+    "*",
+    "--progress",
+    "quiet",
+    "down",
+    "--volumes",
+    "--timeout",
+    "5",
+  ]);
+  // Tags only; the build cache keeps the next run fast. Missing images are not an error.
+  await run("docker", ["image", "rm", "--force", ...images], { capture: true, quiet: true });
+  rmSync(sessions, { recursive: true, force: true });
+  return down.code === 0;
+}
+
+function takeLock() {
+  if (existsSync(lock)) {
+    const pid = Number(readFileSync(lock, "utf8"));
+    let alive = false;
+    try {
+      process.kill(pid, 0);
+      alive = true;
+    } catch {
+      // That run is gone.
+    }
+    if (alive)
+      throw new Error(
+        `Another end-to-end run is active on this computer (process ${String(pid)}).`,
+      );
+    rmSync(lock, { force: true });
+  }
+  writeFileSync(lock, String(process.pid), { flag: "wx" });
+}
+
+/** @returns {Promise<number>} */
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = createServer().on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => resolve(typeof address === "object" && address ? address.port : 0));
+    });
+  });
+
+/** The entries of a zip file (traces), unpacked. @param {Buffer} zip @returns {Buffer[]} */
+function unzip(zip) {
+  const entries = [];
+  let at = zip.readUInt32LE(zip.lastIndexOf("PK\x05\x06", undefined, "latin1") + 16);
+  while (zip.readUInt32LE(at) === 0x02014b50) {
+    const size = zip.readUInt32LE(at + 20);
+    const local = zip.readUInt32LE(at + 42);
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    const data = zip.subarray(start, start + size);
+    entries.push(zip.readUInt16LE(at + 10) === 0 ? data : inflateRawSync(data));
+    at += 46 + zip.readUInt16LE(at + 28) + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  return entries;
+}
+
+/**
+ * The results are kept (locally and by CI): deletes every file that contains the password or a session.
+ * @param {string[]} secrets
+ */
+function removeLeaks(secrets) {
+  const leaks = [];
+  for (const entry of readdirSync(results, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name);
+    const content = readFileSync(file);
+    const parts = file.endsWith(".zip") ? unzip(content) : [content];
+    if (parts.some((part) => secrets.some((secret) => part.includes(secret)))) {
+      rmSync(file);
+      leaks.push(relative(here, file));
+    }
+  }
+  return leaks;
+}
+
+/** @returns {string[]} cookie values of the saved sessions */
+function sessionSecrets() {
+  if (!existsSync(sessions)) return [];
+  return readdirSync(sessions).flatMap((file) =>
+    JSON.parse(readFileSync(join(sessions, file), "utf8")).cookies.map(
+      (/** @type {{ value: string }} */ cookie) => cookie.value,
+    ),
+  );
+}
+
+/** @param {string[]} args */
+async function main(args) {
+  const screens = args[0] === "--screens";
+  const playwrightArgs = screens ? args.slice(1) : args;
+  if (
+    (await run("docker", ["info", "--format", "{{.ServerVersion}}"], { capture: true })).code !== 0
+  ) {
+    throw new Error("NOT RUN: Docker is not running.");
+  }
+  takeLock();
+  /** @type {string[]} */
+  let secrets = [];
+  let code = 1;
+  let started = false;
+  try {
+    composeEnv["ALIAS_DEMO_PORT"] = String(await freePort());
+    composeEnv["ALIAS_DEMO_ERP_ATLAS"] = randomBytes(24).toString("hex");
+    composeEnv["ALIAS_DEMO_ERP_OASIS"] = randomBytes(24).toString("hex");
+    await checkNames();
+    started = true;
+    await removeStack();
+    if (args[0] === "--clean") {
+      console.log("The test stack is removed.");
+      return 0;
+    }
+
+    rmSync(results, { recursive: true, force: true });
+    mkdirSync(results);
+    // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
+    await must(
+      "Installing the browsers",
+      run(process.execPath, [playwrightCli, "install", ...browsers], {
+        env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
+      }),
+    );
+    console.log("Building the images and starting the host...");
+    await must("Building the images", compose(["--progress", "quiet", "build"]));
+    await must(
+      "Starting the host",
+      compose([
+        "--progress",
+        "quiet",
+        "up",
+        "--detach",
+        "--no-build",
+        "--wait",
+        "--wait-timeout",
+        "300",
+        "host",
+      ]),
+    );
+    await must(
+      "Adding the test data",
+      compose(
+        [
+          "exec",
+          "--no-TTY",
+          "db",
+          "sh",
+          "-c",
+          'PGPASSWORD="$(cat /run/alias/superuser-password)" exec psql --quiet --set=ON_ERROR_STOP=1 --host=127.0.0.1 --username=postgres --dbname="$POSTGRES_DB"',
+        ],
+        { input: readFileSync(join(here, "fixture.sql"), "utf8") },
+      ),
+    );
+    const password = (
+      await must(
+        "Reading the password",
+        compose(
+          ["--progress", "quiet", "run", "--rm", "--no-deps", "--no-TTY", "show", "show-password"],
+          { capture: true },
+        ),
+      )
+    ).trim();
+    secrets = [password, composeEnv["ALIAS_DEMO_ERP_ATLAS"], composeEnv["ALIAS_DEMO_ERP_OASIS"]];
+
+    const env = {
+      ALIAS_E2E_URL: `https://localhost:${composeEnv["ALIAS_DEMO_PORT"]}`,
+      ALIAS_E2E_PASSWORD: password,
+      ...(screens ? { ALIAS_E2E_SCREENS: "1" } : {}),
+    };
+    ({ code } = await run(process.execPath, [playwrightCli, "test", ...playwrightArgs], { env }));
+    if (code !== 0) {
+      const { output } = await compose(["logs", "--no-color", "host"], { capture: true });
+      writeFileSync(join(results, "host.log"), output);
+    }
+  } finally {
+    secrets.push(...sessionSecrets());
+    if (started && !(await removeStack())) {
+      console.error("The test stack could not be removed. Run: pnpm e2e:clean");
+      code = 1;
+    }
+    rmSync(lock, { force: true });
+    const leaks = existsSync(results)
+      ? removeLeaks(secrets.filter((secret) => secret.length > 0))
+      : [];
+    if (leaks.length > 0) {
+      console.error(
+        `Deleted, because they contained the password or a session:\n  ${leaks.join("\n  ")}`,
+      );
+      code = 1;
+    }
+  }
+  return interrupted ? 130 : code;
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (error) {
+  console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+}
