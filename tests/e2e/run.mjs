@@ -61,6 +61,11 @@ let secretsKnown = false;
  */
 const sessionCookie =
   /(__Host-alias\.session(?:=|\\?["']?\s*,[\s\d+|>-]*\\?["']?value\\?["']?\s*:\s*\\?["']?))[^\s;,"'\\]+/g;
+/**
+ * Any session cookie or antiforgery token of the host, also without its name: ASP.NET Core Data Protection starts every
+ * value with these characters. The saved sessions are read only after the tests, too late for the live output.
+ */
+const protectedValue = /CfDJ8[\w-]{20,}/g;
 const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 /** @param {string} text */
@@ -70,7 +75,8 @@ function redact(text) {
     secrets
       .filter((secret) => secret !== "")
       .reduce((rest, secret) => rest.replaceAll(secret, "***"), value)
-      .replace(sessionCookie, "$1***");
+      .replace(sessionCookie, "$1***")
+      .replace(protectedValue, "***");
   // A colour inside a secret (the marked difference of two texts) must not hide it: then the line loses its colours.
   const plain = text.replace(colours, "");
   const clean = replaced(plain);
@@ -222,7 +228,8 @@ async function stackSecrets(image) {
 /** @param {string} text */
 const holdsSecret = (text) =>
   secrets.some((secret) => secret !== "" && text.includes(secret)) ||
-  text.search(sessionCookie) >= 0;
+  text.search(sessionCookie) >= 0 ||
+  text.search(protectedValue) >= 0;
 
 /**
  * The stack did not start: keeps the log of all its containers, and shows which one failed and its last lines.
