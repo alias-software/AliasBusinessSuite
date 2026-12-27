@@ -11,6 +11,8 @@
  *
  * The stack is the demo's (deploy/compose.demo.yml: the image, PostgreSQL 18, HTTPS on localhost) with its own project,
  * images, volumes and port. The password is new for each run and only in the memory of this process and its child.
+ *
+ * Exit code 69: the tests could not run (no Docker, no working browser). CI reports it as "FAIL (NOT RUN)".
  */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -26,6 +28,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const results = join(here, "test-results");
 const sessions = join(here, ".auth");
+// CI uploads the results of a failed run, and only if this file is there: they were searched and held no secret.
+const scanPassed = join(results, "scan-passed");
 const lock = join(tmpdir(), "alias-crm-e2e.lock");
 const project = "alias-crm-e2e";
 const images = ["alias-crm-host:e2e", "alias-crm-demo-tools:e2e"];
@@ -34,6 +38,8 @@ const playwrightCli = join(
   dirname(createRequire(import.meta.url).resolve("@playwright/test/package.json")),
   "cli.js",
 );
+
+class NotRunError extends Error {}
 
 let interrupted = false;
 for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
@@ -133,6 +139,23 @@ async function removeStack() {
   return down.code === 0;
 }
 
+/** Starts and closes each browser. Fails when one is missing, or a system library of it (Linux). */
+async function checkBrowsers() {
+  const script = `
+    const playwright = require(process.argv[1]);
+    (async () => {
+      for (const name of process.argv.slice(2)) await (await playwright[name].launch()).close();
+    })().catch((error) => { console.error(error.message); process.exit(1); });`;
+  const library = createRequire(import.meta.url).resolve("@playwright/test");
+  const { code } = await run(process.execPath, ["--eval", script, library, ...browsers]);
+  if (interrupted) throw new Error("Interrupted.");
+  if (code !== 0) {
+    throw new NotRunError(
+      "a browser does not start. On Linux: pnpm --filter @alias/e2e exec playwright install-deps",
+    );
+  }
+}
+
 function takeLock() {
   if (existsSync(lock)) {
     const pid = Number(readFileSync(lock, "utf8"));
@@ -210,11 +233,11 @@ function sessionSecrets() {
 async function main(args) {
   const screens = args[0] === "--screens";
   const playwrightArgs = screens ? args.slice(1) : args;
-  if (
-    (await run("docker", ["info", "--format", "{{.ServerVersion}}"], { capture: true })).code !== 0
-  ) {
-    throw new Error("NOT RUN: Docker is not running.");
-  }
+  rmSync(scanPassed, { force: true });
+  const docker = await run("docker", ["info", "--format", "{{.ServerVersion}}"], {
+    capture: true,
+  }).catch(() => ({ code: 1 }));
+  if (docker.code !== 0) throw new NotRunError("Docker is not installed or not running.");
   takeLock();
   /** @type {string[]} */
   let secrets = [];
@@ -238,12 +261,14 @@ async function main(args) {
     }
     mkdirSync(results, { recursive: true });
     // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
-    await must(
-      "Installing the browsers",
-      run(process.execPath, [playwrightCli, "install", "--only-shell", ...browsers], {
-        env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
-      }),
+    const install = await run(
+      process.execPath,
+      [playwrightCli, "install", "--only-shell", ...browsers],
+      { env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" } },
     );
+    if (interrupted) throw new Error("Interrupted.");
+    if (install.code !== 0) throw new NotRunError("the browsers could not be downloaded.");
+    await checkBrowsers();
     console.log("Building the images and starting the host...");
     await must("Building the images", compose(["--progress", "quiet", "build"]));
     await must(
@@ -297,7 +322,8 @@ async function main(args) {
     }
   } finally {
     secrets.push(...sessionSecrets());
-    if (started && !(await removeStack())) {
+    // Whatever happens to the stack, the lock goes and the results are searched.
+    if (started && !(await removeStack().catch(() => false))) {
       console.error("The test stack could not be removed. Run: pnpm e2e:clean");
       code = 1;
     }
@@ -310,6 +336,8 @@ async function main(args) {
         `Deleted, because they contained the password or a session:\n  ${leaks.join("\n  ")}`,
       );
       code = 1;
+    } else if (secrets.length > 0) {
+      writeFileSync(scanPassed, "");
     }
   }
   return interrupted ? 130 : code;
@@ -318,6 +346,8 @@ async function main(args) {
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-  console.error(`ERROR: ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
+  const notRun = error instanceof NotRunError;
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`ERROR: ${notRun ? "NOT RUN: " : ""}${message}`);
+  process.exitCode = notRun ? 69 : 1;
 }

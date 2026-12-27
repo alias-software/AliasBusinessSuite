@@ -46,12 +46,14 @@ record() { GATE_NAMES+=("$1"); GATE_RESULTS+=("$2"); GATE_SECONDS+=("$3"); }
 gate() {
   local name="$1"; shift
   printf '\n==> %s\n' "$name"
-  local start=$SECONDS
-  if "$@"; then
-    record "$name" "PASS" $((SECONDS - start)); printf -- '--- PASS: %s\n' "$name"
-  else
-    record "$name" "FAIL" $((SECONDS - start)); printf -- '--- FAIL: %s\n' "$name"
-  fi
+  local start=$SECONDS rc=0 result
+  "$@" || rc=$?
+  case $rc in
+    0) result="PASS" ;;
+    69) result="FAIL (NOT RUN)" ;; # the gate itself reports that it could not run (EX_UNAVAILABLE)
+    *) result="FAIL" ;;
+  esac
+  record "$name" "$result" $((SECONDS - start)); printf -- '--- %s: %s\n' "$result" "$name"
 }
 
 not_run() {
@@ -246,6 +248,12 @@ else
     not_run "$g" "Docker engine unavailable"
   done
 fi
+
+# End to end: Playwright against the delivered image, in a disposable stack (tests/e2e/run.mjs). Last, because it is the
+# longest. The script exits with 69 when Docker or a browser is missing. No retries.
+if ! passed "pnpm install --frozen-lockfile"; then not_run "e2e (Playwright, axe)" "pnpm install failed or not run"
+elif ! have docker || ! docker info >/dev/null 2>&1; then not_run "e2e (Playwright, axe)" "Docker engine unavailable"
+else gate "e2e (Playwright, axe)" node tests/e2e/run.mjs; fi
 
 # ----------------------------------------------------------------------------------------- summary
 failed=0

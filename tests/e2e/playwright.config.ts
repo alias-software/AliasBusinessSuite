@@ -21,6 +21,8 @@ export default defineConfig({
   retries: 0,
   workers: ci ? 2 : 4,
   timeout: 60_000,
+  // In CI a hanging run ends before the job does, so that the stack is removed and the results are searched for secrets.
+  globalTimeout: ci ? 15 * 60_000 : 0,
   expect: { timeout: 10_000 },
   // No HTML report: it stores the arguments of each step, the password included.
   reporter: [["list"]],
