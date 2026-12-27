@@ -415,8 +415,10 @@
         - Proposal, not decided: a separate parallel job for `e2e`, about 5 to 6 minutes less per CI run (estimate).
         - 54 screenshots for the owner in the worktree `m1-09c`, `tests/e2e/test-results/screens/` (not committed), to be redone after T09d.
       - **T09d** (3ef67ff, not pushed): the three defects are fixed and the fake server is aligned. Lead run: format, lint, typecheck and build pass, 950 web tests pass; gitleaks clean. Code review APPROVE WITH NITS. It confirmed a defect that existed before: **F-1 (Medium), keyboard focus is lost at every page change of the list.** Accepted: F-3 (Low), F-5, F-7.
-        - Fix round 1 done (F-1, F-2, F-4, F-6, and three similar focus cases). Re-review at c28be21: APPROVE WITH NITS, F-1 closed. Lead run at c28be21: format, lint, typecheck and build pass, **963 web tests pass**, gitleaks clean. **PR #34 open** (ec2d4f4, documentation only after c28be21), CI running.
+        - Fix round 1 done (F-1, F-2, F-4, F-6, and three similar focus cases). Re-review at c28be21: APPROVE WITH NITS, F-1 closed. Lead run at c28be21: format, lint, typecheck and build pass, **963 web tests pass**, gitleaks clean. **#34 merged (eda93b2)**, CI green, tree of `main` identical to the reviewed branch.
         - Backlog: R3-1 (Low, focus lost when the opener of a sheet is hidden), R3-2 to R3-4, in the T09d handover. New Arabic sentence `accounts.empty.text` for the native review.
+      - **#22 (Dependabot, npm group): lead decision, not merged.** Checks fail; it mixes small updates with majors (TypeScript 7, jsdom 31). To be split after M1.
+      - **Housekeeping:** Control Room updated; 16 merged worktrees removed, all branches kept.
       - **Order of the PRs:** T09d first; the demo package from 2026-12-29; then T09c, with the expected-failure mark removed.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
