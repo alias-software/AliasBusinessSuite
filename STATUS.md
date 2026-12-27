@@ -420,7 +420,13 @@
       - **#22 (Dependabot, npm group): lead decision, not merged.** Checks fail; it mixes small updates with majors (TypeScript 7, jsdom 31). To be split after M1.
       - **Housekeeping:** Control Room updated; 16 merged worktrees removed, all branches kept.
       - **T09c on the new `main`:** demo branch (b7b7d79) and `m1/09c-e2e` (cbe9e74) rebased on eda93b2; the expected-failure mark of E2E-1 is removed. Lead run of `pnpm e2e` on Windows: **62 passed, 0 failed**, 2.8 min.
-        - Reviews: security **APPROVE WITH NITS** (4 Low; no path found for a usable secret into the public report of a failed run). Code **CHANGES REQUIRED**: CR-19 (Medium), the company isolation test would miss a leak that shows only for a moment during the switch. The product prevents it today. Fix round 1 given to `qa`.
+        - Reviews: security **APPROVE WITH NITS** (4 Low; no path found for a usable secret into the public report of a failed run). Code **CHANGES REQUIRED**: CR-19 (Medium), the company isolation test would miss a leak that shows only for a moment during the switch. The product prevents it today.
+        - **Fix round 1 done** (01f53e1): CR-19 closed and proven with two temporary product changes (a leak of 30 ms, a late answer): the new test fails, the old one passed. Re-review found CR-28 (Medium): the new test counted accounts that other tests create in parallel. Fixed by the lead (f4d1c25): repeated twice 20 of 20, full run **64 of 64**. Independent check asked.
+        - **All 20 gates on this branch (lead, Windows, 2026-12-27):** `ci.sh` at 01f53e1 passed 15 of 20. The other five come from this computer, not from the code:
+          - toolchain: Node.js on the PC is 24.22.3, the pin is 24.14.0 (GitHub uses the pin). The PC now has the .NET runtime 10.0.16.
+          - gitleaks, Trivy (2) and SBOM do not work in a linked worktree. Run at f4d1c25 in a fresh clone: both Trivy gates and SBOM pass; gitleaks is clean for the branch. With all local refs it reports the two known commits of `backup/m1-04-pre-rewrite`, which is not on GitHub.
+          - .NET: 1502 passed, 0 failed, 4 skipped; web: 963 passed.
+        - Not proven yet: the workflow on GitHub, and round 1 of the suite on Linux.
         - **Lead decision (REVIEW-GATES):** `continue-on-error` is allowed on the browser installation step only, because the `e2e` gate itself fails when a browser is missing.
         - GitHub already requires approval for the workflow runs of all external contributors (read with the API on 2026-12-27).
       - **Demo branch, full .NET suite** (lead, b7b7d79 on eda93b2): 1506 tests, 1502 passed, 0 failed, 4 skipped on Windows (3 file links, 1 Unix file modes; they must run on Linux CI); format clean. To be repeated with 10.0.16.
