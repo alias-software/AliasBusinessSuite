@@ -276,7 +276,7 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 | `mcr.microsoft.com/dotnet/sdk:10.0.404-noble` | `sha256:cf3f65c8…32eff` | 2026-12-03 | MIT; Ubuntu packages | build only | same SDK as `global.json` |
 | `node:24.14.0-alpine3.23` | `sha256:7fddd9dd…df114` | 2026-02-24 | MIT; Alpine packages | build only | same Node.js as `.node-version`; pnpm 12.8.1 from npm |
 
-- The demo's database is the `postgres` image of §7.6, same digest.
+- The demo's database is the `postgres` image of §7.6, same digest. Trivy 0.76.2 on 2026-12-26: 1 CRITICAL and 70 HIGH (open, no exception). The CRITICAL and 29 HIGH are in `gosu`, which the demo does not run; the others are in system libraries. A new digest also changes the integration tests.
 - **Known vulnerabilities (open):** 9 HIGH in the shipped image, 8 in the .NET runtime 10.0.15 and 1 in glibc, all fixed in `10.0.16-noble-chiseled-extra` (`sha256:d423e62c…a400a8`). That image was built on 2026-12-15, so the two-week rule allows it from 2026-12-29. Not accepted as an exception; details in the T09a2 handover.
 - **Licences (open):** the Ubuntu packages of the runtime image (glibc, GCC runtime libraries and others) carry GPL and LGPL licences, which the policy in `trivy.yaml` refuses. That policy was written for application dependencies. The owner decides before an image is given to a customer.
 - When the SDK or Node.js pin changes, change these images too. Dependabot does not cover them.

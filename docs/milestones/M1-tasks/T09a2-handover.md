@@ -5,8 +5,8 @@
 - Runbook for the owner: [DEMO.md](../../runbooks/DEMO.md).
 
 ## Open points for the lead
-1. **gitleaks fails on this branch until its history is rewritten.** Commit `d4cd9e3` contains a constant with the characters allowed in the demo password. The rule `generic-api-key` reports it. It is not a secret. The file is fixed at the branch tip, but the gate scans the history, and amend and rebase were not allowed in this task. The branch was never pushed: squash it or reword from that commit before the first push.
-2. **9 HIGH vulnerabilities in the image** (below). The fix is ready but too young for the two-week rule until 2026-12-29.
+1. **Merge condition of the PR:** move the runtime image to the 10.0.16 digest named under "Trivy", on or after 2026-12-29, then build, scan and run the demo again.
+2. **9 HIGH vulnerabilities in the image** (below). The fix is point 1; until 2026-12-29 it is too young for the two-week rule.
 3. **The licence policy refuses the base image's Ubuntu packages** (below). An owner decision before an image goes to a customer.
 
 ## What was built
@@ -25,7 +25,7 @@
 - **`sync` and `audit`** were added because M1 §8 needs both and neither has a screen. They use the public API with a demo user.
 
 ## Results
-Windows 11, Docker 29.9.3, Compose 5.7.1. The final run used a clean `git clone` of `e0f67ce` and a build without cache. After it, one constant was renamed (open point 1) and this file and a runbook line were written; the images were not built again.
+Windows 11, Docker 29.9.3, Compose 5.7.1. The final run used a clean `git clone` of `e0f67ce` and a build without cache. For the changes after it, see "Review round 1".
 
 | Check | Result |
 |---|---|
@@ -34,7 +34,7 @@ Windows 11, Docker 29.9.3, Compose 5.7.1. The final run used a clean `git clone`
 | Image | 253 MB unpacked, 77 MB compressed; account 1654:1654 |
 | ICU | Works in the container: a code sent decomposed (7 characters) was stored composed (6), and the same code composed got 409. `InvariantGlobalization` is not set |
 | Files in all layers | no map, pdb, `.env`, key, seeder, demo tool or test file |
-| Write attempt as the host account, **without** the read-only setting | refused for every folder and all 37 files. The first version failed this check: `WORKDIR` had given the application folder to the host account. Fixed in `2f945b4` |
+| Write attempt as the host account, **without** the read-only setting | refused for every folder and all 37 files. The first version failed this check: `WORKDIR` had given the application folder to the host account. Fixed |
 | Scenario through the API, certificate verified | sign-in 204, lists 42 and 2, create 201, sync 12 created then 0, other company 403, read-only create 403, audit events present, sign-out 204, then 401 |
 | Browser sign-in and list | Chromium, Firefox and WebKit: 25 rows, no page error. All three refuse the certificate unless told to continue |
 | `localhost` with a port on `127.0.0.1` only | works in curl, Node.js and the three browsers; first page in 0.2 to 0.6 s |
@@ -48,7 +48,7 @@ Windows 11, Docker 29.9.3, Compose 5.7.1. The final run used a clean `git clone`
 | Unit tests of the generator | 5 passed, 1 skipped on Windows (file modes; must run on Linux CI). The modes were checked in the volume |
 | Architecture tests, locked restore, Release build, format | 19 passed; exit 0; 0 warnings; exit 0 |
 | Semgrep: C#, secrets, Dockerfile, compose and ALIAS rules on the new files | 0 findings |
-| gitleaks | **1 finding on this branch**, see open point 1. The current files are clean |
+| gitleaks | one false finding in the first version (the characters allowed in the demo password). Renamed, and the lead squashed the history: clean |
 
 Everything was stopped and removed after the checks, including the built images. The Docker build cache was left, because other projects share it.
 
@@ -65,8 +65,31 @@ Everything was stopped and removed after the checks, including the built images.
 - **PostgreSQL image:** the CRITICAL and 29 of the HIGH are in `gosu`, which does not run here because the container starts as the database account. The others are in system libraries. Changing the digest also changes the integration tests, so I left it.
 - **Licences:** GPL or LGPL in `base-files`, `ca-certificates`, `gcc-14-base`, `libc6`, `libicu74`, `libssl3t64`, and unknown licences in `tzdata`. These are normal parts of a Linux base image, but `trivy.yaml` refuses them.
 
+## Review round 1 (2026-12-27)
+| Point | Change and evidence |
+|---|---|
+| CR-1, L-1 | Both scripts pass `--project-name alias-crm-demo`; the two volumes have fixed names. With `COMPOSE_PROJECT_NAME` set, and with a settings file read like `.env` (`COMPOSE_ENV_FILES`), plain `docker compose` used the other name and the scripts did not. Two volumes carrying the labels of the other project survived a reset by each script |
+| CR-2 | `sync` returns 1 when the read-only user is not refused (and starts nothing more) or when the run did not succeed (and prints `errorSummary`) |
+| CR-3, CR-6, CR-11, CR-12, CR-13 | Runbook. The audit is shown before and after the sync |
+| CR-4 | Ctrl+C during `start` stops everything. Tested in Windows PowerShell 5.1 and PowerShell 7 with real console events after 4 and 8 s, and in Git Bash with SIGINT to the process group after 1, 4 and 8 s: 0 containers left each time. A first start interrupted during the build or the database creation was not tested; the runbook covers it |
+| CR-5 | "Everything was stopped" is printed only when `down` succeeded; tested with a `docker` command that fails on purpose |
+| CR-7 | A failed certificate export leaves the earlier file unchanged; tested in both scripts |
+| CR-8 | A message instead of a stack trace for a timeout or an unexpected answer. Timeout 6 minutes: a sync may take 5 |
+| CR-9, CR-10 | New tests: partial folder with a `.new` file, certificate that does not match its key, credential variables of the compose file against the seeder |
+| CR-14, L-4 | This file and DEPENDENCIES.md §7.14 |
+| L-2 | Runbook: Docker Engine 28 or later on Linux. Docker's documentation says that before 28.0.0, computers on the same network segment can reach ports published on localhost |
+
+Checks: demo tests 15 passed, 1 skipped (file modes, Linux only); Release build 0 warnings; format clean; both scripts parse. Demo run with start, audit, sync twice, stop, status and reset. The images were not scanned again (same base images). The demo is stopped and reset.
+
+### Backlog
+- **L-3:** build the image in CI from a clean checkout and compare its files with an expected list.
+- **L-4:** CI gate for the image (proposal 1).
+- **L-5:** pin pnpm in the image by hash.
+- **L-6:** keep the mock ERP adapter out of the image given to customers.
+- **CR-15:** see the code review.
+
 ## Not checked
-- Linux and macOS as the computer that runs the demo, Safari, and ARM processors. The scripts ran in Git Bash and Windows PowerShell 5.1, not in PowerShell 7.
+- Linux and macOS as the computer that runs the demo, Safari, and ARM processors. The full runs used Git Bash and Windows PowerShell 5.1; in PowerShell 7 only `status` and Ctrl+C during `start` were run.
 - A first start that downloads the base images. The disk space in the runbook (5 GB) is an estimate.
 - Access from another computer: tested only from this PC, against its other addresses.
 - The optional trust step: the certificate export and its name were checked, the import into Windows was not run.
