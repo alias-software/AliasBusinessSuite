@@ -15,6 +15,12 @@ import { expect, session, test, viewports, type Width } from "../support/test.ts
 const { accounts } = texts.fr.crm;
 const notFound = "the server responded with a status of 404 ()";
 
+/** The list of Oasis is complete. No count: other tests create accounts there at the same time. */
+async function oasisListLoaded(page: Page): Promise<void> {
+  for (const name of oasisNames) await expect(accountLink(page, name)).toBeVisible();
+  await expect(page.getByRole("main").locator('[aria-busy="true"]')).toHaveCount(0);
+}
+
 interface Observer {
   /** The names shown while the header named Oasis, even for one moment. */
   leaked(): Promise<readonly string[]>;
@@ -179,7 +185,7 @@ for (const width of sizes) {
         await test.step("with the full list of Atlas on the screen", async () => {
           const companies = companiesAsked(page);
           await switchCompany(page, "fr", atlas.name, oasis.name);
-          await expect(accountLinks(page)).toHaveCount(2);
+          await oasisListLoaded(page);
           expect(await observer.leaked(), "accounts of Atlas shown in Oasis").toEqual([]);
           expect([...companies]).toEqual([oasis.id]);
         });
@@ -205,14 +211,13 @@ for (const width of sizes) {
           });
           const companies = companiesAsked(page);
           await switchCompany(page, "fr", atlas.name, oasis.name);
-          await expect(accountLinks(page)).toHaveCount(2);
+          await oasisListLoaded(page);
           // The answer for Atlas arrives now, after the one for Oasis.
           await late.fulfill({ response });
           await page.getByRole("searchbox", { name: accounts.search.label }).fill("Draa");
           await expect(accountLinks(page)).toHaveText(["Draa Services (démo)"]);
           await page.getByRole("searchbox", { name: accounts.search.label }).clear();
-          await expect(accountLinks(page)).toHaveCount(2);
-          for (const name of oasisNames) await expect(accountLink(page, name)).toBeVisible();
+          await oasisListLoaded(page);
           expect(await observer.leaked(), "accounts of Atlas shown in Oasis").toEqual([]);
           expect([...companies]).toEqual([oasis.id]);
           expect(held).toHaveLength(1);
