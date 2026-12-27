@@ -101,7 +101,10 @@ async function must(what, step) {
   return output;
 }
 
-/** Nothing below may reach the owner's demo: every name in the merged configuration must be ours. */
+/**
+ * Nothing below may reach the owner's demo: every name in the merged configuration must be ours.
+ * @returns {Promise<string>} the image of the database
+ */
 async function checkNames() {
   const config = JSON.parse(
     await must(
@@ -120,6 +123,85 @@ async function checkNames() {
   }
   if (foreign.length > 0)
     throw new Error(`Not a name of the end-to-end tests: ${foreign.join(", ")}`);
+  return config.services.db.image;
+}
+
+/**
+ * Every secret that the stack generated for itself (tools/Alias.DemoSetup/DemoSecrets.cs), only to search the results
+ * for them. The database image is used because it has a shell tool that reads files; the others have none.
+ * @param {string} image @returns {Promise<string[]>}
+ */
+async function stackSecrets(image) {
+  const volume = `${project}_secrets`;
+  // Otherwise "docker run" would create it.
+  await must(
+    "Finding the secrets",
+    run("docker", ["volume", "inspect", volume], { capture: true, quiet: true }),
+  );
+  // grep, not cat: the files have no newline at the end.
+  const text = await must(
+    "Reading the secrets",
+    run(
+      "docker",
+      [
+        ...["run", "--rm", "--log-driver", "none", "--network", "none", "--read-only"],
+        ...["--cap-drop", "ALL", "--security-opt", "no-new-privileges:true"],
+        ...["--user", "1654:1654", "--volume", `${volume}:/secrets:ro`, "--entrypoint", "grep"],
+        ...[image, "-rh", "", "/secrets"],
+      ],
+      { capture: true },
+    ),
+  );
+  const tokens = new Set(text.match(/(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/g));
+  const typed = text.match(/(?<![\w-])[A-Za-z2-9]{5}(?:-[A-Za-z2-9]{5}){3}(?![\w-])/g) ?? [];
+  const key =
+    /-----BEGIN PRIVATE KEY-----\s+([^-]+?)\s+-----END/.exec(text)?.[1]?.split(/\s+/) ?? [];
+  // Four database passwords, the shared password, the key of the certificate. Anything else: the format has changed, and
+  // a search with an incomplete list would prove nothing.
+  if (tokens.size !== 4 || typed.length !== 1 || key.length === 0)
+    throw new Error("The secrets of the stack do not have the expected format.");
+  return [...tokens, ...typed, ...key];
+}
+
+/**
+ * The stack did not start: keeps the log of all its containers, and shows which one failed and its last lines.
+ * @param {string[]} secrets
+ */
+async function explainFailedStart(secrets) {
+  const { output } = await compose(["ps", "--all", "--format", "json"], { capture: true });
+  const failed = output
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line))
+    .filter(
+      ({ Service, State, ExitCode, Health }) =>
+        State !== "created" &&
+        (ExitCode !== 0 ||
+          (Health !== "" && Health !== "healthy") ||
+          (State !== "running" && ["db", "host"].includes(Service))),
+    );
+  for (const { Service, State, ExitCode, Health } of failed) {
+    console.error(
+      `Did not start: ${Service} (${State}, exit code ${String(ExitCode)}${Health ? `, ${Health}` : ""})`,
+    );
+  }
+  if (secrets.length === 0) {
+    console.error("The logs are not kept: without the list of secrets they cannot be searched.");
+    return;
+  }
+  const all = await compose(["logs", "--no-color"], { capture: true });
+  // Deleted at the end if it holds a secret, like every other result.
+  writeFileSync(join(results, "host.log"), all.output);
+  for (const { Service } of failed) {
+    const { output: tail } = await compose(["logs", "--no-color", "--tail", "60", Service], {
+      capture: true,
+    });
+    console.error(
+      secrets.some((secret) => tail.includes(secret))
+        ? `The log of ${Service} is not shown: it contains a secret.`
+        : tail,
+    );
+  }
 }
 
 async function removeStack() {
@@ -249,7 +331,8 @@ async function main(args) {
     composeEnv["ALIAS_DEMO_PORT"] = String(await freePort());
     composeEnv["ALIAS_DEMO_ERP_ATLAS"] = randomBytes(24).toString("hex");
     composeEnv["ALIAS_DEMO_ERP_OASIS"] = randomBytes(24).toString("hex");
-    await checkNames();
+    const databaseImage = await checkNames();
+    const erpSecrets = [composeEnv["ALIAS_DEMO_ERP_ATLAS"], composeEnv["ALIAS_DEMO_ERP_OASIS"]];
     started = true;
     await removeStack();
     if (args[0] === "--clean") {
@@ -273,20 +356,23 @@ async function main(args) {
     await checkBrowsers();
     console.log("Building the images and starting the host...");
     await must("Building the images", compose(["--progress", "quiet", "build"]));
-    await must(
-      "Starting the host",
-      compose([
-        "--progress",
-        "quiet",
-        "up",
-        "--detach",
-        "--no-build",
-        "--wait",
-        "--wait-timeout",
-        "300",
-        "host",
-      ]),
-    );
+    const up = await compose([
+      ...["--progress", "quiet", "up", "--detach", "--no-build"],
+      ...["--wait", "--wait-timeout", "300", "host"],
+    ]);
+    if (interrupted) throw new Error("Interrupted.");
+    try {
+      secrets = [...erpSecrets, ...(await stackSecrets(databaseImage))];
+    } catch (error) {
+      if (up.code === 0) throw error;
+      console.error(error instanceof Error ? error.message : String(error));
+    }
+    if (up.code !== 0) {
+      await explainFailedStart(secrets).catch((/** @type {unknown} */ error) => {
+        console.error(`The logs could not be read: ${String(error)}`);
+      });
+      throw new Error(`Starting the host failed (exit code ${String(up.code)}).`);
+    }
     await must(
       "Adding the test data",
       compose(
@@ -310,7 +396,7 @@ async function main(args) {
         ),
       )
     ).trim();
-    secrets = [password, composeEnv["ALIAS_DEMO_ERP_ATLAS"], composeEnv["ALIAS_DEMO_ERP_OASIS"]];
+    if (!secrets.includes(password)) secrets.push(password);
 
     const env = {
       ALIAS_E2E_URL: `https://localhost:${composeEnv["ALIAS_DEMO_PORT"]}`,
