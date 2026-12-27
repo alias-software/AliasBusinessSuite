@@ -280,3 +280,16 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 - **Known vulnerabilities:** none HIGH or CRITICAL in the shipped image on 2026-12-29 (27 MEDIUM). The 9 HIGH of the first version (8 in the .NET runtime 10.0.15, 1 in glibc) were closed by `10.0.16-noble-chiseled-extra`.
 - **Licences (open):** the Ubuntu packages of the runtime image (glibc, GCC runtime libraries and others) carry GPL and LGPL licences, which the policy in `trivy.yaml` refuses. That policy was written for application dependencies. The owner decides before an image is given to a customer.
 - When the SDK or Node.js pin changes, change these images too. Dependabot does not cover them.
+
+### 7.15 T09c — end-to-end tests (2026-12-27, branch `m1/09c-e2e`)
+
+Test tools only (`tests/e2e`), never part of the product or its image. Licences read from the npm registry and from the installed packages.
+
+| Package | Version | Published | License | Purpose |
+|---|---|---|---|---|
+| `@playwright/test` | 1.65.2 | 2026-12-01 | Apache-2.0 | end-to-end tests; brings `playwright` and `playwright-core` 1.65.2 (Apache-2.0, same day). 1.66.1 is from 2026-12-17, too young |
+| `@axe-core/playwright` | 4.14.0 | 2026-10-15 | MPL-2.0 (development only) | accessibility checks with the `axe-core` 4.14.0 of the unit tests. 4.14.1 would add a second `axe-core` |
+
+- The lock file gains these four packages and nothing else. None runs an install script.
+- **Browsers:** Playwright 1.65.2 fixes the builds: Chromium 159.0.8154.6 (headless shell), Firefox 159.0, WebKit 27.2. `run.mjs` downloads them from Playwright's server. They are not in the lock file, and no gate scans them.
+- When Playwright is updated, the browsers change with it. Update `@axe-core/playwright` and `axe-core` together.

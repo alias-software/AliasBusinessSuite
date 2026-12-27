@@ -237,7 +237,7 @@ async function main(args) {
     // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
     await must(
       "Installing the browsers",
-      run(process.execPath, [playwrightCli, "install", ...browsers], {
+      run(process.execPath, [playwrightCli, "install", "--only-shell", ...browsers], {
         env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
       }),
     );

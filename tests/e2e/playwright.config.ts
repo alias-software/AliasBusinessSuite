@@ -43,7 +43,12 @@ export default defineConfig({
             name: "screens",
             dependencies: ["sessions"],
             testMatch: "**/screens.spec.ts",
-            use: { ...devices["Desktop Chrome"], ...desktop },
+            use: {
+              ...devices["Desktop Chrome"],
+              ...desktop,
+              // With scrollbars, like a real desktop browser: the page keeps their space free (T09b).
+              launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+            },
           },
         ]
       : [

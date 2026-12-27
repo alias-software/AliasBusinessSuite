@@ -8,7 +8,7 @@ import {
   mePath,
 } from "../support/crm.ts";
 import type { Page } from "@playwright/test";
-import { switchLanguage, texts, type Locale } from "../support/i18n.ts";
+import { switchLanguage as chooseLanguage, texts, type Locale } from "../support/i18n.ts";
 import { expect, session, test, viewports, type Width } from "../support/test.ts";
 
 // `pnpm e2e:screens`: pictures for the owner's approval, synthetic data only. Not part of the gate.
@@ -34,8 +34,17 @@ for (const [locale, width] of cases) {
     });
   };
 
+  /** Without the focus mark that the language menu leaves on its button. */
+  const switchLanguage = async (page: Page, from: Locale, to: Locale) => {
+    await chooseLanguage(page, from, to);
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+  };
+
   test.describe(where, () => {
-    test.use({ viewport: viewports[width] });
+    // As on a phone: the scrollbar lies over the page and takes no space.
+    test.use({ viewport: viewports[width], isMobile: width === 390, hasTouch: width === 390 });
 
     test(`sign-in ${where}`, async ({ page, watch }) => {
       watch.expectFailedRequest(mePath, "the server responded with a status of 401 ()");
@@ -58,7 +67,7 @@ for (const [locale, width] of cases) {
         await shoot(page, "3-company-menu");
         await page.keyboard.press("Escape");
         await accountLink(page, "Babouche Géante Cuir (démo)").click();
-        await expect(page.getByRole("dialog").getByText("ATL-020")).toBeVisible();
+        await expect(page.getByRole("dialog").getByText("ATL-020", { exact: true })).toBeVisible();
         await shoot(page, "4-record");
         await page.keyboard.press("Escape");
         await createLink(page, locale).click();
