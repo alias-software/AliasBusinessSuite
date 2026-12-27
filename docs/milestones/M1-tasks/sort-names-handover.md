@@ -1,6 +1,6 @@
 # Handover: the account list is in alphabetical order
 
-Branch `m1/sort-names`, rebased by the lead onto `main` 05844fd (with #31).
+Branch `m1/sort-names`, rebased by the lead onto `main` 494e742 (with #31 and #32).
 
 ## The rule
 
@@ -60,7 +60,7 @@ Branch `m1/sort-names`, rebased by the lead onto `main` 05844fd (with #31).
 
 ## The lookups by code and by id
 
-Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157), fixed on 2026-12-27 in bbde34d.
+Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157), fixed on 2026-12-27 in edc8cae.
 
 **The defect.** For a company that is missing from the statistics of `crm.accounts`, PostgreSQL expects one row. Every index that starts with `company_id` then costs about the same, and PostgreSQL could read the whole company to find one code or one id. This is the case during the first ERP sync or import of a new company, until the next `ANALYZE`. By default autovacuum starts one after changes to 50 rows plus 10 % of the table. The answers were right; only the time was wrong.
 
@@ -105,6 +105,7 @@ PostgreSQL 18.6, disposable containers, autovacuum off. The figures by code are 
 - **The `UPDATE` that EF sends for a changed account is not covered.** It filters on `id` and `company_id`, and an `UPDATE` has no order to ask for. For a new company of 180,000 accounts (1 analysed) it read 2,790 pages in 31 ms, and 3,914 pages in 24 ms with a later index on `(company_id)`. It runs only when an existing account changes before the next `ANALYZE`. After a large first import, `ANALYZE crm.accounts;` as `alias_migrator` or the administrator removes this cost.
 - Each lookup sends two more short commands to the database.
 - The setting is restored by `RESET`. After an error, the rollback or the connection pool restores it. The pool does so because Npgsql resets a connection that it takes back; do not set `No Reset On Close`.
+- Do not use Npgsql multiplexing or a pooler in transaction mode (PgBouncer) either: the three commands could reach different sessions. Answers would stay correct; only the speed protection would be lost (LK-1).
 - If the code index is missing or invalid, PostgreSQL sorts after all: the answer is right, but slow.
 - Other tables with several indexes that start with `company_id` can have the same defect. They were not examined.
 
@@ -134,16 +135,18 @@ PostgreSQL 18.6, disposable containers, autovacuum off. The figures by code are 
 
 Not run: the full suite (left to the lead), `scripts/ci.sh`, gitleaks, Trivy, web tests (no change in `web/`). Not tested: a real ICU upgrade, `pg_upgrade`, dump and restore, the check of the database collation.
 
-### Fix of the slow lookups (2026-12-27, code at bbde34d)
+### Fix of the slow lookups (2026-12-27, code at edc8cae)
 
 - **`AccountLookupPlanTests`:** two companies of 15,000 and 1,000 accounts, created after `ANALYZE`, with autovacuum off for the table. It goes through the API and the ERP port in five index layouts, then replays the commands that the application sent and allows 20 pages per lookup. It also checks the answers for two companies of the same user, and that the ERP transaction has its sort setting back.
-- **On the old form it failed** (d1068f5): 320 to 400 pages by code in three layouts, 320 to 322 by id in two.
+- **On the old form it failed** (058b337): 320 to 400 pages by code in three layouts, 320 to 322 by id in two.
 - 27 targeted integration classes (accounts, sync, company scope, migrations, plans): 263 passed of 263. `Alias.Crm.Tests` 246 of 246, `Alias.Architecture.Tests` 19 of 19.
 - Release build: 0 warnings, 0 errors. `dotnet format --verify-no-changes`: exit 0. Semgrep (`p/csharp`, `alias.yml`) on `src/crm` and the Database tests: 0 findings.
 - Not run: the full suite, `scripts/ci.sh`, gitleaks, Trivy.
 
 ## Review
 Code review at 9afac0b, with the security points: **APPROVE WITH NITS**, no defect in code, migration or tests. SN-1 (operator notes) and SN-3 (commit ids) are corrected above. SN-2 (Info): in the pinned image the `en_US` test case probably sorts by bytes like the C one; the C and Turkish cases prove the independence from the locale.
+
+**Re-review of the slow-lookup fix at f830fa0: APPROVE WITH NITS**, nothing to fix before merge. The two constant commands in `AccountLookups` are a lead decision (2026-12-27), limited to that class. Backlog: LK-2 (Low), a test for an error or a cancellation between `SET` and `RESET`; LK-3 (Info), measure the extra round trips before a large import over a remote database.
 
 ## Limits
 
