@@ -291,5 +291,5 @@ Test tools only (`tests/e2e`), never part of the product or its image. Licences 
 | `@axe-core/playwright` | 4.14.0 | 2026-10-15 | MPL-2.0 (development only) | accessibility checks with the `axe-core` 4.14.0 of the unit tests. 4.14.1 would add a second `axe-core` |
 
 - The lock file gains these four packages and nothing else. None runs an install script.
-- **Browsers:** Playwright 1.65.2 fixes the builds: Chromium 159.0.8154.6 (headless shell), Firefox 159.0, WebKit 27.2. `run.mjs` downloads them from Playwright's server. They are not in the lock file, and no gate scans them.
+- **Browsers:** Playwright 1.65.2 fixes the builds: Chromium 159.0.8154.6 (headless shell), Firefox 159.0, WebKit 27.2. `run.mjs` downloads them from Playwright's server. They are not in the lock file, and no gate scans them. Playwright does not check a hash of the download: the only protection is HTTPS. A known risk, accepted in the review of T09c (L-4).
 - When Playwright is updated, the browsers change with it. Update `@axe-core/playwright` and `axe-core` together.
