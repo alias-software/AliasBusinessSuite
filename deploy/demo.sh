@@ -67,6 +67,7 @@ usage() { echo "Usage: bash deploy/demo.sh start|stop|status|password|sync|audit
 [ $# -eq 1 ] || usage
 case "$1" in start | stop | status | password | sync | audit | certificate | reset) ;; *) usage ;; esac
 [[ "$ALIAS_DEMO_PORT" =~ ^[0-9]{1,5}$ ]] || fail "ALIAS_DEMO_PORT must be a port number."
+command -v docker >/dev/null || fail "Docker is not installed."
 docker info >/dev/null 2>&1 || fail "Docker is not running. Start Docker Desktop and try again."
 
 case "$1" in

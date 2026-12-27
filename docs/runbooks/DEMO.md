@@ -67,7 +67,7 @@ The app always opens in French, whatever the language of your browser. After you
 5. **No access to the other company.** As `sales.manager`, open an account and copy its address. Sign out, sign in as `oasis.rep` and open that address: *Compte introuvable*. The app does not reveal that the account exists elsewhere.
 6. **Audit trail.** It has no screen yet. In PowerShell, type `.\deploy\demo.ps1 audit` for the last 20 events: who did what, when, and with what result. The times are in UTC. Your account from step 2 is there, as `crm.account.created` by `sales.manager`.
 7. **ERP sync.** It has no screen yet either. Type `.\deploy\demo.ps1 sync`. A read-only user tries first and is refused. Then the administrator runs the sync: 12 accounts are created. Run it a second time: 0 are created, so nothing is duplicated. Reload the list to see the new accounts.
-8. **Audit trail again.** Type `.\deploy\demo.ps1 audit` once more. The refused attempt is there as `denied`, and the accounts created by the sync are there as `system:connect`. They push older events, such as yours, out of the last 20.
+8. **Audit trail again.** Type `.\deploy\demo.ps1 audit` once more. The refused attempt is there as `denied`, and the accounts created by the sync are there as `system:connect`. Older events, such as yours, may no longer be among the last 20.
 9. **Arabic.** Change the language at the top of the page. The whole layout turns from right to left.
 
 **Then stop the demo.**

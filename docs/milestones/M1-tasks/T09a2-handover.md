@@ -86,7 +86,9 @@ Checks: demo tests 15 passed, 1 skipped (file modes, Linux only); Release build 
 - **L-4:** CI gate for the image (proposal 1).
 - **L-5:** pin pnpm in the image by hash.
 - **L-6:** keep the mock ERP adapter out of the image given to customers.
-- **CR-15:** see the code review.
+- **CR-15 (Nit, accepted):** a wrong command exits 2 in bash and 1 in PowerShell. The other half, the message when Docker is not installed, is fixed.
+- **CR-16 (Nit):** the timeout test proves the message, not the 6-minute value.
+- **Re-review of round 1 (cb3818c): APPROVE WITH NITS.** Semgrep 0 findings and gitleaks clean (lead).
 
 ## Not checked
 - Linux and macOS as the computer that runs the demo, Safari, and ARM processors. The full runs used Git Bash and Windows PowerShell 5.1; in PowerShell 7 only `status` and Ctrl+C during `start` were run.
