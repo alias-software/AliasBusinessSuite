@@ -1,7 +1,7 @@
 // Dev-only entry of the Médina visual fixture (fixtures/medina.html, Vite dev server only). Query parameters
 // select the screenshot variant: ?lang=fr|en|ar (default fr) and ?density=comfortable|compact.
 import { createI18n, I18nProvider, isSupportedLocale } from "@alias/i18n";
-import { DensityProvider, ToastProvider, uiResources } from "@alias/ui";
+import { DensityProvider, PageScrollLock, ToastProvider, uiResources } from "@alias/ui";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { crmResources } from "../i18n";
@@ -28,6 +28,7 @@ const i18n = createI18n({
 createRoot(container).render(
   <StrictMode>
     <I18nProvider i18n={i18n}>
+      <PageScrollLock />
       <DensityProvider userId="fixture-preview" defaultDensity={density}>
         <ToastProvider>
           <MedinaPreview />

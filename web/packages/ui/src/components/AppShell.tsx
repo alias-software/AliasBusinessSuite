@@ -159,7 +159,11 @@ export function AppShell({
           {t("shell.skipToContent")}
         </a>
 
-        <header ref={headerRef} data-surface="ink" className="sticky top-0 z-30 bg-surface text-fg">
+        <header
+          ref={headerRef}
+          data-surface="ink"
+          className="under-scrollbar sticky top-0 z-30 bg-surface text-fg"
+        >
           {/* Never overflow-hidden (QA round 4 H1): the end-side controls keep their size and the brand is
               the only item that shrinks, so nothing interactive is ever clipped at 320 px or in RTL. With large
               text the brand reaches its minimum width and the controls take a second row (T09b, WCAG 1.4.4). The

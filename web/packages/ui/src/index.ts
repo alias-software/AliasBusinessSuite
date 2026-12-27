@@ -64,6 +64,7 @@ export { Monogram, type MonogramProps, type MonogramSize } from "./components/Mo
 export { OfflineBanner, type OfflineBannerProps } from "./components/OfflineBanner";
 export { useOnlineStatus } from "./components/useOnlineStatus";
 export { PageHeader, type PageHeaderProps } from "./components/PageHeader";
+export { PageScrollLock } from "./components/PageScrollLock";
 export { Pagination, type PaginationProps } from "./components/Pagination";
 export { PermissionDenied, type PermissionDeniedProps } from "./components/PermissionDenied";
 export { Select, type SelectOption, type SelectProps } from "./components/Select";

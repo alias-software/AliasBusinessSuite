@@ -269,6 +269,11 @@
   /* The content keeps this height; when the sheet is shorter (large text, zoom), the whole sheet scrolls (T09b). */
   --alias-drawer-body-min-height: 12rem;
   --alias-toast-width: 24rem;
+  /* Plus the space of the scrollbar while the page is locked (PageScrollLock, `beside-scrollbar`). */
+  --alias-toast-region-width: calc(
+    var(--alias-toast-width) + var(--alias-scrollbar-space-left, 0px) +
+      var(--alias-scrollbar-space-right, 0px)
+  );
   /* Dropdown menus (header switchers, user menu): width cap; long item text wraps (QA round 5 D2) */
   --alias-menu-max-width: min(calc(100vw - var(--alias-overlay-viewport-gap)), 20rem);
   /* Never above the maximum: with large text, 14rem can be wider than a phone (T09b). */

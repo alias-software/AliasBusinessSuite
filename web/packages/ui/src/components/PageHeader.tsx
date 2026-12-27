@@ -7,6 +7,11 @@ export interface PageHeaderProps {
   readonly title: string;
   /** One line under the title, e.g. a count (translated). */
   readonly description?: ReactNode;
+  /**
+   * The description is not known yet (loading): an empty line keeps its place, so the actions below it do not move.
+   * Nothing for screen readers.
+   */
+  readonly descriptionPending?: boolean;
   /** Page actions at the end side (e.g. Import, New account). */
   readonly actions?: ReactNode;
   readonly className?: string;
@@ -18,12 +23,18 @@ export interface PageHeaderProps {
  * the content edges (use it as the first child of the AppShell content) and its tokens are re-mapped to
  * light-on-navy (`data-surface="ink-until-md"`), with the zellige lattice at the end edge.
  */
-export function PageHeader({ title, description, actions, className }: PageHeaderProps) {
+export function PageHeader({
+  title,
+  description,
+  descriptionPending = false,
+  actions,
+  className,
+}: PageHeaderProps) {
   return (
     <div
       data-surface="ink-until-md"
       className={cn(
-        "relative -mx-4 -mt-(--alias-shell-content-padding-block) mb-4 flex flex-col gap-4 overflow-hidden bg-surface px-4 pt-3 pb-6 text-fg",
+        "max-md:under-scrollbar relative -mx-4 -mt-(--alias-shell-content-padding-block) mb-4 flex flex-col gap-4 overflow-hidden bg-surface px-4 pt-3 pb-6 text-fg",
         "md:mx-0 md:mt-0 md:mb-5 md:flex-row md:items-center md:overflow-visible md:bg-transparent md:p-0",
         className,
       )}
@@ -33,7 +44,13 @@ export function PageHeader({ title, description, actions, className }: PageHeade
         <h1 className="text-2xl leading-9 font-bold tracking-tight text-fg-strong md:text-(length:--alias-page-title-size)">
           {title}
         </h1>
-        {description ? <p className="mt-0.5 text-sm text-fg-muted">{description}</p> : null}
+        {description ? (
+          <p className="mt-0.5 text-sm text-fg-muted">{description}</p>
+        ) : descriptionPending ? (
+          <p aria-hidden="true" className="mt-0.5 text-sm">
+            {"\u00a0"}
+          </p>
+        ) : null}
       </div>
       {actions ? (
         <div className="relative flex flex-wrap items-center gap-2.5 md:ms-auto">{actions}</div>

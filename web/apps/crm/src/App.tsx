@@ -8,6 +8,7 @@ import {
   LoadingState,
   Logo,
   OfflineBanner,
+  PageScrollLock,
   PermissionDenied,
   ToastProvider,
 } from "@alias/ui";
@@ -146,6 +147,7 @@ export interface AppProps {
 export function App({ i18n, fetch }: AppProps) {
   return (
     <I18nProvider i18n={i18n}>
+      <PageScrollLock />
       <AppErrorBoundary>
         <SessionProvider fetch={fetch}>
           <SessionDensity>

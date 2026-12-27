@@ -85,7 +85,7 @@ export function ToastProvider({ children }: ToastProviderProps) {
         <ToastPrimitive.Viewport
           // Name of the notification region; Radix substitutes the {hotkey} placeholder (F8).
           label={t("toast.region", { hotkey: "{hotkey}" })}
-          className="pointer-events-none fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-width) list-none flex-col gap-2 p-4 max-2xs:p-2"
+          className="beside-scrollbar pointer-events-none fixed end-0 bottom-0 z-50 m-0 flex w-full max-w-(--alias-toast-region-width) list-none flex-col gap-2 p-4 max-2xs:p-2"
         />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>

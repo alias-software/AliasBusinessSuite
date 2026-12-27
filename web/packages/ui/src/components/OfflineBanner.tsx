@@ -19,7 +19,7 @@ export function OfflineBanner({ className }: OfflineBannerProps) {
       {online ? null : (
         <div
           className={cn(
-            "flex items-start gap-3 border-b border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg",
+            "under-scrollbar flex items-start gap-3 border-b border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg [--alias-band-color:var(--alias-color-warning-bg)]",
             className,
           )}
         >
