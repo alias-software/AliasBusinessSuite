@@ -7,7 +7,8 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 - Resolve DbContexts from DI (host-built options). Never `new XxxDbContext(...)` in a request or sync path: such contexts are unfiltered and unguarded. The allow-list is the seeder, the migration bundle, design-time factories and `CoreAuditWriter`.
 - Set `CompanyId` only from the validated `ICompanyContext`, never from the request body or headers.
 - Never `Attach`/`Update`/`Remove` a stub built from route values; load through a filtered query first.
-- No `IgnoreQueryFilters`, `ExecuteUpdate`/`ExecuteDelete` or raw SQL in request paths without a lead decision.
+- No `IgnoreQueryFilters`, `ExecuteUpdate`/`ExecuteDelete` or raw SQL in request paths without a lead decision. Only exception so far: the two constant commands in `AccountLookups` (2026-12-27); not a precedent.
+- Look up one account by code or id through `AccountLookups`, never with a plain equality: for a company missing from the statistics PostgreSQL may read the whole company. Check other tables that get several indexes starting with `company_id`.
 - Cross-company access answers 404 (not 403). A refused write adds one `core.company.scope_violation` denial. A read cannot tell a foreign id from an unknown one (query filter), so it writes no denial.
 
 ## Audit

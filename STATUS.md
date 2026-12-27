@@ -404,6 +404,11 @@
       - **T09a step 2, reviews of 9f042a9:** security **APPROVE WITH NITS** (6 Low, 4 Info). Code **CHANGES REQUIRED**, 3 Medium: CR-1 `COMPOSE_PROJECT_NAME` overrides the project name, so `reset` could delete another project's volumes (confirmed by the lead with `compose config`; `--project-name` fixes it); CR-2 `sync` reports success when the refusal check or the sync fails; CR-3 two wrong statements in the runbook. Both scripts parse in bash, PowerShell 7 and 5.1 (lead).
       - Fix round 1 given to `devops`, with the small points. Backlog before a customer image: built in CI from a clean checkout with an expected file list, image scan gate, pnpm hash, mock adapter left out.
       - **Merge condition of the demo PR:** base image 10.0.16 (from 2026-12-29).
+      - **#33, slow lookups fixed.** Form B alone was not reliable (65 of 192 plans still read the whole company). Implemented: form B with `SET enable_sort = off` / `RESET enable_sort` around the query (`AccountLookups`); 288 of 288 plans read at most 4 pages. **Lead decision:** these two constant raw SQL commands are allowed, limited to that class (PITFALLS).
+        - Lead run at f830fa0 (rebased onto 494e742): 1490 tests, 1487 passed, 0 failed, 3 skipped (Windows only); build and format clean. Semgrep 0, gitleaks clean. Code re-review APPROVE WITH NITS. Only the handover changed after that. **Pushed (513341a)**, CI running, auto-merge on.
+        - Backlog, Low: LK-2 (test for an error between the two commands); the `UPDATE` of an account in a company missing from the statistics (about 30 ms for 180,000 accounts), run `ANALYZE` after a large first import; check other tables with several indexes on `company_id`.
+      - **T09a step 2, fix round 1 done** (cb3818c, nits 4fb8317, not pushed): re-review APPROVE WITH NITS, CR-1 to CR-3 closed. Semgrep 0, gitleaks clean at cb3818c. Still to do before the PR: base image 10.0.16, scan, real run, full .NET suite.
+      - **T09c started** (`qa`, branch `m1/09c-e2e`, worktree `m1-09c`, on top of the demo branch).
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
