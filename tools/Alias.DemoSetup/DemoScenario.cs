@@ -10,43 +10,96 @@ namespace Alias.DemoSetup;
 /// The two parts of the M1 demo that have no screen: the mock ERP sync and the audit trail. It goes through the public
 /// API with a demo user, like a browser, and has no other access.
 /// </summary>
-internal sealed class DemoScenario : IDisposable
+public sealed class DemoScenario : IDisposable
 {
     private const string Atlas = "Atlas Démo SARL";
+
+    // A sync answers when the run is over: at most 5 minutes (Connect:SyncRuns:MaxDuration), plus a margin.
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(6);
 
     private readonly HttpClient _client;
     private readonly string _password;
 
-    public DemoScenario(Uri address, string password)
+    /// <param name="address">Address of the host. The certificate is verified: <c>SSL_CERT_FILE</c> names the demo's own.</param>
+    /// <param name="handler">Owned by this instance.</param>
+    /// <param name="password">The demo password.</param>
+    public DemoScenario(Uri address, HttpMessageHandler handler, string password)
     {
-        // The certificate is verified: SSL_CERT_FILE names the demo's own.
-        _client = new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { BaseAddress = address };
+        _client = new HttpClient(handler) { BaseAddress = address, Timeout = RequestTimeout };
         _password = password;
     }
 
     public void Dispose() => _client.Dispose();
 
-    /// <summary>One start refused for lack of permission, then one real run.</summary>
-    public async Task SyncAsync(TextWriter output)
+    /// <summary>Runs <c>sync</c> or <c>audit</c>. Exit code 0 only when every part went as the runbook says.</summary>
+    public async Task<int> RunAsync(string step, TextWriter output, TextWriter error)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(error);
+        string problem;
+        try
+        {
+            if (step == "audit")
+            {
+                await AuditAsync(output).ConfigureAwait(false);
+                return 0;
+            }
+
+            return await SyncAsync(output, error).ConfigureAwait(false) ? 0 : 1;
+        }
+        catch (HttpRequestException ex)
+        {
+            problem = ex.Message;
+        }
+        catch (TaskCanceledException)
+        {
+            problem = string.Create(CultureInfo.InvariantCulture, $"no answer within {RequestTimeout.TotalMinutes} minutes.");
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+        {
+            problem = "the answer does not have the expected content.";
+        }
+
+        await error.WriteLineAsync("The demo did not answer as expected: " + problem).ConfigureAwait(false);
+        return 1;
+    }
+
+    /// <summary>One start refused for lack of permission, then one real run, only if the first was refused.</summary>
+    private async Task<bool> SyncAsync(TextWriter output, TextWriter error)
     {
         using (var refused = await StartSyncAsync("read.only").ConfigureAwait(false))
         {
-            await output.WriteLineAsync(refused.StatusCode == HttpStatusCode.Forbidden
-                ? "read.only: refused, as expected (this role may not start a sync)."
-                : $"read.only: UNEXPECTED answer {(int)refused.StatusCode}.").ConfigureAwait(false);
+            if (refused.StatusCode != HttpStatusCode.Forbidden)
+            {
+                await error.WriteLineAsync(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"read.only: NOT refused as it must be (answer {(int)refused.StatusCode}). Nothing more was started.")).ConfigureAwait(false);
+                return false;
+            }
         }
+
+        await output.WriteLineAsync("read.only: refused, as expected (this role may not start a sync).").ConfigureAwait(false);
 
         using var response = await StartSyncAsync("tenant.admin").ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var run = await response.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+        var status = run.GetProperty("status").GetString();
+        if (status != "succeeded")
+        {
+            await error.WriteLineAsync($"tenant.admin: sync of {Atlas} ended as '{status}': {run.GetProperty("errorSummary").GetString() ?? "no summary"}")
+                .ConfigureAwait(false);
+            return false;
+        }
+
         var counters = run.GetProperty("counters");
         await output.WriteLineAsync(string.Create(
             CultureInfo.InvariantCulture,
-            $"tenant.admin: sync of {Atlas} {run.GetProperty("status")}: {counters.GetProperty("created")} created, "
+            $"tenant.admin: sync of {Atlas} succeeded: {counters.GetProperty("created")} created, "
             + $"{counters.GetProperty("updated")} updated, {counters.GetProperty("unchanged")} unchanged.")).ConfigureAwait(false);
+        return true;
     }
 
-    public async Task AuditAsync(TextWriter output)
+    private async Task AuditAsync(TextWriter output)
     {
         await SignInAsync("tenant.admin").ConfigureAwait(false);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/core/audit-events?pageSize=20");

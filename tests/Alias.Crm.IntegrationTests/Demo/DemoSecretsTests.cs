@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Alias.DemoSetup;
@@ -64,6 +65,43 @@ public sealed class DemoSecretsTests : IDisposable
 
         var app = new NpgsqlConnectionStringBuilder(Setting(DemoSecrets.AppSettingsFile, "ConnectionStrings:AliasApp"));
         Assert.Equal(app.Password, Setting(DemoSecrets.ProvisionSettingsFile, "AliasDatabase:AppPassword"));
+    }
+
+    [Fact(DisplayName = "A first start interrupted between two files is repeated")]
+    public void APartialFolderIsRepeated()
+    {
+        _secrets.Prepare("db", "alias_demo_crm");
+        File.Delete(_secrets.PathOf("complete"));
+        File.Delete(_secrets.PathOf(DemoSecrets.AppSettingsFile));
+        File.Move(_secrets.PathOf(DemoSecrets.MigrateSettingsFile), _secrets.PathOf(DemoSecrets.MigrateSettingsFile + ".new"));
+
+        Assert.True(_secrets.Prepare("db", "alias_demo_crm"));
+
+        Assert.DoesNotContain(_folder.EnumerateFiles("*", SearchOption.AllDirectories), static file => file.Extension == ".new");
+        var app = new NpgsqlConnectionStringBuilder(Setting(DemoSecrets.AppSettingsFile, "ConnectionStrings:AliasApp"));
+        var migrator = new NpgsqlConnectionStringBuilder(Setting(DemoSecrets.MigrateSettingsFile, "ConnectionStrings:AliasMigrator"));
+        Assert.Equal(app.Password, Setting(DemoSecrets.ProvisionSettingsFile, "AliasDatabase:AppPassword"));
+        Assert.Equal(migrator.Password, Setting(DemoSecrets.ProvisionSettingsFile, "AliasDatabase:MigratorPassword"));
+    }
+
+    [Fact(DisplayName = "A certificate that does not belong to its key is replaced and the passwords stay")]
+    public void AMismatchedCertificateIsReplaced()
+    {
+        _secrets.Prepare("db", "alias_demo_crm");
+        var password = Read(DemoSecrets.DemoPasswordFile);
+        var oldCertificate = Read(DemoSecrets.AppCertificateFile);
+        using (var otherKey = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+        {
+            File.Delete(_secrets.PathOf(DemoSecrets.AppCertificateKeyFile));
+            File.WriteAllText(_secrets.PathOf(DemoSecrets.AppCertificateKeyFile), otherKey.ExportPkcs8PrivateKeyPem());
+        }
+
+        Assert.False(_secrets.Prepare("db", "alias_demo_crm"));
+
+        using var certificate = Certificate();
+        Assert.True(certificate.HasPrivateKey);
+        Assert.NotEqual(oldCertificate, Read(DemoSecrets.AppCertificateFile));
+        Assert.Equal(password, Read(DemoSecrets.DemoPasswordFile));
     }
 
     [Fact(DisplayName = "The certificate is for localhost only and cannot sign others")]

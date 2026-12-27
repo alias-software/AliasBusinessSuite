@@ -28,7 +28,13 @@ public static class Program
                 return await Seed.Program.Main().ConfigureAwait(false);
 
             case ["sync"] or ["audit"]:
-                return await ScenarioAsync(args[0], await ReadAsync(secrets, DemoSecrets.DemoPasswordFile).ConfigureAwait(false)).ConfigureAwait(false);
+                using (var scenario = new DemoScenario(
+                    HostAddress,
+                    new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false },
+                    await ReadAsync(secrets, DemoSecrets.DemoPasswordFile).ConfigureAwait(false)))
+                {
+                    return await scenario.RunAsync(args[0], Console.Out, Console.Error).ConfigureAwait(false);
+                }
 
             case ["show-password"]:
                 await Console.Out.WriteLineAsync(await ReadAsync(secrets, DemoSecrets.DemoPasswordFile).ConfigureAwait(false)).ConfigureAwait(false);
@@ -42,21 +48,6 @@ public static class Program
                 await Console.Error.WriteLineAsync("Usage: prepare <database host> <database> | seed | sync | audit | show-password | show-certificate")
                     .ConfigureAwait(false);
                 return 2;
-        }
-    }
-
-    private static async Task<int> ScenarioAsync(string step, string password)
-    {
-        using var scenario = new DemoScenario(HostAddress, password);
-        try
-        {
-            await (step == "sync" ? scenario.SyncAsync(Console.Out) : scenario.AuditAsync(Console.Out)).ConfigureAwait(false);
-            return 0;
-        }
-        catch (HttpRequestException ex)
-        {
-            await Console.Error.WriteLineAsync("The demo did not answer as expected: " + ex.Message).ConfigureAwait(false);
-            return 1;
         }
     }
 
