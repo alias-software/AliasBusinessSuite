@@ -76,6 +76,7 @@ Requests sent to the real host on 2026-12-27; the fake server was read, not run.
 Fixed since T09a: lower-case country code, forbidden characters. From the T09a list and not sent again: user without a company, sign-in limit, spaces around the e-mail address, order of the list.
 
 ## Proposal for the CI gate `e2e` (for `devops`)
+**Implemented on 2026-12-27** as the 20th gate, with small changes: see docs/runbooks/DEV-SETUP.md §3.
 - **Gate:** `pnpm run e2e`, after `pnpm install --frozen-lockfile`, and only if Docker runs; otherwise FAIL (NOT RUN), like the scanners. It does not need the .NET or web build gates: the image builds both. The same in `ci.sh` and `ci.ps1`.
 - **Browsers:** `run.mjs` downloads the pinned browsers when they are missing. On the Ubuntu runner, a step before the gates must add the system libraries: `pnpm --filter @alias/e2e exec playwright install --with-deps --only-shell chromium firefox webkit`.
 - **Cache:** none at first. Playwright advises against caching browsers, because a restore takes about as long as the download.
@@ -94,7 +95,8 @@ Fixed since T09a: lower-case country code, forbidden characters. From the T09a l
 `format:check`, `pnpm -r lint` and `pnpm -r typecheck`: exit 0. On the new files: gitleaks no leaks, Semgrep (ALIAS rules, `p/typescript`, `p/secrets`) 0 findings. Trivy on the npm lock file: 0 vulnerabilities HIGH or CRITICAL, 0 refused licences. After the last full run, only the clean-up of old results in `run.mjs` changed; it was checked with the screenshots and one test.
 
 ## Not covered
-- Linux and macOS, and the CI runner: only this Windows computer was used, with Node.js 24.22.3 (the repository pins 24.14.0).
+- macOS and the real CI runner. `qa` used only this Windows computer, with Node.js 24.22.3 (the repository pins 24.14.0).
+- **Linux, run by `devops` on 2026-12-27** (Ubuntu 24.04 container, Node.js 24.14.0, 4 CPUs, 2 workers): 61 passed, **1 failed**, 370 s. The failure is `[webkit] main path, ar, 390 px`, 3 times out of 3: WebKit on Linux writes `401 (Unauthorized)` in the console, and the test allows only `401 ()`. **Open, for `qa`:** `isAllowed` in `tests/e2e/support/test.ts` must accept the standard reason text in WebKit. Until then the gate is red on Linux.
 - **axe in Firefox:** Playwright's Firefox 159 crashes after an axe run on the sign-in page, every time. Without axe it is stable.
 - Real phones, real Safari, touch, a screen reader, 200 % text (T09b), hover states, dark mode.
 - An expired session while working and the "too many attempts" message: unit tests only. The ERP sync and the audit trail have no screen.
