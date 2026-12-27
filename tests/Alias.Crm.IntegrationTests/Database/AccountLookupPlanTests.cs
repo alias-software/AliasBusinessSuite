@@ -207,6 +207,13 @@ public sealed partial class AccountLookupPlanTests
                 new AccountFieldValue(AccountField.Code, code, FieldOwner.Erp)
             });
         var result = await T06b.Service<IAccountUpsertPort>(scope).UpsertAsync(request, transaction, cancellationToken);
+
+        // The rest of the sync page keeps the normal planner settings.
+        await using (var setting = new NpgsqlCommand("SHOW enable_sort", connection, transaction))
+        {
+            Assert.Equal("on", await setting.ExecuteScalarAsync(cancellationToken));
+        }
+
         await transaction.CommitAsync(cancellationToken);
         return result.Outcome;
     }

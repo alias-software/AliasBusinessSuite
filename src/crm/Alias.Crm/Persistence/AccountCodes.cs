@@ -27,11 +27,19 @@ internal static class AccountCodes
 
     private static readonly bool[] PropagatesNull = [true];
 
-    /// <summary>The accounts of a company whose code is the same code as <paramref name="code"/>.</summary>
+    /// <summary>
+    /// The account of a company whose code is the same code as <paramref name="code"/>, as a range of one key in the order of
+    /// the key: see <see cref="AccountLookups"/>, which runs it.
+    /// </summary>
     public static IQueryable<Account> WithCode(this IQueryable<Account> accounts, Guid companyId, string code) =>
 
         // "Code != null" is the filter of the unique index: without it the index cannot answer the query.
-        accounts.Where(a => a.CompanyId == companyId && a.Code != null && EF.Property<string>(a, KeyProperty) == KeyOf(code));
+        accounts
+            .Where(a => a.CompanyId == companyId
+                && a.Code != null
+                && EF.Property<string>(a, KeyProperty).CompareTo(KeyOf(code)) >= 0
+                && EF.Property<string>(a, KeyProperty).CompareTo(KeyOf(code)) <= 0)
+            .OrderBy(a => EF.Property<string>(a, KeyProperty));
 
     public static void MapKeyFunction(ModelBuilder modelBuilder) =>
         modelBuilder.HasDbFunction(((Func<string, string>)KeyOf).Method).HasTranslation(Translate);

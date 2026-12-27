@@ -113,8 +113,8 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         DbTransaction transaction,
         CancellationToken cancellationToken)
     {
-        var account = await db.Accounts
-            .SingleOrDefaultAsync(a => a.CompanyId == request.CompanyId && a.Id == accountId, cancellationToken)
+        var account = await db
+            .FindByIdAsync(db.Accounts.Where(a => a.CompanyId == request.CompanyId), accountId, cancellationToken)
             .ConfigureAwait(false);
         if (account is null)
         {
@@ -163,8 +163,9 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
     }
 
     /// <summary>True when another account of the company has the same code, whatever its case (D-40).</summary>
-    private static Task<bool> CodeTakenAsync(CrmDbContext db, Account account, CancellationToken cancellationToken) =>
-        db.Accounts.WithCode(account.CompanyId, account.Code!).AnyAsync(a => a.Id != account.Id, cancellationToken);
+    private static async Task<bool> CodeTakenAsync(CrmDbContext db, Account account, CancellationToken cancellationToken) =>
+        await db.FindIdByCodeAsync(account.CompanyId, account.Code!, cancellationToken).ConfigureAwait(false) is { } id
+            && id != account.Id;
 
     private static ConnectAuditRecord Audit(AccountUpsertRequest request, string action, Guid accountId, Dictionary<string, AuditFieldChange> changes) =>
         new(request.CompanyId, action, AuditObjectType, accountId, request.SyncRunId.ToString(), changes);
