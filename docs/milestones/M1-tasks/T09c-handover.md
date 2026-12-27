@@ -33,7 +33,7 @@ The first Linux run, by `devops`, had 1 failure: WebKit on Linux writes `401 (Un
 - Before it starts anything, the script reads the merged configuration and stops if a project, volume, network or image name is not its own. The demo's volumes cannot be reached.
 - **Clean-up tested:** after success, after failed tests, after Ctrl+C (during the image build and during the tests), and after a killed process followed by `pnpm e2e:clean`. Nothing was left. Ctrl+C while the containers are being created was not tested.
 - **Extra data** (`fixture.sql`, written directly into the disposable database): 13 users who may sign out, one user of an empty company, and that company, "Mirage Démo SARL".
-- **Secrets:** the password is new for each run and is only in the memory of the processes. Saved sessions are in `tests/e2e/.auth` (git-ignored) and are deleted at the end. Traces start after the sign-in and record no requests. There is no HTML report, because it stores typed text. After each run the script searches the results, also inside the traces, for the password and the saved sessions, deletes a file that contains one, and fails. Tested with a test that fails on purpose: Playwright had written the password into `error-context.md`, and the file was deleted.
+- **Secrets:** the password is new for each run and is only in the memory of the processes. Saved sessions are in `tests/e2e/.auth` (git-ignored) and are deleted at the end. Traces start after the sign-in and record no requests. There is no HTML report, because it stores typed text. After each run the script searches the results, also inside the traces, for the password, every other secret of the stack and the saved sessions, deletes a file that contains one, and fails. If the stack does not start, the logs of its containers are kept under the same rule (`host.log`). Tested with a test that fails on purpose: Playwright had written the password into `error-context.md`, and the file was deleted.
 
 ## Coverage
 | Acceptance test | Tests | Status |
@@ -81,6 +81,9 @@ Fixed since T09a: lower-case country code, forbidden characters. From the T09a l
 
 ## Proposal for the CI gate `e2e` (for `devops`)
 **Implemented on 2026-12-27** as the 20th gate, with small changes: see docs/runbooks/DEV-SETUP.md §3.
+
+**Known open points of the gate (Low or Info):** a stale lock whose process number is in use again blocks new runs, also `pnpm e2e:clean` (delete `alias-crm-e2e.lock` in the temporary folder); the name check compares only the prefix; sessions of tests that sign in with the form are not in the secret search (they end with the stack); `run.mjs` reads the secrets by their format in `tools/Alias.DemoSetup/DemoSecrets.cs` and fails if that changes; the workflow itself has not run on GitHub yet.
+
 - **Gate:** `pnpm run e2e`, after `pnpm install --frozen-lockfile`, and only if Docker runs; otherwise FAIL (NOT RUN), like the scanners. It does not need the .NET or web build gates: the image builds both. The same in `ci.sh` and `ci.ps1`.
 - **Browsers:** `run.mjs` downloads the pinned browsers when they are missing. On the Ubuntu runner, a step before the gates must add the system libraries: `pnpm --filter @alias/e2e exec playwright install --with-deps --only-shell chromium firefox webkit`.
 - **Cache:** none at first. Playwright advises against caching browsers, because a restore takes about as long as the download.

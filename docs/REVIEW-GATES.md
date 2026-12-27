@@ -22,7 +22,7 @@ Applies to every branch merged into `main`. One script, `scripts/ci.ps1` (and `s
 | Dependency + license | Trivy fs scan (vulns ≥ High fail), license allow-list (MIT, MIT-0 (D-23), Apache-2.0, BSD, ISC, PostgreSQL, OFL, MPL-2.0 dev-only) | M1 d1 |
 | Container scan | Trivy image scan of the host image | M1 d9 |
 
-Rules: tool versions and images pinned; no `continue-on-error` on mandatory gates; no blanket suppressions. Each suppression is inline, justified, and listed in §5.
+Rules: tool versions and images pinned; no `continue-on-error` on mandatory gates (the one use, on the workflow step that downloads the browsers, is not a gate: gate E2E still fails when a browser is missing); no blanket suppressions. Each suppression is inline, justified, and listed in §5.
 
 Licence rule MIT-0 (owner decision D-23, 2026-11-29): MIT-0 is allowed for **test-only** dependencies (development and test tooling that never reaches a shipped artefact), subject to the normal dependency review. Any MIT-0 package that reaches a shipped artefact (bundled into an app, installed on a customer server) needs its own row in docs/DEPENDENCIES.md and its own approval. `trivy.yaml` lists MIT-0 as `unencumbered`; this scope rule is enforced by review (Trivy does not distinguish dev from shipped packages).
 
