@@ -419,6 +419,10 @@
         - Backlog: R3-1 (Low, focus lost when the opener of a sheet is hidden), R3-2 to R3-4, in the T09d handover. New Arabic sentence `accounts.empty.text` for the native review.
       - **#22 (Dependabot, npm group): lead decision, not merged.** Checks fail; it mixes small updates with majors (TypeScript 7, jsdom 31). To be split after M1.
       - **Housekeeping:** Control Room updated; 16 merged worktrees removed, all branches kept.
+      - **T09c on the new `main`:** demo branch (b7b7d79) and `m1/09c-e2e` (cbe9e74) rebased on eda93b2; the expected-failure mark of E2E-1 is removed. Lead run of `pnpm e2e` on Windows: **62 passed, 0 failed**, 2.8 min.
+        - Reviews: security **APPROVE WITH NITS** (4 Low; no path found for a usable secret into the public report of a failed run). Code **CHANGES REQUIRED**: CR-19 (Medium), the company isolation test would miss a leak that shows only for a moment during the switch. The product prevents it today. Fix round 1 given to `qa`.
+        - **Lead decision (REVIEW-GATES):** `continue-on-error` is allowed on the browser installation step only, because the `e2e` gate itself fails when a browser is missing.
+        - Recommendation for the owner while the repository is public: require approval for workflow runs of all outside contributors (GitHub setting, not checked).
       - **Order of the PRs:** T09d first; the demo package from 2026-12-29; then T09c, with the expected-failure mark removed.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
