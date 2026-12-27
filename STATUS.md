@@ -399,6 +399,11 @@
       1. **#33** (worktree `sort-names`; three local commits after the pushed 56507e1, the last one documentation). Measurements finished and saved in `sort-names-handover.md`: removing the statistics (A) makes the list slower (first page up to 236 ms, page 590 687 ms); the new form of the two lookups (B) reads 3 or 4 pages at most in every case measured. **Direction: B.** Then tests, code re-review, rebase onto `main`, full suite. **Auto-merge is on: push only after all of that.**
       2. **T09a step 2** (9f042a9, worktree `m1-09a2`): code review in `r-t05-code`, security review in `r-t04-sec`, both already at 9f042a9; full .NET suite, not at the same time as another one; base image 10.0.16 from 2026-12-29; then the PR.
       3. Then T09c (Playwright suites) and T10 (review gate #2 and demo).
+    - **Resumed by the owner, 2026-12-27.**
+      - **#33:** `database` implements form B, with tests first.
+      - **T09a step 2, reviews of 9f042a9:** security **APPROVE WITH NITS** (6 Low, 4 Info). Code **CHANGES REQUIRED**, 3 Medium: CR-1 `COMPOSE_PROJECT_NAME` overrides the project name, so `reset` could delete another project's volumes (confirmed by the lead with `compose config`; `--project-name` fixes it); CR-2 `sync` reports success when the refusal check or the sync fails; CR-3 two wrong statements in the runbook. Both scripts parse in bash, PowerShell 7 and 5.1 (lead).
+      - Fix round 1 given to `devops`, with the small points. Backlog before a customer image: built in CI from a clean checkout with an expected file list, image scan gate, pnpm hash, mock adapter left out.
+      - **Merge condition of the demo PR:** base image 10.0.16 (from 2026-12-29).
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
