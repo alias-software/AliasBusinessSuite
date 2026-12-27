@@ -2,8 +2,12 @@
 import { readFileSync } from "node:fs";
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppShell } from "../components/AppShell";
 import { Drawer, DrawerContent } from "../components/Drawer";
+import { OfflineBanner } from "../components/OfflineBanner";
+import { PageHeader } from "../components/PageHeader";
 import { PageScrollLock } from "../components/PageScrollLock";
+import { ToastProvider } from "../components/Toast";
 import { renderWithI18n } from "../test/render";
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
@@ -60,5 +64,75 @@ describe("page scroll lock", () => {
     await waitFor(() => {
       expect([space("left"), space("right")]).toEqual(["", ""]);
     });
+  });
+
+  it("measures once for a second sheet, and keeps the space when one sheet replaces another", async () => {
+    // As in a browser: the scrollbar is there unless the lock hides it.
+    vi.spyOn(root, "clientWidth", "get").mockImplementation(() =>
+      document.body.hasAttribute("data-scroll-locked") && document.body.style.overflow === ""
+        ? window.innerWidth
+        : window.innerWidth - 15,
+    );
+    const history: string[] = [];
+    const observer = new MutationObserver(() => history.push(space("right")));
+    observer.observe(root, { attributes: true, attributeFilter: ["style"] });
+    const sheets = (first: boolean, second: boolean) => (
+      <>
+        <PageScrollLock />
+        <Drawer open={first}>
+          <DrawerContent title="Fiche" />
+        </Drawer>
+        <Drawer open={second}>
+          <DrawerContent title="Aide" />
+        </Drawer>
+      </>
+    );
+    const { rerender } = renderWithI18n(sheets(true, false));
+    await waitFor(() => {
+      expect(space("right")).toBe("15px");
+    });
+    for (const [first, second] of [
+      [true, true],
+      [false, true],
+      [true, false],
+    ] as const) {
+      rerender(sheets(first, second));
+      await screen.findByRole("dialog", { name: second ? "Aide" : "Fiche" });
+      expect(space("right")).toBe("15px");
+    }
+    expect(history).not.toContain("0px");
+    rerender(sheets(false, false));
+    await waitFor(() => {
+      expect(space("right")).toBe("");
+    });
+    observer.disconnect();
+  });
+
+  it("continues the full-width bands under the scrollbar, and keeps the toasts beside it", () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const { container } = renderWithI18n(
+      <ToastProvider>
+        <AppShell>
+          <PageHeader title="Comptes" />
+        </AppShell>
+        <OfflineBanner />
+      </ToastProvider>,
+    );
+    const classes = (element: Element | null | undefined) => [...(element?.classList ?? [])];
+    expect(classes(screen.getByRole("banner"))).toContain("under-scrollbar");
+    const offline = container.querySelectorAll('[role="status"] > div');
+    expect(offline).toHaveLength(2);
+    for (const banner of offline) {
+      expect(classes(banner)).toContain("under-scrollbar");
+      expect(classes(banner)).toContain("[--alias-band-color:var(--alias-color-warning-bg)]");
+    }
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(classes(title.closest("[data-surface]"))).toContain("max-md:under-scrollbar");
+    const toasts = screen.getByRole("region", { name: /F8/ }).querySelector("ol");
+    expect(classes(toasts)).toContain("beside-scrollbar");
+    expect(classes(toasts)).toContain("max-w-(--alias-toast-region-width)");
+    for (const name of ["under-scrollbar", "beside-scrollbar"]) {
+      expect(baseCss).toContain(`@utility ${name} {`);
+    }
   });
 });
