@@ -411,8 +411,10 @@
       - **T09c suites written** (`qa`, branch `m1/09c-e2e`, worktree `m1-09c`, bd81536 on top of the demo branch, not pushed): real host over HTTPS, one command (`pnpm e2e`). Implementer's results on Windows: 62 of 62 as expected, three runs in a row, about 3 minutes, no retries; one of them is marked as an expected failure (E2E-1). Axe: 0 serious or critical. No isolation, permission, session or CSP defect found. Never run on Linux yet.
         - Defects: E2E-1 (Low, on phones the create button jumps 22 px while the list loads); E2E-2 (Low, the empty list suggests an ERP sync that has no screen); E2E-3 (the reserved scrollbar space cuts the header on short pages; seen by the lead in the screenshots). **Lead decision:** all three fixed before the demo, with the fake server aligned: `frontend-ui`, branch `m1/09d-ui-polish` on abff781 (**T09d**).
         - E2E-4 (Info): search needs the accents (`cedre` does not find `Cèdre`). Backlog, to decide with the CRM V1 search.
-        - CI gate `e2e` (20th): `devops`, on `m1/09c-e2e`.
+        - **CI gate `e2e` (20th) written** (`devops`, 12800ef, not pushed), inside the existing required check; green through `ci.sh` and `ci.ps1` on Windows (188 s and 219 s). On Linux 61 of 62: WebKit words the expected 401 console message differently there. `qa` is correcting the test. The workflow itself has never run.
+        - Proposal, not decided: a separate parallel job for `e2e`, about 5 to 6 minutes less per CI run (estimate).
         - 54 screenshots for the owner in the worktree `m1-09c`, `tests/e2e/test-results/screens/` (not committed), to be redone after T09d.
+      - **T09d** (3ef67ff, not pushed): the three defects are fixed and the fake server is aligned. Lead run: format, lint, typecheck and build pass, 950 web tests pass; gitleaks clean. Code review APPROVE WITH NITS. It confirmed a defect that existed before: **F-1 (Medium), keyboard focus is lost at every page change of the list.** Fix round 1 started (F-1, F-2, F-4, F-6). Accepted: F-3 (Low), F-5, F-7.
       - **Order of the PRs:** T09d first; the demo package from 2026-12-29; then T09c, with the expected-failure mark removed.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
