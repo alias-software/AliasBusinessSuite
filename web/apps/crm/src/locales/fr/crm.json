@@ -107,7 +107,7 @@
     },
     "empty": {
       "title": "Aucun compte client pour le moment",
-      "text": "Créez le premier compte de cette société, ou lancez une synchronisation avec l'ERP.",
+      "text": "Créez le premier compte client de cette société.",
       "textReadOnly": "Les comptes de cette société apparaîtront ici dès qu'ils seront créés."
     },
     "denied": {

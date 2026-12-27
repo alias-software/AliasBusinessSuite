@@ -63,9 +63,9 @@
 | CR-7 | Minimum counts for the names read from the .NET tests. |
 | CR-8 | Sentence about wrapped names corrected (item 1). |
 | Search length | Over 100 code points (NFC, trimmed), a message shows at the field and nothing is sent, also with Enter. The list stays. A too-long `?search=` address shows the full list and the same message. |
-| Scroll lock | `base.css` has a static rule for `body[data-scroll-locked]`. `scrollbar-gutter: stable` on `html` keeps the space of the scrollbar, so nothing moves. The CSP is unchanged. |
+| Scroll lock | `base.css` has a static rule for `body[data-scroll-locked]`. `scrollbar-gutter: stable` on `html` kept the space of the scrollbar; **replaced in T09d**. The CSP is unchanged. |
 
-Visible effects of the last point: a page too short to scroll also keeps that space, and it is not dimmed behind an open sheet.
+The pale strip this left on short pages and behind an open sheet (E2E-3) is gone with T09d: `scrollbar-gutter` is no longer used. See `T09d-handover.md`.
 
 ## Results
 Final code, from the worktree root:

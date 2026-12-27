@@ -14,19 +14,16 @@
   }
 
   /*
-   * Page scroll lock of an open sheet or dialog. Radix marks the body and injects the same rule in a <style>
-   * element, which the host's CSP refuses (style-src 'self'), so the rule is here. The space of the scrollbar is
-   * always reserved: the page does not move when the bar goes. That replaces the margin of the injected rule, which
-   * is cancelled where <style> is allowed (dev server).
+   * Page scroll lock of an open sheet or dialog. Radix marks the body and injects its rule in a <style>
+   * element, which the host's CSP refuses (style-src 'self'), so the rule is here. The scrollbar goes, so an overlay
+   * covers the whole window; the padding keeps its space (measured by PageScrollLock) and the page does not move. The
+   * margin is the one of the injected rule, cancelled where <style> is allowed (dev server).
    */
-  html {
-    scrollbar-gutter: stable;
-  }
-
   body[data-scroll-locked] {
     overflow: hidden !important;
     overscroll-behavior: contain;
     margin: 0 !important;
+    padding: 0 var(--alias-scrollbar-space-right, 0px) 0 var(--alias-scrollbar-space-left, 0px) !important;
   }
 
   /* Inter stylistic sets (single-storey a, open digits) — Latin text only, not the Arabic face. */
@@ -58,4 +55,23 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * A full-width band (header, offline banner) also covers the space of the scrollbar while the page is locked. Bands of
+ * another colour than `surface` set --alias-band-color. Physical sides: the scrollbar's side is the browser's choice.
+ */
+@utility under-scrollbar {
+  box-shadow:
+    var(--alias-scrollbar-space-right, 0px) 0 0 0
+      var(--alias-band-color, var(--alias-color-surface)),
+    calc(-1 * var(--alias-scrollbar-space-left, 0px)) 0 0 0
+      var(--alias-band-color, var(--alias-color-surface));
+}
+
+/* A fixed element at the edge of the window (toasts) stays where it is: a clear border takes the scrollbar's space. */
+@utility beside-scrollbar {
+  border-color: transparent;
+  border-left-width: var(--alias-scrollbar-space-left, 0px);
+  border-right-width: var(--alias-scrollbar-space-right, 0px);
 }

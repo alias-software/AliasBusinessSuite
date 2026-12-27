@@ -2,7 +2,12 @@
 // SYNTHETIC data. Imported by tests and by the CRM dev entry (web/apps/crm/fixtures/dev.html) only; the
 // production entry never imports it (ESLint no-restricted-imports on `**/fixtures/**`; the CRM build's
 // check-dist fails if the marker header name below appears in the bundle).
-import { emptyAccountDraft, normalizeAccountDraft, validateAccountDraft } from "../account-rules";
+import {
+  accountSearchError,
+  emptyAccountDraft,
+  normalizeAccountDraft,
+  validateAccountDraft,
+} from "../account-rules";
 import type { FetchLike } from "../client";
 import {
   apiBasePath,
@@ -150,7 +155,7 @@ export const demoUsers = {
   readOnly: demoUser(4, "read.only", "Omar Tazi", [{ companyId: atlas, roles: ["ReadOnly"] }]),
   multi: demoUser(5, "multi.company", "Nadia Berrada", [
     { companyId: atlas, roles: ["SalesRep"] },
-    { companyId: oasis, roles: ["ReadOnly"] },
+    { companyId: oasis, roles: ["SalesManager"] },
   ]),
   none: demoUser(6, "no.company", "Hamza Chraibi", []),
 } as const satisfies Record<string, FakeUser>;
@@ -201,8 +206,8 @@ function demoAccounts(): FakeAccount[] {
       city,
       countryCode: "MA",
       source: index % 6 === 1 ? "erp" : "manual",
-      createdAt: `2026-11-${day}T09:15:00Z`,
-      updatedAt: `2026-11-${day}T09:15:00Z`,
+      createdAt: `2026-11-${day}T09:15:00+00:00`,
+      updatedAt: `2026-11-${day}T09:15:00+00:00`,
     };
   });
   accounts.push({
@@ -216,8 +221,8 @@ function demoAccounts(): FakeAccount[] {
     city: "Ouarzazate",
     countryCode: "MA",
     source: "manual",
-    createdAt: "2026-11-20T10:00:00Z",
-    updatedAt: "2026-11-20T10:00:00Z",
+    createdAt: "2026-11-20T10:00:00+00:00",
+    updatedAt: "2026-11-20T10:00:00+00:00",
   });
   return accounts;
 }
@@ -261,6 +266,24 @@ const keys = fakeProblemMessageKeys;
 const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const emptyGuid = "00000000-0000-0000-0000-000000000000";
 
+/** Like QueryValues.TryReadInt: digits with an optional sign, 32-bit; a repeated parameter is refused. */
+function intParameter(query: URLSearchParams, name: string, fallback: number): number | undefined {
+  const values = query.getAll(name);
+  if (values.length === 0) return fallback;
+  const [text = ""] = values;
+  const value = Number(text);
+  return values.length === 1 && /^[+-]?\d+$/.test(text) && value >= -(2 ** 31) && value < 2 ** 31
+    ? value
+    : undefined;
+}
+
+/** Codes that differ by case or composition are the same code (D-40); approximates PostgreSQL's casefold. */
+const codeKey = (code: string) =>
+  code.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u03c2", "\u03c3").normalize("NFC");
+
+/** The host's timestamps: offset `+00:00` and PostgreSQL's microseconds. */
+const serverTime = (time: Date) => time.toISOString().replace("Z", "001+00:00");
+
 // ---------------------------------------------------------------------------------------------------------
 
 const collator = new Intl.Collator("fr", { sensitivity: "base" });
@@ -269,6 +292,9 @@ function matches(match: RequestMatch, method: string, path: string): boolean {
   if (match.method !== undefined && match.method !== method) return false;
   return typeof match.path === "string" ? match.path === path : match.path.test(path);
 }
+
+const isAccountPath = (path: string) =>
+  path.startsWith("/crm/accounts/") && guidPattern.test(path.slice("/crm/accounts/".length));
 
 /** Methods of a known route; any other method, or an unknown route, meets the deny-all fallback policy. */
 function allowedMethods(path: string): readonly string[] | undefined {
@@ -282,7 +308,8 @@ function allowedMethods(path: string): readonly string[] | undefined {
     case "/crm/accounts":
       return ["GET", "POST"];
     default:
-      return /^\/crm\/accounts\/[^/]+$/.test(path) ? ["GET"] : undefined;
+      // Route constraint {id:guid}: another text is no route, so 403 (deny-all), not 404.
+      return isAccountPath(path) ? ["GET"] : undefined;
   }
 }
 
@@ -292,7 +319,7 @@ function requiredPermission(method: string, path: string): string | undefined {
     if (method === "GET") return permissions.accountsRead;
     if (method === "POST") return permissions.accountsCreate;
   }
-  if (method === "GET" && /^\/crm\/accounts\/[^/]+$/.test(path)) return permissions.accountsRead;
+  if (method === "GET" && isAccountPath(path)) return permissions.accountsRead;
   return undefined;
 }
 
@@ -463,21 +490,19 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     }
 
     if (method === "GET" && path === "/crm/accounts") {
-      const page = Number(query.get("page") ?? "1");
-      const pageSize = Number(query.get("pageSize") ?? "25");
+      const page = intParameter(query, "page", 1) ?? 0;
+      const pageSize = intParameter(query, "pageSize", 25) ?? 0;
       const errors: ProblemFieldError[] = [];
-      if (!Number.isInteger(page) || page < 1)
-        errors.push({ field: "page", messageKey: serverMessageKeys.page });
-      if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > maxPageSize) {
-        errors.push({
-          field: "pageSize",
-          messageKey: serverMessageKeys.pageSize,
-          params: { max: maxPageSize },
-        });
+      if (page < 1) errors.push({ field: "page", messageKey: serverMessageKeys.page });
+      if (pageSize < 1 || pageSize > maxPageSize) {
+        errors.push({ field: "pageSize", messageKey: serverMessageKeys.pageSize });
       }
       const term = trimText(query.get("search") ?? "");
       if (hasInvalidNameCharacter(term)) {
         errors.push({ field: "search", messageKey: serverMessageKeys.invalidCharacters });
+      } else {
+        const tooLong = accountSearchError(term);
+        if (tooLong) errors.push(tooLong);
       }
       if (errors.length > 0) {
         return problem(400, problemTypes.validation, keys.validationFailed, { errors });
@@ -493,9 +518,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return { status: 200, body: { items, page, pageSize, totalCount: all.length } };
     }
 
-    const detail = /^\/crm\/accounts\/([^/]+)$/.exec(path);
-    if (method === "GET" && detail) {
-      const id = decodeURIComponent(detail[1] ?? "");
+    if (method === "GET" && isAccountPath(path)) {
+      const id = path.slice("/crm/accounts/".length).toLowerCase();
       const account = accounts.find(
         (candidate) => candidate.id === id && candidate.companyId === companyId,
       );
@@ -507,19 +531,23 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
 
     if (method === "POST" && path === "/crm/accounts") {
       const key = headers.get(idempotencyHeader);
+      // Like the host: 1 to 200 visible ASCII characters (not necessarily a UUID).
+      if (key !== null && !/^[!-~]{1,200}$/.test(key)) {
+        return problem(400, problemTypes.validation, keys.validationFailed, {
+          errors: [{ field: idempotencyHeader, messageKey: serverMessageKeys.idempotencyKey }],
+        });
+      }
       const scope = key ? `${user.id}|${companyId}|crm.accounts.create|${key}` : undefined;
       const fingerprint = canonicalJson(body);
       const stored = scope ? idempotency.get(scope) : undefined;
       if (stored) {
         return stored.fingerprint === fingerprint
-          ? {
-              ...stored.response,
-              headers: { ...stored.response.headers, "Idempotent-Replayed": "true" },
-            }
+          ? stored.response
           : problem(422, problemTypes.idempotencyKeyReused, keys.idempotencyKeyReused);
       }
       const response = create(companyId, body);
-      if (scope && response.status < 500) idempotency.set(scope, { fingerprint, response });
+      // Only a success is kept: the host rolls the key back with a refused request.
+      if (scope && response.status < 300) idempotency.set(scope, { fingerprint, response });
       return response;
     }
 
@@ -552,13 +580,18 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     const code = draft.code || null;
     if (
       code &&
-      accounts.some((account) => account.companyId === companyId && account.code === code)
+      accounts.some(
+        (account) =>
+          account.companyId === companyId &&
+          account.code !== null &&
+          codeKey(account.code) === codeKey(code),
+      )
     ) {
       return problem(409, problemTypes.duplicateCode, keys.duplicateCode, {
         errors: [{ field: "code", messageKey: serverMessageKeys.duplicateCode }],
       });
     }
-    const now = new Date().toISOString();
+    const now = serverTime(new Date());
     const id = `0190f3a2-0000-7000-8000-${String(next()).padStart(12, "0")}`;
     const account: FakeAccount = {
       id,

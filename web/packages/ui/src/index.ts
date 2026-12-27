@@ -7,12 +7,7 @@ export { VisuallyHidden, type VisuallyHiddenProps } from "./VisuallyHidden";
 export { Amount, type AmountProps } from "./components/Amount";
 export { AnnouncerProvider, type AnnouncerProviderProps } from "./components/Announcer";
 export { useAnnounce, type Announce } from "./components/announcer-context";
-export {
-  AppShell,
-  mainContentId,
-  type AppShellProps,
-  type NavigationItem,
-} from "./components/AppShell";
+export { AppShell, type AppShellProps, type NavigationItem } from "./components/AppShell";
 export { archShapeClassName } from "./components/arch";
 export { Badge, type BadgeProps, type BadgeTone } from "./components/Badge";
 export { Button, type ButtonProps } from "./components/Button";
@@ -60,10 +55,12 @@ export { IconButton, type IconButtonProps } from "./components/IconButton";
 export { Input, type InputProps } from "./components/Input";
 export { LanguageSwitcher, type LanguageSwitcherProps } from "./components/LanguageSwitcher";
 export { initialsOf } from "./components/initials";
+export { focusMainContent, mainContentId } from "./components/main-content";
 export { Monogram, type MonogramProps, type MonogramSize } from "./components/Monogram";
 export { OfflineBanner, type OfflineBannerProps } from "./components/OfflineBanner";
 export { useOnlineStatus } from "./components/useOnlineStatus";
 export { PageHeader, type PageHeaderProps } from "./components/PageHeader";
+export { PageScrollLock } from "./components/PageScrollLock";
 export { Pagination, type PaginationProps } from "./components/Pagination";
 export { PermissionDenied, type PermissionDeniedProps } from "./components/PermissionDenied";
 export { Select, type SelectOption, type SelectProps } from "./components/Select";

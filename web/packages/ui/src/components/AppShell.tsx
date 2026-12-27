@@ -14,6 +14,7 @@ import { AnnouncerProvider } from "./Announcer";
 import { useDensityValue } from "./density-context";
 import { Drawer, DrawerContent, DrawerTrigger } from "./Drawer";
 import { IconButton } from "./IconButton";
+import { mainContentId } from "./main-content";
 import { OfflineBanner } from "./OfflineBanner";
 import { ZelligeLattice } from "./Zellige";
 
@@ -40,8 +41,6 @@ export interface AppShellProps {
   readonly onNavigate?: (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => void;
   readonly children: ReactNode;
 }
-
-export const mainContentId = "alias-main";
 
 /** Measured height of the sticky header, offline banner included (scroll padding, navigation offset). */
 export const headerOffsetProperty = "--alias-shell-header-offset";
@@ -159,7 +158,11 @@ export function AppShell({
           {t("shell.skipToContent")}
         </a>
 
-        <header ref={headerRef} data-surface="ink" className="sticky top-0 z-30 bg-surface text-fg">
+        <header
+          ref={headerRef}
+          data-surface="ink"
+          className="under-scrollbar sticky top-0 z-30 bg-surface text-fg"
+        >
           {/* Never overflow-hidden (QA round 4 H1): the end-side controls keep their size and the brand is
               the only item that shrinks, so nothing interactive is ever clipped at 320 px or in RTL. With large
               text the brand reaches its minimum width and the controls take a second row (T09b, WCAG 1.4.4). The

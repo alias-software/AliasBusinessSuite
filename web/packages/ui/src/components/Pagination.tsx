@@ -1,6 +1,8 @@
 import { useFormatters, useTranslation } from "@alias/i18n";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { cn } from "../cn";
+import { useAnnounce } from "./announcer-context";
 import { Button } from "./Button";
 
 export interface PaginationProps {
@@ -11,6 +13,11 @@ export interface PaginationProps {
   /** Total number of items; with `pageSize`, shows "21–40 of 135". */
   readonly total?: number;
   readonly pageSize?: number;
+  /**
+   * Announces the page when the component appears: for a list that removes its pagination while the next page loads.
+   * A page that changes while the component stays is always announced.
+   */
+  readonly announce?: boolean;
   readonly className?: string;
 }
 
@@ -25,6 +32,7 @@ export function Pagination({
   onPageChange,
   total,
   pageSize,
+  announce: announceOnMount = false,
   className,
 }: PaginationProps) {
   const { t } = useTranslation("ui");
@@ -40,16 +48,27 @@ export function Pagination({
         })
       : undefined;
 
+  const status = t("pagination.status", {
+    page: format.number(current),
+    pageCount: format.number(safeCount),
+  });
+  // Through the app's announcer when there is one: a live region that appears with its text is not reliably read.
+  // The text itself is then no live region, so nothing is read twice.
+  const announce = useAnnounce();
+  const announcedPage = useRef(announceOnMount ? undefined : current);
+  useEffect(() => {
+    if (announcedPage.current === current) return;
+    announcedPage.current = current;
+    announce?.(range ? `${status} (${range})` : status);
+  }, [announce, current, range, status]);
+
   return (
     <nav
       aria-label={t("pagination.label")}
       className={cn("flex flex-wrap items-center justify-between gap-3 text-sm", className)}
     >
-      <p className="text-fg-muted" aria-live="polite">
-        {t("pagination.status", {
-          page: format.number(current),
-          pageCount: format.number(safeCount),
-        })}
+      <p className="text-fg-muted" aria-live={announce ? undefined : "polite"}>
+        {status}
         {range ? <span className="ms-2">({range})</span> : null}
       </p>
       {/* Wraps at 320 px in French ("Page précédente" + "Page suivante"), no page-level scroll (round 4). */}

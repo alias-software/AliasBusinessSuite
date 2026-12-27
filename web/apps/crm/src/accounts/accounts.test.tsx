@@ -184,6 +184,174 @@ describe("accounts list", () => {
     ).toBe(true);
   });
 
+  it.each([
+    ["fr", "Comptes clients", /Page suivante/, "Page 2 sur 2 (26–28 sur 28)"],
+    ["ar", "حسابات العملاء", /الصفحة التالية/, "الصفحة 2 من 2 (26–28 من 28)"],
+  ] as const)(
+    "keeps the focus in the list at a page change, and announces the page once (%s, T09d F-1)",
+    async (locale, label, next, message) => {
+      const { user, fake } = renderApp({ signedInAs: demoUsers.rep, locale });
+      await findAccountsTable();
+      const spoken: string[] = [];
+      const region = document.querySelector("[data-alias-announcer]");
+      const observer = new MutationObserver(() => {
+        if (region?.textContent) spoken.push(region.textContent);
+      });
+      if (region) observer.observe(region, { childList: true, characterData: true, subtree: true });
+
+      const held = fake.hold({ path: "/crm/accounts" });
+      screen.getByRole("button", { name: next }).focus();
+      await user.keyboard("{Enter}");
+      const list = screen.getByRole("group", { name: label });
+      expect(document.activeElement).toBe(list);
+      await waitFor(() => {
+        expect(screen.queryByRole("button", { name: next })).toBeNull();
+      });
+      expect(document.activeElement).toBe(list);
+      held.release();
+      await waitFor(() => {
+        expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+      });
+      expect(document.activeElement).toBe(list);
+      await waitFor(() => {
+        expect(spoken).toContain(message);
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+      observer.disconnect();
+      expect(spoken.filter((text) => text === message)).toHaveLength(1);
+      expect(
+        screen.getByRole("navigation", { name: /Pagination|ترقيم/ }).querySelector("[aria-live]"),
+      ).toBeNull();
+
+      await user.tab();
+      // jsdom has no layout: the table counts as scrolling, so its scroller is a stop of its own first.
+      if (document.activeElement?.getAttribute("role") === "region") await user.tab();
+      expect(document.activeElement).toBe(
+        within(screen.getByRole("table")).getAllByRole("link")[0],
+      );
+    },
+  );
+
+  it("keeps the focus in the list when the next page fails, and when it is retried (T09d F-1)", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    fake.failNext({ path: "/crm/accounts" }, { status: 500, problem: { status: 500 } });
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    await screen.findByRole("alert");
+    const list = screen.getByRole("group", { name: "Comptes clients" });
+    expect(document.activeElement).toBe(list);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Réessayer" }));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(list);
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    expect(document.activeElement).toBe(list);
+    await waitFor(() => {
+      expect(document.querySelector("[data-alias-announcer]")?.textContent).toBe(
+        "Page 2 sur 2 (26–28 sur 28)",
+      );
+    });
+  });
+
+  it.each([
+    ["fr", "Rechercher un compte", "Effacer la recherche"],
+    ["ar", "البحث عن حساب", "مسح البحث"],
+  ] as const)(
+    "puts the focus in the search field after clearing it (%s, T09d)",
+    async (locale, field, clear) => {
+      const { user } = renderApp({
+        signedInAs: demoUsers.rep,
+        locale,
+        path: "/accounts?search=zzz",
+      });
+      (await screen.findByRole("button", { name: clear })).focus();
+      await user.keyboard("{Enter}");
+      const search = screen.getByRole<HTMLInputElement>("searchbox", { name: field });
+      expect(document.activeElement).toBe(search);
+      await findAccountsTable();
+      expect(document.activeElement).toBe(search);
+      expect(search.value).toBe("");
+    },
+  );
+
+  it("puts the focus in the page when a sheet closes and its opener is gone (T09d)", async () => {
+    const fake = createFakeApi({ ...demoData(), accounts: [] });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep });
+    await screen.findByRole("heading", { name: "Aucun compte client pour le moment" });
+    // The button of the empty list, which goes when the first account is there.
+    await user.click(only(screen.getAllByRole("link", { name: "Nouveau compte" }).at(-1)));
+    await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Premier SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("main"));
+    });
+  });
+
+  it("keeps the focus in the record's sheet when its load is retried (T09d)", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: /^\/crm\/accounts\/.+/ }, { status: 500, problem: { status: 500 } });
+    const { user } = renderApp({
+      fake,
+      signedInAs: demoUsers.rep,
+      path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+    });
+    await user.click(await screen.findByRole("button", { name: "Réessayer" }));
+    const sheet = await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    await waitFor(() => {
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it("puts the focus in the page after the way back from a refused create (T09d)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.readOnly, path: "/accounts/new" });
+    await user.click(await screen.findByRole("link", { name: "Retour aux comptes clients" }));
+    await findAccountsTable();
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
+  it("gives a list seen before its own height back while it loads, for the position after Back (T09d F-2)", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1500);
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    height.mockReturnValue(200);
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    const held = fake.hold({ path: "/crm/accounts" });
+    await user.click(screen.getByRole("button", { name: /Page précédente/ }));
+    expect(screen.getByRole("group", { name: "Comptes clients" }).style.minHeight).toBe("1500px");
+    held.release();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(25);
+    });
+    height.mockRestore();
+  });
+
+  it("changes the address before it scrolls to the top, so Back finds the old position (T09d F-2)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const steps: string[] = [];
+    const push = vi.spyOn(window.history, "pushState").mockImplementation(() => {
+      steps.push("address");
+    });
+    const scroll = vi
+      .spyOn(document.documentElement, "scrollTop", "set")
+      .mockImplementation((top) => {
+        steps.push(`scroll ${String(top)}`);
+      });
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    expect(steps).toEqual(["address", "scroll 0"]);
+    push.mockRestore();
+    scroll.mockRestore();
+  });
+
   it("replaces a page past the end with the last page (review L3)", async () => {
     renderApp({ signedInAs: demoUsers.rep, path: "/accounts?page=9" });
     await waitFor(() => {
@@ -212,6 +380,70 @@ describe("accounts list", () => {
       await screen.findByRole("heading", { name: "Aucun compte client pour le moment" }),
     ).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Nouveau compte" }).length).toBeGreaterThan(0);
+    // Only what the user can do here: M1 has no screen for the ERP sync (E2E-2).
+    expect(screen.getByText("Créez le premier compte client de cette société.")).toBeTruthy();
+  });
+
+  it("keeps the height of the list while it loads again: the scrollbar stays, nothing moves sideways", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1500);
+    const fake = createFakeApi();
+    const first = fake.hold({ path: "/crm/accounts" });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    const list = () => screen.getByRole("table").closest<HTMLElement>("[style]")?.style.minHeight;
+    await screen.findByRole("table");
+    expect(list()).toBe("100dvh");
+    first.release();
+    await findAccountsTable();
+    expect(list() ?? "").toBe("");
+    const second = fake.hold({ path: "/crm/accounts" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sahara" } });
+    await waitFor(() => {
+      expect(list()).toBe("1500px");
+    });
+    second.release();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+    expect(list() ?? "").toBe("");
+    vi.restoreAllMocks();
+  });
+
+  it("AT-M1-13 empty: a role that may not create is not asked to", async () => {
+    const fake = createFakeApi({ ...demoData(), accounts: [] });
+    renderApp({ fake, signedInAs: demoUsers.readOnly });
+    await screen.findByRole("heading", { name: "Aucun compte client pour le moment" });
+    expect(
+      screen.getByText("Les comptes de cette société apparaîtront ici dès qu'ils seront créés."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Créez/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Nouveau compte" })).toBeNull();
+  });
+
+  it("keeps the place of the count while it is unknown, silent for screen readers (E2E-1)", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ path: "/crm/accounts" });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    const title = await screen.findByRole("heading", { level: 1, name: "Comptes clients" });
+    const line = title.nextElementSibling;
+    expect(line?.tagName).toBe("P");
+    expect(line?.textContent).toBe("\u00a0");
+    expect(line?.getAttribute("aria-hidden")).toBe("true");
+    held.release();
+    const count = await screen.findByText("28 comptes clients");
+    expect(count.previousElementSibling).toBe(title);
+    expect(count.hasAttribute("aria-hidden")).toBe(false);
+    expect(title.parentElement?.querySelectorAll("p")).toHaveLength(1);
+
+    // The next load: the last count keeps its place, hidden from everyone.
+    const again = fake.hold({ path: "/crm/accounts" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sahara" } });
+    await waitFor(() => {
+      expect(title.nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
+    });
+    expect(title.nextElementSibling?.className).toContain("invisible");
+    expect(title.nextElementSibling?.textContent).toBe("28 comptes clients");
+    again.release();
+    expect((await screen.findByText("1 compte client")).hasAttribute("aria-hidden")).toBe(false);
   });
 
   it("AT-M1-13 error: shows an error with a support reference and retries", async () => {
@@ -1011,6 +1243,7 @@ describe("company switcher (ADR-0004)", () => {
       name: "Oasis Tapis SA",
     };
     const fake = createFakeApi({ ...demoData(), accounts: [...demoData().accounts, extra] });
+    fake.setRoles(demoUsers.multi.id, demoCompanies.oasis.id, ["ReadOnly"]);
     const { user } = renderApp({
       fake,
       signedInAs: demoUsers.multi,

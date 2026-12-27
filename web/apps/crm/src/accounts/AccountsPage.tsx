@@ -13,12 +13,14 @@ import {
   PermissionDenied,
   useToast,
   type DataTableColumn,
+  focusMainContent,
   type FieldError,
 } from "@alias/ui";
 import { CircleAlert, Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
+import { useSteadyHeight } from "../data/useSteadyHeight";
 import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
 import { paths, useRouter } from "../routes";
@@ -94,7 +96,10 @@ function Denied({
         action={
           withBackLink ? (
             <Button asChild variant="secondary">
-              <Link to={paths.accounts}>{t("accounts.denied.back")}</Link>
+              {/* The link goes with this view. */}
+              <Link to={paths.accounts} onClick={() => focusMainContent()}>
+                {t("accounts.denied.back")}
+              </Link>
             </Button>
           ) : undefined
         }
@@ -139,6 +144,7 @@ function AccountsList() {
   const searchError = refusal ? toFieldError(refusal) : undefined;
   const searchErrorId = useId();
   const lengthErrorId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [justCreated, setJustCreated] = useState<Account | undefined>();
 
   // Search field: follows the URL (back/forward), updates it after a short pause or on Enter.
@@ -247,6 +253,9 @@ function AccountsList() {
       ? [justCreated, ...items.filter((account) => account.id !== justCreated.id)]
       : items;
   const total = state.status === "success" ? state.data.totalCount : undefined;
+  // While the next count is unknown, the last one keeps its place in the header (not shown).
+  const [lastTotal, setLastTotal] = useState(total);
+  if (total !== undefined && total !== lastTotal) setLastTotal(total);
   const pageCount = total === undefined ? 1 : Math.max(1, Math.ceil(total / defaultPageSize));
   // A page past the end (old link, accounts removed meanwhile): go to the last page instead of showing
   // "no accounts yet" (review L3). Shown as loading until the URL is replaced.
@@ -255,6 +264,16 @@ function AccountsList() {
   useEffect(() => {
     if (pastEnd) navigate(listUrl(search, pageCount), { replace: true });
   }, [pastEnd, search, pageCount, navigate]);
+
+  const loading = state.status === "loading" || pastEnd;
+  const listRef = useSteadyHeight<HTMLDivElement>(listUrl(search, page), loading);
+  // The control that starts a load disappears with it: the focus goes to the list, which stays, so the next Tab
+  // reaches its first row (or "Try again").
+  const focusList = () => {
+    listRef.current?.focus({ preventScroll: true });
+  };
+  // The page opened with the pagination, announced once it is there.
+  const [openedPage, setOpenedPage] = useState<string | undefined>();
 
   const createButton = canCreate ? (
     <Button asChild>
@@ -282,7 +301,10 @@ function AccountsList() {
       ) : (
         <ErrorState
           title={t("accounts.error.title")}
-          onRetry={reload}
+          onRetry={() => {
+            reload();
+            focusList();
+          }}
           {...errorDescription(error)}
           {...(error.traceId ? { reference: error.traceId } : {})}
         />
@@ -294,7 +316,7 @@ function AccountsList() {
         columns={columns}
         data={rows}
         getRowId={(account) => account.id}
-        loading={state.status === "loading" || pastEnd}
+        loading={loading}
         empty={
           search ? (
             <EmptyState
@@ -307,6 +329,8 @@ function AccountsList() {
                   variant="secondary"
                   onClick={() => {
                     navigate(paths.accounts, { replace: true });
+                    // This button goes: back to the field, for the next search.
+                    searchRef.current?.focus();
                   }}
                 >
                   {t("accounts.noResults.clear")}
@@ -370,10 +394,12 @@ function AccountsList() {
       <PageHeader
         title={t("accounts.title")}
         description={
-          total === undefined
+          lastTotal === undefined
             ? undefined
-            : t("accounts.count", { count: total, formatted: format.number(total) })
+            : t("accounts.count", { count: lastTotal, formatted: format.number(lastTotal) })
         }
+        // The line keeps its place, so "New account" does not move under the finger on a phone (E2E-1).
+        descriptionPending={total === undefined}
         actions={createButton}
       />
       <div className="flex flex-col gap-4">
@@ -393,6 +419,7 @@ function AccountsList() {
               className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
             />
             <Input
+              ref={searchRef}
               type="search"
               aria-label={t("accounts.search.label")}
               placeholder={t("accounts.search.placeholder")}
@@ -418,19 +445,33 @@ function AccountsList() {
           ) : null}
         </form>
 
-        {content}
+        <div
+          ref={listRef}
+          role="group"
+          aria-label={t("accounts.table.caption")}
+          tabIndex={-1}
+          className="flex flex-col gap-4 rounded-container"
+        >
+          {content}
 
-        {state.status === "success" && pageCount > 1 ? (
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            total={total ?? 0}
-            pageSize={defaultPageSize}
-            onPageChange={(next) => {
-              navigate(listUrl(search, next));
-            }}
-          />
-        ) : null}
+          {state.status === "success" && pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              total={total ?? 0}
+              pageSize={defaultPageSize}
+              announce={openedPage === listUrl(search, page)}
+              onPageChange={(next) => {
+                const url = listUrl(search, next);
+                setOpenedPage(url);
+                // First the address: the browser stores the scroll position of the page being left, for "Back".
+                navigate(url);
+                document.documentElement.scrollTop = 0;
+                focusList();
+              }}
+            />
+          ) : null}
+        </div>
       </div>
 
       {route.name === "account-new" ? (
@@ -438,6 +479,7 @@ function AccountsList() {
           onClose={backToList}
           onCreated={(account, { closed }) => {
             setJustCreated(account);
+            setOpenedPage(undefined);
             // Closed while the create was in flight: the user may be elsewhere now, or in a new create sheet with a
             // new draft; stay there (review nit, N3).
             if (!closed) navigate(paths.accounts);
