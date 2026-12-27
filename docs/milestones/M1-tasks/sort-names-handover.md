@@ -58,31 +58,55 @@ Branch `m1/sort-names`, rebased by the lead onto `main` 05844fd (with #31).
 - A dump and restore builds the index again by itself.
 - **After `pg_upgrade`, always run the `REINDEX INDEX` above, whatever the check says.** The index files are copied as they are, while the new cluster probably records the new ICU version, so the check can return no row for a stale index. From the review, not tested.
 
-## Open defect: the lookup by code can read a whole company (from this branch)
+## The lookups by code and by id
 
-Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157). **Not fixed: it needs a new migration, for the lead to decide.**
+Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157), fixed on 2026-12-27 in bbde34d.
 
-**Cause.** The accounts API and the ERP port check that a code is free before they write. For a company that is missing from the statistics of `crm.accounts`, PostgreSQL expects one row and gives `ux_accounts_company_id_code` and `ix_accounts_company_id_name_id` the same cost. In the three bad cases below, it took the index that was created last. On `main` that is the code index, created by D-40. This branch creates the name index after it, so the name index wins and PostgreSQL reads every account of the company to compare the code. The answer stays right; only the time changes.
+**The defect.** For a company that is missing from the statistics of `crm.accounts`, PostgreSQL expects one row. Every index that starts with `company_id` then costs about the same, and PostgreSQL could read the whole company to find one code or one id. This is the case during the first ERP sync or import of a new company, until the next `ANALYZE`. By default autovacuum starts one after changes to 50 rows plus 10 % of the table. The answers were right; only the time was wrong.
 
-**Measured** in a disposable PostgreSQL 18.6 with the migrated schema and autovacuum off. Each figure is one lookup of a free code, by the API and by the ERP port, second run. "Pages" are the 8 kB buffers read, all from memory. For `main`, the old index was built first and the code index last.
+**The fix** is in `AccountLookups`, used by the accounts API (code check, `GET /crm/accounts/{id}`) and the ERP port (code check, linked account). No migration, no change to the API or to the company filters.
 
-| Accounts and statistics | `main` | This branch |
-|---|---|---|
-| 200,000 (one company of 180,000, twenty of 1,000), never analysed | not measured in this order | code index, 3 pages, 0.1 ms |
-| 215,000 (the same and one more company of 15,000), analysed | code index, 3 pages, under 0.1 ms | code index, 3 pages, under 0.1 ms |
-| 20,000 analysed, then a new company of 180,000 | code index, 3 pages, 0.05 ms | **name index, 182,654 pages, 128 to 454 ms** |
-| 1 account analysed, then a new company of 180,000 | code index, 3 pages, under 0.1 ms | **name index, 182,624 pages, 114 to 537 ms** |
-| 200,000 analysed, then a new company of 15,000 | code index, 3 pages, under 0.1 ms | **name index, about 15,200 pages, 3 to 19 ms** |
+```sql
+SET enable_sort = off;
+SELECT a.id FROM crm.accounts AS a
+WHERE <company filters> AND a.code IS NOT NULL AND a.code_key >= <key> AND a.code_key <= <key>
+ORDER BY a.code_key LIMIT 1;
+RESET enable_sort;
+```
 
-- **When it happens:** the first ERP sync or import of a new company. Every new record is checked, so the cost grows with the square of the number of accounts.
-- **When it ends:** at the next `ANALYZE` of the table. By default autovacuum starts one after changes to 50 rows plus 10 % of the table. In the last case 15,000 new accounts out of 200,000 are not enough, so the state lasts until more rows change. This was seen in a container with autovacuum on: no `ANALYZE` followed within 15 s, with a check every 5 s.
-- **Lookup by id** has the same kind of tie, and this branch improves it. New company of 180,000: 181,634 pages on `main`, 4 here. New company of 15,000: 15,089 pages on `main`, 239 here.
+The lookup by id has the same form on `id` and returns the account. The code is unique per company and the id is unique in the table, so the first row is the only one.
 
-**Proposal, before the merge:** a new CRM migration that drops and creates `ux_accounts_company_id_code` again with the same definition, so that it is again the last one. Its `Down` must do the same, because rolling back `AccountNameOrder` creates the old name index last. With the code index rebuilt last, all three bad cases above went back to 3 pages and under 0.1 ms. The rebuild took 0.16 s for 215,000 accounts. A test with a new company added after `ANALYZE` should come with it.
+**Why the setting is needed.** The lead chose the ordered form alone (option B), because it had read at most 4 pages in the first measurements. More measurements showed that this is not reliable: in 65 of 192 plans PostgreSQL still read the whole company and sorted the result. It happened without any later index (1 account analysed, then 180,000 new ones: 182,637 pages, 139 to 318 ms), because a code index that has grown insert by insert costs slightly more than a freshly built one. A small later index such as `(company_id)` had the same effect. With `enable_sort = off`, 288 of 288 plans read at most 4 pages, in under 1 ms.
 
-**Limits of that proposal:** it relies on how PostgreSQL breaks a tie, which is not documented. `REINDEX ... CONCURRENTLY` of the name index may change the order again (not tested); the plain `REINDEX` of the operator notes keeps it. Two sturdier options for later: a lower `autovacuum_analyze_scale_factor` on `crm.accounts`, or no check before the write, leaving the decision to the unique index alone.
+| New company, not in the statistics | Before | Ordered form alone | Ordered form and `enable_sort = off` |
+|---|---|---|---|
+| 180,000 accounts, 20,000 analysed: by code | 182,626 pages, 146 to 312 ms | at most 4 pages | at most 4 pages |
+| 180,000 accounts, 1 analysed: by code | 182,637 pages, 135 to 296 ms | **182,637 pages, 139 to 318 ms** | at most 4 pages |
+| 180,000 accounts, 1 analysed: by id | 2,685 pages, 10 to 13 ms | at most 4 pages | at most 4 pages |
+| 15,000 accounts, 200,000 analysed: by code | 15,167 pages, 6 to 8 ms | at most 4 pages | at most 4 pages |
+| 180,000 accounts, 20,000 analysed, later index on `(company_id)`: by id | 3,819 pages, 22 to 26 ms | 3,819 pages, 23 to 50 ms | at most 4 pages |
 
-**Until it is fixed,** after a large first import run `ANALYZE crm.accounts;` as `alias_migrator` or the administrator.
+PostgreSQL 18.6, disposable containers, autovacuum off. The figures by code are for a code that does not exist. The 288 plans cover four states of the statistics, six index layouts (as migrated, code index last, name index rebuilt, all rebuilt with `REINDEX TABLE CONCURRENTLY`, later index on `(company_id)`, later index on `(company_id, country_code)`), a new and a known company, and keys that exist, do not exist, belong to another company or are higher than all others.
+
+**What is documented (PostgreSQL 18) and what is measured**
+
+- Documented: an index that matches `ORDER BY` returns the first rows directly, while a sort must process all the data (11.4). Equality on the leading columns and a range on the next one always limit the part of a B-tree that is read (11.3). `enable_sort = off` discourages explicit sorts when another method is available (19.7).
+- Follows from it: without a sort, the rows must come from an index in the order of the key. Such an index has the key first, or only the company before it, so it is read at that key only. The creation order, `REINDEX` and later indexes that start with `company_id` cannot change this.
+- Measured only: that the planner does choose the ordered index in all 288 plans. PostgreSQL gives no written guarantee of a plan.
+
+**Other options**
+
+- **A, `company_id SET STATISTICS 0`:** rejected. The first page of the list went from 28 to 4,748 pages (162 to 236 ms) when 1 account was analysed before 180,000 new ones. For a company in the statistics, page 200 went from 5 to 230 ms and page 590 from 12 to 687 ms.
+- **C, no check before the write (evaluated only):** the unique index always decides correctly and the check would disappear. The API already turns that violation into 409 `duplicate-code`, but the failed insert aborts the transaction it shares with the idempotency record. The ERP port already has a savepoint per record, but it would report `constraint:ux_accounts_company_id_code` instead of `conflict:code`, unless it translates the error. C does not help the lookup by id.
+- **D, index order:** rejected by the lead, because it relies on an undocumented tie-break.
+
+**Limits**
+
+- **The `UPDATE` that EF sends for a changed account is not covered.** It filters on `id` and `company_id`, and an `UPDATE` has no order to ask for. For a new company of 180,000 accounts (1 analysed) it read 2,790 pages in 31 ms, and 3,914 pages in 24 ms with a later index on `(company_id)`. It runs only when an existing account changes before the next `ANALYZE`. After a large first import, `ANALYZE crm.accounts;` as `alias_migrator` or the administrator removes this cost.
+- Each lookup sends two more short commands to the database.
+- The setting is restored by `RESET`. After an error, the rollback or the connection pool restores it. The pool does so because Npgsql resets a connection that it takes back; do not set `No Reset On Close`.
+- If the code index is missing or invalid, PostgreSQL sorts after all: the answer is right, but slow.
+- Other tables with several indexes that start with `company_id` can have the same defect. They were not examined.
 
 ## Results
 
@@ -104,27 +128,19 @@ Found on 2026-12-26 after the CI failure of PR #33 (run 52011087157). **Not fixe
 - **CI failure reproduced:** with `enable_seqscan = off` and the old test's query, PostgreSQL chose the name index on an empty table and on tables of 1, 5, 30, 300 and 1,000 accounts with codes, analysed or not. With 100 accounts it chose the code index.
 - **New test:** `AccountCodeIndexTests` has its own database, 2 × 3,000 accounts with codes, `ANALYZE` and default planner settings. It explains the queries that the accounts API and the ERP port really send. Reading the company instead costs 211 against about 8, so there is no tie.
 - **It still catches both mistakes** (throwaway changes, reverted): without the index filter, 1 of 1 failed; with the comparison under `pg_c_utf8`, 1 of 1 failed.
-- **It does not cover the open defect above:** its companies are in the statistics.
+- **It covers companies that are in the statistics.** `AccountLookupPlanTests` covers the others.
 - **Other plan tests:** only `AccountNameOrderTests`, which already has its own analysed database.
 - 8 targeted classes: 118 passed of 118. Release build: 0 warnings, 0 errors. `dotnet format --verify-no-changes`: exit 0. Semgrep (`p/csharp`, `alias.yml`) on the Database tests: 0 findings.
 
 Not run: the full suite (left to the lead), `scripts/ci.sh`, gitleaks, Trivy, web tests (no change in `web/`). Not tested: a real ICU upgrade, `pg_upgrade`, dump and restore, the check of the database collation.
 
-### Fix of the slow lookups: measurements before the pause (2026-12-26)
+### Fix of the slow lookups (2026-12-27, code at bbde34d)
 
-Written by the lead from the output of the stopped `database` agent. PostgreSQL 18.6 in two disposable containers, autovacuum off, one run per case. No product code is changed yet.
-
-| Case (company missing from the statistics, 180,000 accounts) | Today | A: `company_id SET STATISTICS 0` | B: new form of the lookups |
-|---|---|---|---|
-| Lookup by code, name index created last | 182,021 to 182,024 pages, 144 to 172 ms | 3 pages, under 0.2 ms | 3 pages, under 0.2 ms |
-| Lookup by id, only 1 account analysed before | 2,072 to 2,685 pages, 9 to 13 ms | 4 pages, under 0.2 ms | 4 pages, under 0.2 ms |
-| First page of the list, only 1 account analysed before | 28 pages, under 0.2 ms | **4,748 pages, 162 to 236 ms** | not affected |
-
-- **A makes other queries slower**, also for a company that is in the statistics: page 200 of the list goes from 5 to 230 ms, and page 590 from 12 to 687 ms.
-- **B read 3 or 4 pages or fewer in every case measured**, with both index orders. **Direction for the resume: B.** To confirm by the implementer, with the documentation behind it.
-- Form B, by code: `SELECT EXISTS (SELECT 1 FROM (SELECT id, code_key FROM crm.accounts WHERE <company> AND code IS NOT NULL AND code_key >= :key ORDER BY code_key LIMIT 1) s WHERE s.code_key = :key AND s.id <> :id)`. The code is unique per company, so the first row is enough.
-- Form B, by id: `SELECT * FROM (SELECT ... WHERE <company> AND id >= :id ORDER BY id LIMIT 1) s WHERE s.id = :id`.
-- **Still to do:** B in the application, written once; the same check for the other lookups that filter on company and id; tests with a company created after `ANALYZE`, both index orders and an unknown code; option C (evaluation only); then code re-review, rebase onto `main`, full suite, push.
+- **`AccountLookupPlanTests`:** two companies of 15,000 and 1,000 accounts, created after `ANALYZE`, with autovacuum off for the table. It goes through the API and the ERP port in five index layouts, then replays the commands that the application sent and allows 20 pages per lookup. It also checks the answers for two companies of the same user, and that the ERP transaction has its sort setting back.
+- **On the old form it failed** (d1068f5): 320 to 400 pages by code in three layouts, 320 to 322 by id in two.
+- 27 targeted integration classes (accounts, sync, company scope, migrations, plans): 263 passed of 263. `Alias.Crm.Tests` 246 of 246, `Alias.Architecture.Tests` 19 of 19.
+- Release build: 0 warnings, 0 errors. `dotnet format --verify-no-changes`: exit 0. Semgrep (`p/csharp`, `alias.yml`) on `src/crm` and the Database tests: 0 findings.
+- Not run: the full suite, `scripts/ci.sh`, gitleaks, Trivy.
 
 ## Review
 Code review at 9afac0b, with the security points: **APPROVE WITH NITS**, no defect in code, migration or tests. SN-1 (operator notes) and SN-3 (commit ids) are corrected above. SN-2 (Info): in the pinned image the `en_US` test case probably sorts by bytes like the C one; the C and Turkish cases prove the independence from the locale.

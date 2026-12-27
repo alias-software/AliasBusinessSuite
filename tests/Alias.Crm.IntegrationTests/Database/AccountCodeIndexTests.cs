@@ -15,6 +15,7 @@ namespace Alias.Crm.IntegrationTests.Database;
 /// D-40: the application's searches for a code use the unique index. They cannot when the query leaves out the index filter or
 /// compares under another collation than the column's; the answers stay right, so only the plan shows it. The plan depends on
 /// the data and its statistics, so the test has its own database, filled and analysed, and keeps the planner's settings.
+/// Its companies are in the statistics; <see cref="AccountLookupPlanTests"/> covers a company that is not.
 /// </summary>
 [Collection(SharedProvisioning.Name)]
 public sealed class AccountCodeIndexTests
