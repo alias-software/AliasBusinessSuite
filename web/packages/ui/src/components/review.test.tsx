@@ -102,6 +102,33 @@ describe("F2 — Pagination keeps focus at the last page", () => {
   });
 });
 
+describe("Pagination announcement (T09d F-1)", () => {
+  const paged = (page: number, announce: boolean) => (
+    <AnnouncerProvider>
+      <Pagination page={page} pageCount={3} onPageChange={vi.fn()} announce={announce} />
+    </AnnouncerProvider>
+  );
+  const spoken = () => document.querySelector("[data-alias-announcer]")?.textContent;
+
+  it("speaks through the app's announcer only: on a page change, and on appearing when asked", async () => {
+    const { rerender, unmount } = renderWithI18n(paged(1, false));
+    expect(
+      screen.getByRole("navigation", { name: "Pagination" }).querySelector("[aria-live]"),
+    ).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(spoken()).toBe("");
+    rerender(paged(2, false));
+    await waitFor(() => {
+      expect(spoken()).toBe("Page 2 sur 3");
+    });
+    unmount();
+    renderWithI18n(paged(3, true));
+    await waitFor(() => {
+      expect(spoken()).toBe("Page 3 sur 3");
+    });
+  });
+});
+
 describe("F3 — persistent live regions", () => {
   function Loader() {
     const [loading, setLoading] = useState(true);

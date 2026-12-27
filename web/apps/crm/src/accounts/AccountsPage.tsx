@@ -261,7 +261,14 @@ function AccountsList() {
   }, [pastEnd, search, pageCount, navigate]);
 
   const loading = state.status === "loading" || pastEnd;
-  const listRef = useSteadyHeight<HTMLDivElement>(loading);
+  const listRef = useSteadyHeight<HTMLDivElement>(listUrl(search, page), loading);
+  // The control that starts a load disappears with it: the focus goes to the list, which stays, so the next Tab
+  // reaches its first row (or "Try again").
+  const focusList = () => {
+    listRef.current?.focus({ preventScroll: true });
+  };
+  // The page opened with the pagination, announced once it is there.
+  const [openedPage, setOpenedPage] = useState<string | undefined>();
 
   const createButton = canCreate ? (
     <Button asChild>
@@ -289,7 +296,10 @@ function AccountsList() {
       ) : (
         <ErrorState
           title={t("accounts.error.title")}
-          onRetry={reload}
+          onRetry={() => {
+            reload();
+            focusList();
+          }}
           {...errorDescription(error)}
           {...(error.traceId ? { reference: error.traceId } : {})}
         />
@@ -427,7 +437,13 @@ function AccountsList() {
           ) : null}
         </form>
 
-        <div ref={listRef} className="flex flex-col gap-4">
+        <div
+          ref={listRef}
+          role="group"
+          aria-label={t("accounts.table.caption")}
+          tabIndex={-1}
+          className="flex flex-col gap-4 rounded-container"
+        >
           {content}
 
           {state.status === "success" && pageCount > 1 ? (
@@ -436,10 +452,14 @@ function AccountsList() {
               pageCount={pageCount}
               total={total ?? 0}
               pageSize={defaultPageSize}
+              announce={openedPage === listUrl(search, page)}
               onPageChange={(next) => {
-                // The new page is read from its top.
+                const url = listUrl(search, next);
+                setOpenedPage(url);
+                // First the address: the browser stores the scroll position of the page being left, for "Back".
+                navigate(url);
                 document.documentElement.scrollTop = 0;
-                navigate(listUrl(search, next));
+                focusList();
               }}
             />
           ) : null}
@@ -451,6 +471,7 @@ function AccountsList() {
           onClose={backToList}
           onCreated={(account, { closed }) => {
             setJustCreated(account);
+            setOpenedPage(undefined);
             // Closed while the create was in flight: the user may be elsewhere now, or in a new create sheet with a
             // new draft; stay there (review nit, N3).
             if (!closed) navigate(paths.accounts);

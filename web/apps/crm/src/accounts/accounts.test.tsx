@@ -184,6 +184,114 @@ describe("accounts list", () => {
     ).toBe(true);
   });
 
+  it.each([
+    ["fr", "Comptes clients", /Page suivante/, "Page 2 sur 2 (26–28 sur 28)"],
+    ["ar", "حسابات العملاء", /الصفحة التالية/, "الصفحة 2 من 2 (26–28 من 28)"],
+  ] as const)(
+    "keeps the focus in the list at a page change, and announces the page once (%s, T09d F-1)",
+    async (locale, label, next, message) => {
+      const { user, fake } = renderApp({ signedInAs: demoUsers.rep, locale });
+      await findAccountsTable();
+      const spoken: string[] = [];
+      const region = document.querySelector("[data-alias-announcer]");
+      const observer = new MutationObserver(() => {
+        if (region?.textContent) spoken.push(region.textContent);
+      });
+      if (region) observer.observe(region, { childList: true, characterData: true, subtree: true });
+
+      const held = fake.hold({ path: "/crm/accounts" });
+      screen.getByRole("button", { name: next }).focus();
+      await user.keyboard("{Enter}");
+      const list = screen.getByRole("group", { name: label });
+      expect(document.activeElement).toBe(list);
+      await waitFor(() => {
+        expect(screen.queryByRole("button", { name: next })).toBeNull();
+      });
+      expect(document.activeElement).toBe(list);
+      held.release();
+      await waitFor(() => {
+        expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+      });
+      expect(document.activeElement).toBe(list);
+      await waitFor(() => {
+        expect(spoken).toContain(message);
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
+      observer.disconnect();
+      expect(spoken.filter((text) => text === message)).toHaveLength(1);
+      expect(
+        screen.getByRole("navigation", { name: /Pagination|ترقيم/ }).querySelector("[aria-live]"),
+      ).toBeNull();
+
+      await user.tab();
+      // jsdom has no layout: the table counts as scrolling, so its scroller is a stop of its own first.
+      if (document.activeElement?.getAttribute("role") === "region") await user.tab();
+      expect(document.activeElement).toBe(
+        within(screen.getByRole("table")).getAllByRole("link")[0],
+      );
+    },
+  );
+
+  it("keeps the focus in the list when the next page fails, and when it is retried (T09d F-1)", async () => {
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    fake.failNext({ path: "/crm/accounts" }, { status: 500, problem: { status: 500 } });
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    await screen.findByRole("alert");
+    const list = screen.getByRole("group", { name: "Comptes clients" });
+    expect(document.activeElement).toBe(list);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Réessayer" }));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(list);
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    expect(document.activeElement).toBe(list);
+    await waitFor(() => {
+      expect(document.querySelector("[data-alias-announcer]")?.textContent).toBe(
+        "Page 2 sur 2 (26–28 sur 28)",
+      );
+    });
+  });
+
+  it("gives a list seen before its own height back while it loads, for the position after Back (T09d F-2)", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1500);
+    const { user, fake } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    height.mockReturnValue(200);
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(3);
+    });
+    const held = fake.hold({ path: "/crm/accounts" });
+    await user.click(screen.getByRole("button", { name: /Page précédente/ }));
+    expect(screen.getByRole("group", { name: "Comptes clients" }).style.minHeight).toBe("1500px");
+    held.release();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toHaveLength(25);
+    });
+    height.mockRestore();
+  });
+
+  it("changes the address before it scrolls to the top, so Back finds the old position (T09d F-2)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.rep });
+    await findAccountsTable();
+    const steps: string[] = [];
+    const push = vi.spyOn(window.history, "pushState").mockImplementation(() => {
+      steps.push("address");
+    });
+    const scroll = vi
+      .spyOn(document.documentElement, "scrollTop", "set")
+      .mockImplementation((top) => {
+        steps.push(`scroll ${String(top)}`);
+      });
+    await user.click(screen.getByRole("button", { name: /Page suivante/ }));
+    expect(steps).toEqual(["address", "scroll 0"]);
+    push.mockRestore();
+    scroll.mockRestore();
+  });
+
   it("replaces a page past the end with the last page (review L3)", async () => {
     renderApp({ signedInAs: demoUsers.rep, path: "/accounts?page=9" });
     await waitFor(() => {
