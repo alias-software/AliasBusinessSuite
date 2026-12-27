@@ -18,13 +18,29 @@
 
 **Correction to the T09c table:** the host does not require a UUID as `Idempotency-Key`. It accepts 1 to 200 visible ASCII characters (`IdempotencyEndpointExtensions.TryReadKey`), and so does the fake server.
 
+## Focus on the accounts page
+What happens when the element with the focus goes away. Checked in Chromium, WebKit and Firefox (fr and ar, 1440 and 390 px), or by a unit test only where marked.
+
+| Case | Focus goes to | State |
+|---|---|---|
+| "Clear the search" on an empty result | search field | fixed |
+| Page change; retry of the list | the list | fixed (F-1; retry: unit test) |
+| Sheet closed, its row or button is gone | the page's content (`<main>`) | fixed |
+| Sheet opened by its address, then closed | the page's content | fixed |
+| "Back to accounts" after a refused create | the page's content | fixed (unit test) |
+| Sheet closed, its row is there | the row's link | already right |
+| Company switch | the company button | already right |
+| Retry inside a record's sheet | stays in the sheet | already right (unit test) |
+
+Not checked: the same kind of button on other views ("Page not found", retry at start-up).
+
 ## Results
 Final code, from the worktree root:
 
 | Check | Result |
 |---|---|
 | `pnpm run format:check`, `pnpm -r lint`, `pnpm -r typecheck`, `pnpm -r build` | exit 0 each; `check-dist` PASS |
-| `pnpm -r --no-bail test` | exit 0, **958 passed** (api-client 355, eslint-plugin 116, i18n 43, ui 269, crm 175); **950 before the fix round** |
+| `pnpm -r --no-bail test` | exit 0, **963 passed** (api-client 355, eslint-plugin 116, i18n 43, ui 269, crm 180); **950 before the fix round** |
 
 Browser checks: production build of the fake-API page with the host's CSP, fr and ar, 1440, 768 and 390 px.
 
@@ -39,9 +55,9 @@ The first row was run before fix round 1, which does not change the scroll lock,
 - **WebKit with a classic scrollbar, at 768 px:** opening a sheet switches from the phone to the tablet layout. WebKit seems to leave the scrollbar out of its width rules, so windows up to about 15 px above any breakpoint are probably affected.
 - **Firefox with a classic scrollbar: not verified.** Playwright hides it.
 - **F-3 (accepted):** with a classic scrollbar, the first load of a short list moves the page sideways once, when the scrollbar goes. The same happens when a search shortens a long list.
-- F-5 and F-7 of the review are accepted without change; see the review.
+- **F-5 (nit, accepted):** the measured width of the scrollbar is not updated when the window is resized or zoomed while a sheet is open. Closing the sheet clears it.
+- **F-7 (info, accepted):** WebKit with a classic scrollbar switches layout within one bar's width of the 768 px breakpoint when a sheet opens. Nothing is lost.
 - A scrollbar on the left side is covered by unit tests only. None of the browsers showed one in Arabic.
-- "Clear the search" in an empty result also removes the button that has the focus. Not changed here.
 - Fake server, left out: sign-out ending all sessions (it has one), 42 + 2 accounts, GUIDs without hyphens, sign-in limit, PostgreSQL's exact case folding (approximated).
 - Not run: the Playwright suite, the real host, .NET tests, `scripts/ci.sh`, real Safari, a phone, a screen reader.
 - Native review: the new Arabic sentence `accounts.empty.text`.
