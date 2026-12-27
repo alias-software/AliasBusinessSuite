@@ -42,8 +42,8 @@ describe("fake CRM API (dev/test only)", () => {
       }),
       expect.objectContaining({
         companyName: "Oasis Démo SA",
-        roles: ["ReadOnly"],
-        permissions: ["crm.accounts.read"],
+        roles: ["SalesManager"],
+        permissions: ["crm.accounts.read", "crm.accounts.create", "connect.sync.run"],
       }),
     ]);
   });
@@ -326,7 +326,9 @@ describe("fake CRM API — T03 problem contract", () => {
       body: JSON.stringify({ name: "Casse SARL", code: "CAS-0001", countryCode: "MA" }),
     });
     expect(replay.status).toBe(201);
-    expect(replay.headers.get("Idempotent-Replayed")).toBe("true");
+    // The host marks a replay with no header.
+    expect(replay.headers.has("Idempotent-Replayed")).toBe(false);
+    expect(await replay.json()).toMatchObject({ id: created.json["id"] });
     const duplicate = await raw(
       fake,
       "POST",
@@ -337,6 +339,86 @@ describe("fake CRM API — T03 problem contract", () => {
     expect(duplicate).toMatchObject({ status: 409, type: "/problems/duplicate-code" });
     const listAfter = await raw(fake, "GET", "/crm/accounts?pageSize=100", lower);
     expect(listAfter.json["totalCount"]).toBe(Number(listLower.json["totalCount"]) + 1);
+  });
+
+  // T09c: requests compared with the real host.
+  it("refuses a code that differs only by case (D-40), and keeps no refused answer for its key", async () => {
+    const { fake, xsrf } = await signedInFake();
+    const create = (key: string, code: string) =>
+      raw(
+        fake,
+        "POST",
+        "/crm/accounts",
+        { ...xsrf, "X-Alias-Company": atlas, "Idempotency-Key": key },
+        { name: "Casse SARL", code },
+      );
+    expect(await create("k-1", "sah-0142")).toMatchObject({
+      status: 409,
+      type: "/problems/duplicate-code",
+    });
+    const created = await create("k-1", "sah-9999");
+    expect(created.status).toBe(201);
+    expect(created.json["createdAt"]).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/);
+  });
+
+  it.each([
+    ["", 400],
+    ["cle avec espace", 400],
+    ["k".repeat(201), 400],
+    ["k".repeat(200), 201],
+    ["not-a-uuid", 201],
+  ])("answers the Idempotency-Key %j with %i", async (key, status) => {
+    const { fake, xsrf } = await signedInFake();
+    const answer = await raw(
+      fake,
+      "POST",
+      "/crm/accounts",
+      { ...xsrf, "X-Alias-Company": atlas, "Idempotency-Key": key },
+      { name: "Clé SARL" },
+    );
+    expect(answer.status).toBe(status);
+    if (status === 400) {
+      expect(answer.json["errors"]).toEqual([
+        { field: "Idempotency-Key", messageKey: "validation.idempotency_key" },
+      ]);
+    }
+  });
+
+  it.each([
+    ["page=2147483648", "page", "validation.page"],
+    ["page=1.0", "page", "validation.page"],
+    ["page=1&page=2", "page", "validation.page"],
+    ["pageSize=101", "pageSize", "validation.page_size"],
+    [`search=${"x".repeat(101)}`, "search", "validation.max_length"],
+  ])("refuses the list parameter %s", async (query, field, messageKey) => {
+    const { fake, xsrf } = await signedInFake();
+    const answer = await raw(fake, "GET", `/crm/accounts?${query}`, {
+      ...xsrf,
+      "X-Alias-Company": atlas,
+    });
+    expect(answer.status).toBe(400);
+    expect(answer.json["errors"]).toEqual([
+      { field, messageKey, ...(field === "search" ? { params: { max: 100 } } : {}) },
+    ]);
+  });
+
+  it("answers the last page number and 100 characters of search with an empty list", async () => {
+    const { fake, xsrf } = await signedInFake();
+    for (const query of ["page=2147483647", `search=${"x".repeat(100)}`]) {
+      const answer = await raw(fake, "GET", `/crm/accounts?${query}`, {
+        ...xsrf,
+        "X-Alias-Company": atlas,
+      });
+      expect(answer).toMatchObject({ status: 200, json: { items: [] } });
+    }
+  });
+
+  it("answers an account id that is not a GUID with 403: it is no route of the host", async () => {
+    const { fake, xsrf } = await signedInFake();
+    const headers = { ...xsrf, "X-Alias-Company": atlas };
+    expect((await raw(fake, "GET", "/crm/accounts/not-an-id", headers)).status).toBe(403);
+    const unknown = "/crm/accounts/0190f3a1-0000-7000-8000-00000000ffff";
+    expect((await raw(fake, "GET", unknown, headers)).status).toBe(404);
   });
 
   // Review round 5 L-1 (lead): the T03 host has a deny-all FallbackPolicy, applied before antiforgery to
@@ -417,6 +499,14 @@ describe("fake CRM API — T03 problem contract", () => {
       { ...company, "Idempotency-Key": "k-1" },
       { name: "Clé SARL", code: "SAH-0142", countryCode: "MA" },
     );
+    const accepted = await raw(
+      fake,
+      "POST",
+      "/crm/accounts",
+      { ...company, "Idempotency-Key": "k-1" },
+      { name: "Clé SARL" },
+    );
+    expect(accepted.status).toBe(201);
     const answers = [
       created,
       await raw(
