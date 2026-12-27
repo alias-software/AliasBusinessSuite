@@ -16,7 +16,7 @@ export default defineConfig({
   testDir: "./specs",
   outputDir: "./test-results/failures",
   fullyParallel: true,
-  forbidOnly: ci,
+  forbidOnly: true,
   // A test that needs a second try is broken: it fails.
   retries: 0,
   workers: ci ? 2 : 4,
@@ -25,7 +25,7 @@ export default defineConfig({
   globalTimeout: ci ? 15 * 60_000 : 0,
   expect: { timeout: 10_000 },
   // No HTML report: it stores the arguments of each step, the password included.
-  reporter: [["list"]],
+  reporter: [["list"], ["./support/project-count.ts"]],
   use: {
     baseURL,
     // The host's certificate is generated for each run and known to nobody.

@@ -49,25 +49,81 @@ for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
   });
 }
 
+/** Every known secret of this run. `secretsKnown`: the list is complete, so a search with it proves something. */
+/** @type {string[]} */
+const secrets = [];
+let secretsKnown = false;
+
+/**
+ * A session cookie with any value: "name=value" as in a header, or name and value as in a saved session or a printed
+ * object, also with the signs and line numbers of a comparison or a piece of code between them. The tests that sign in
+ * with the form have sessions that nobody lists.
+ */
+const sessionCookie =
+  /(__Host-alias\.session(?:=|\\?["']?\s*,[\s\d+|>-]*\\?["']?value\\?["']?\s*:\s*\\?["']?))[^\s;,"'\\]+/g;
+const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+
+/** @param {string} text */
+function redact(text) {
+  /** @param {string} value */
+  const replaced = (value) =>
+    secrets
+      .filter((secret) => secret !== "")
+      .reduce((rest, secret) => rest.replaceAll(secret, "***"), value)
+      .replace(sessionCookie, "$1***");
+  // A colour inside a secret (the marked difference of two texts) must not hide it: then the line loses its colours.
+  const plain = text.replace(colours, "");
+  const clean = replaced(plain);
+  return clean === plain ? text : clean;
+}
+
+/**
+ * Passes the output on line by line, without the secrets. Objects are printed on several lines: a line is held back while
+ * it ends with the name of the session cookie, so the value on the next line is found.
+ * @param {import("node:stream").Readable} from @param {NodeJS.WritableStream} to
+ */
+function passOn(from, to) {
+  let rest = "";
+  from.setEncoding("utf8").on("data", (chunk) => {
+    rest += chunk;
+    let end = rest.lastIndexOf("\n") + 1;
+    const lines = rest.slice(0, end).split("\n");
+    if (/__Host-alias\.session\W*$/.test((lines.at(-2) ?? "").replace(colours, "")))
+      end -= (lines.at(-2) ?? "").length + 1;
+    if (end > 0) to.write(redact(rest.slice(0, end)));
+    rest = rest.slice(end);
+  });
+  from.on("end", () => to.write(redact(rest)));
+}
+
 /**
  * @param {string} command
  * @param {string[]} args
- * @param {{ env?: Record<string, string>, input?: string, capture?: boolean, quiet?: boolean }} [options]
+ * @param {{ env?: Record<string, string>, input?: string, capture?: boolean, quiet?: boolean, redacted?: boolean }} [options]
+ * `redacted`: the output is shown at once, but without secrets, and it is returned too.
  * @returns {Promise<{ code: number, output: string }>}
  */
-function run(command, args, { env = {}, input, capture = false, quiet = false } = {}) {
+function run(
+  command,
+  args,
+  { env = {}, input, capture = false, quiet = false, redacted = false } = {},
+) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: here,
       env: { ...process.env, ...env },
       stdio: [
         input === undefined ? "ignore" : "pipe",
-        capture ? "pipe" : "inherit",
-        quiet ? "ignore" : "inherit",
+        capture || redacted ? "pipe" : "inherit",
+        redacted ? "pipe" : quiet ? "ignore" : "inherit",
       ],
     });
     let output = "";
     child.stdout?.setEncoding("utf8").on("data", (chunk) => (output += chunk));
+    if (redacted && child.stdout && child.stderr) {
+      passOn(child.stdout, process.stdout);
+      passOn(child.stderr, process.stderr);
+    }
     child.stdin?.end(input);
     child.on("error", reject);
     child.on("close", (code) => resolve({ code: code ?? 1, output }));
@@ -163,11 +219,15 @@ async function stackSecrets(image) {
   return [...tokens, ...typed, ...key];
 }
 
+/** @param {string} text */
+const holdsSecret = (text) =>
+  secrets.some((secret) => secret !== "" && text.includes(secret)) ||
+  text.search(sessionCookie) >= 0;
+
 /**
  * The stack did not start: keeps the log of all its containers, and shows which one failed and its last lines.
- * @param {string[]} secrets
  */
-async function explainFailedStart(secrets) {
+async function explainFailedStart() {
   const { output } = await compose(["ps", "--all", "--format", "json"], { capture: true });
   const failed = output
     .split("\n")
@@ -185,7 +245,7 @@ async function explainFailedStart(secrets) {
       `Did not start: ${Service} (${State}, exit code ${String(ExitCode)}${Health ? `, ${Health}` : ""})`,
     );
   }
-  if (secrets.length === 0) {
+  if (!secretsKnown) {
     console.error("The logs are not kept: without the list of secrets they cannot be searched.");
     return;
   }
@@ -197,9 +257,7 @@ async function explainFailedStart(secrets) {
       capture: true,
     });
     console.error(
-      secrets.some((secret) => tail.includes(secret))
-        ? `The log of ${Service} is not shown: it contains a secret.`
-        : tail,
+      holdsSecret(tail) ? `The log of ${Service} is not shown: it contains a secret.` : tail,
     );
   }
 }
@@ -285,17 +343,16 @@ function unzip(zip) {
 }
 
 /**
- * The results are kept (locally and by CI): deletes every file that contains the password or a session.
- * @param {string[]} secrets
+ * The results are kept (locally and by CI): deletes every file that contains a secret of the stack or a session.
  */
-function removeLeaks(secrets) {
+function removeLeaks() {
   const leaks = [];
   for (const entry of readdirSync(results, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const file = join(entry.parentPath, entry.name);
     const content = readFileSync(file);
     const parts = file.endsWith(".zip") ? unzip(content) : [content];
-    if (parts.some((part) => secrets.some((secret) => part.includes(secret)))) {
+    if (parts.some((part) => holdsSecret(part.toString("latin1")))) {
       rmSync(file);
       leaks.push(relative(here, file));
     }
@@ -313,18 +370,117 @@ function sessionSecrets() {
   );
 }
 
+/**
+ * The run itself, between the clean-up before and after it.
+ * @param {{ screens: boolean, playwrightArgs: string[], databaseImage: string, erpSecrets: string[] }} options
+ * @returns {Promise<number>} exit code
+ */
+async function runTests({ screens, playwrightArgs, databaseImage, erpSecrets }) {
+  // The screenshots stay until the next `pnpm e2e:screens`.
+  for (const old of ["failures", "host.log", ...(screens ? ["screens"] : [])]) {
+    rmSync(join(results, old), { recursive: true, force: true });
+  }
+  mkdirSync(results, { recursive: true });
+  // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
+  const install = await run(
+    process.execPath,
+    [playwrightCli, "install", "--only-shell", ...browsers],
+    { env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" } },
+  );
+  if (interrupted) throw new Error("Interrupted.");
+  if (install.code !== 0) throw new NotRunError("the browsers could not be downloaded.");
+  await checkBrowsers();
+  console.log("Building the images and starting the host...");
+  await must("Building the images", compose(["--progress", "quiet", "build"]));
+  const up = await compose([
+    ...["--progress", "quiet", "up", "--detach", "--no-build"],
+    ...["--wait", "--wait-timeout", "300", "host"],
+  ]);
+  if (interrupted) throw new Error("Interrupted.");
+  try {
+    secrets.push(...erpSecrets, ...(await stackSecrets(databaseImage)));
+    secretsKnown = true;
+  } catch (error) {
+    if (up.code === 0) throw error;
+    console.error(error instanceof Error ? error.message : String(error));
+  }
+  if (up.code !== 0) {
+    await explainFailedStart().catch((/** @type {unknown} */ error) => {
+      console.error(`The logs could not be read: ${String(error)}`);
+    });
+    throw new Error(`Starting the host failed (exit code ${String(up.code)}).`);
+  }
+  await must(
+    "Adding the test data",
+    compose(
+      [
+        "exec",
+        "--no-TTY",
+        "db",
+        "sh",
+        "-c",
+        'PGPASSWORD="$(cat /run/alias/superuser-password)" exec psql --quiet --set=ON_ERROR_STOP=1 --host=127.0.0.1 --username=postgres --dbname="$POSTGRES_DB"',
+      ],
+      { input: readFileSync(join(here, "fixture.sql"), "utf8"), redacted: true },
+    ),
+  );
+  const password = (
+    await must(
+      "Reading the password",
+      compose(
+        ["--progress", "quiet", "run", "--rm", "--no-deps", "--no-TTY", "show", "show-password"],
+        { capture: true },
+      ),
+    )
+  ).trim();
+  if (!secrets.includes(password)) secrets.push(password);
+  // A second protection for the public log: GitHub replaces the password in everything that follows.
+  if (process.env["GITHUB_ACTIONS"] === "true") console.log(`::add-mask::${password}`);
+
+  const { code, output } = await run(process.execPath, [playwrightCli, "test", ...playwrightArgs], {
+    env: {
+      ALIAS_E2E_URL: `https://localhost:${composeEnv["ALIAS_DEMO_PORT"]}`,
+      ALIAS_E2E_PASSWORD: password,
+      // Always set: a value of the shell must not change what runs.
+      ALIAS_E2E_SCREENS: screens ? "1" : "",
+      // The output goes through this process, so Playwright cannot see the terminal itself.
+      ...(process.stdout.isTTY && !process.env["NO_COLOR"] ? { FORCE_COLOR: "1" } : {}),
+    },
+    redacted: true,
+  });
+  const missing = playwrightArgs.length > 0 ? [] : projectsWithoutTests(output, screens);
+  if (missing.length > 0) console.error(`No test ran in: ${missing.join(", ")}.`);
+  if (code !== 0) {
+    const log = await compose(["logs", "--no-color", "host"], { capture: true });
+    writeFileSync(join(results, "host.log"), log.output);
+  }
+  return code === 0 && missing.length > 0 ? 1 : code;
+}
+
+/**
+ * A run without arguments must have run every project: a wrong filter must not make an empty run green.
+ * @param {string} output @param {boolean} screens
+ */
+function projectsWithoutTests(output, screens) {
+  // Written by support/project-count.ts. No line: nothing is proven, so every project is missing.
+  const line = [...output.matchAll(/^Tests per project: (.*)$/gm)].at(-1)?.[1] ?? "";
+  const counts = new Map(
+    line.split(" ").map((part) => /** @type {[string, string]} */ (part.split("="))),
+  );
+  return (screens ? ["sessions", "screens"] : ["sessions", ...browsers]).filter(
+    (name) => !(Number(counts.get(name)) > 0),
+  );
+}
+
 /** @param {string[]} args */
 async function main(args) {
   const screens = args[0] === "--screens";
-  const playwrightArgs = screens ? args.slice(1) : args;
   rmSync(scanPassed, { force: true });
   const docker = await run("docker", ["info", "--format", "{{.ServerVersion}}"], {
     capture: true,
   }).catch(() => ({ code: 1 }));
   if (docker.code !== 0) throw new NotRunError("Docker is not installed or not running.");
   takeLock();
-  /** @type {string[]} */
-  let secrets = [];
   let code = 1;
   let started = false;
   try {
@@ -332,110 +488,63 @@ async function main(args) {
     composeEnv["ALIAS_DEMO_ERP_ATLAS"] = randomBytes(24).toString("hex");
     composeEnv["ALIAS_DEMO_ERP_OASIS"] = randomBytes(24).toString("hex");
     const databaseImage = await checkNames();
-    const erpSecrets = [composeEnv["ALIAS_DEMO_ERP_ATLAS"], composeEnv["ALIAS_DEMO_ERP_OASIS"]];
     started = true;
-    await removeStack();
+    if (!(await removeStack())) throw new Error("An old test stack could not be removed.");
     if (args[0] === "--clean") {
-      console.log("The test stack is removed.");
-      return 0;
-    }
-
-    // The screenshots stay until the next `pnpm e2e:screens`.
-    for (const old of ["failures", "host.log", ...(screens ? ["screens"] : [])]) {
-      rmSync(join(results, old), { recursive: true, force: true });
-    }
-    mkdirSync(results, { recursive: true });
-    // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
-    const install = await run(
-      process.execPath,
-      [playwrightCli, "install", "--only-shell", ...browsers],
-      { env: { PLAYWRIGHT_SKIP_BROWSER_GC: "1" } },
-    );
-    if (interrupted) throw new Error("Interrupted.");
-    if (install.code !== 0) throw new NotRunError("the browsers could not be downloaded.");
-    await checkBrowsers();
-    console.log("Building the images and starting the host...");
-    await must("Building the images", compose(["--progress", "quiet", "build"]));
-    const up = await compose([
-      ...["--progress", "quiet", "up", "--detach", "--no-build"],
-      ...["--wait", "--wait-timeout", "300", "host"],
-    ]);
-    if (interrupted) throw new Error("Interrupted.");
-    try {
-      secrets = [...erpSecrets, ...(await stackSecrets(databaseImage))];
-    } catch (error) {
-      if (up.code === 0) throw error;
-      console.error(error instanceof Error ? error.message : String(error));
-    }
-    if (up.code !== 0) {
-      await explainFailedStart(secrets).catch((/** @type {unknown} */ error) => {
-        console.error(`The logs could not be read: ${String(error)}`);
+      code = 0;
+    } else {
+      code = await runTests({
+        screens,
+        playwrightArgs: screens ? args.slice(1) : args,
+        databaseImage,
+        erpSecrets: [composeEnv["ALIAS_DEMO_ERP_ATLAS"], composeEnv["ALIAS_DEMO_ERP_OASIS"]],
       });
-      throw new Error(`Starting the host failed (exit code ${String(up.code)}).`);
     }
-    await must(
-      "Adding the test data",
-      compose(
-        [
-          "exec",
-          "--no-TTY",
-          "db",
-          "sh",
-          "-c",
-          'PGPASSWORD="$(cat /run/alias/superuser-password)" exec psql --quiet --set=ON_ERROR_STOP=1 --host=127.0.0.1 --username=postgres --dbname="$POSTGRES_DB"',
-        ],
-        { input: readFileSync(join(here, "fixture.sql"), "utf8") },
-      ),
-    );
-    const password = (
-      await must(
-        "Reading the password",
-        compose(
-          ["--progress", "quiet", "run", "--rm", "--no-deps", "--no-TTY", "show", "show-password"],
-          { capture: true },
-        ),
-      )
-    ).trim();
-    if (!secrets.includes(password)) secrets.push(password);
-
-    const env = {
-      ALIAS_E2E_URL: `https://localhost:${composeEnv["ALIAS_DEMO_PORT"]}`,
-      ALIAS_E2E_PASSWORD: password,
-      ...(screens ? { ALIAS_E2E_SCREENS: "1" } : {}),
-    };
-    ({ code } = await run(process.execPath, [playwrightCli, "test", ...playwrightArgs], { env }));
-    if (code !== 0) {
-      const { output } = await compose(["logs", "--no-color", "host"], { capture: true });
-      writeFileSync(join(results, "host.log"), output);
-    }
-  } finally {
-    secrets.push(...sessionSecrets());
-    // Whatever happens to the stack, the lock goes and the results are searched.
-    if (started && !(await removeStack().catch(() => false))) {
-      console.error("The test stack could not be removed. Run: pnpm e2e:clean");
-      code = 1;
-    }
-    rmSync(lock, { force: true });
-    const leaks = existsSync(results)
-      ? removeLeaks(secrets.filter((secret) => secret.length > 0))
-      : [];
-    if (leaks.length > 0) {
-      console.error(
-        `Deleted, because they contained the password or a session:\n  ${leaks.join("\n  ")}`,
-      );
-      code = 1;
-    } else if (secrets.length > 0) {
-      writeFileSync(scanPassed, "");
-    }
+  } catch (error) {
+    code = report(error);
   }
+
+  // Whatever happened, and whatever fails here: the stack goes, the lock goes, the results are searched.
+  /** @param {string} what @param {() => void | Promise<void>} step */
+  const always = async (what, step) => {
+    try {
+      await step();
+      return true;
+    } catch (error) {
+      console.error(`${what}: ${redact(error instanceof Error ? error.message : String(error))}`);
+      if (code === 0) code = 1;
+      return false;
+    }
+  };
+  const sessionsKnown = await always("The saved sessions could not be read", () => {
+    secrets.push(...sessionSecrets());
+  });
+  await always("The test stack could not be removed. Run: pnpm e2e:clean", async () => {
+    if (started && !(await removeStack())) throw new Error("docker compose down failed");
+  });
+  await always("The lock could not be removed", () => {
+    rmSync(lock, { force: true });
+  });
+  await always("The results are not proven to be free of secrets", () => {
+    if (!existsSync(results)) return;
+    const leaks = removeLeaks();
+    if (leaks.length > 0) throw new Error(`deleted, a secret was inside:\n  ${leaks.join("\n  ")}`);
+    if (secretsKnown && sessionsKnown) writeFileSync(scanPassed, "");
+  });
+  if (args[0] === "--clean" && code === 0) console.log("The test stack is removed.");
   return interrupted ? 130 : code;
+}
+
+/** @param {unknown} error @returns {number} exit code */
+function report(error) {
+  const notRun = error instanceof NotRunError;
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`ERROR: ${notRun ? "NOT RUN: " : ""}${redact(message)}`);
+  return notRun ? 69 : 1;
 }
 
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-  const notRun = error instanceof NotRunError;
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`ERROR: ${notRun ? "NOT RUN: " : ""}${message}`);
-  process.exitCode = notRun ? 69 : 1;
+  process.exitCode = report(error);
 }

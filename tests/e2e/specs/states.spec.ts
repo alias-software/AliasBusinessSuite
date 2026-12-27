@@ -23,7 +23,10 @@ for (const [locale, width] of cases) {
       await page.route(isList, (route) => void held.push(route));
       await page.goto("/accounts");
       await switchLanguage(page, "fr", locale);
-      await expect(page.getByRole("main").locator('[aria-busy="true"]')).toBeVisible();
+      const busy = page.getByRole("main").locator('[aria-busy="true"]');
+      await expect(busy).toBeVisible();
+      // The placeholder rows: a table from 768 px, cards below.
+      await expect(busy.locator(':is(tr, li)[aria-hidden="true"]').visible().first()).toBeVisible();
       await expect(page.getByText(accounts.empty.title)).toBeHidden();
       await expect(accountLinks(page)).toHaveCount(0);
       await expectAccessible(page, "loading");
@@ -139,11 +142,10 @@ for (const [locale, width] of cases) {
   });
 }
 
-test.describe("defect E2E-1, fixed in #34", () => {
+test.describe("defect E2E-1, fixed", () => {
   test.use({ viewport: viewports[390], ...session("multi.company") });
 
-  // Open product defect (T09c handover): the line with the number of accounts disappears during each load, and the button
-  // below it jumps. A click at that moment misses it.
+  // Fixed in #34: the line with the number of accounts disappeared during each load, and the button below it jumped.
   test("AT-M1-13 the create button stays in place while the list loads, 390 px", async ({
     page,
   }) => {
