@@ -408,7 +408,12 @@
         - Lead run at f830fa0 (rebased onto 494e742): 1490 tests, 1487 passed, 0 failed, 3 skipped (Windows only); build and format clean. Semgrep 0, gitleaks clean. Code re-review APPROVE WITH NITS. Only the handover changed after that. **Pushed (513341a). #33 merged (abff781)**: CI green, 1490 of 1490 passed on Linux, 0 skipped; the tree of `main` is identical to the reviewed branch, so this also covers #32 and #33 together.
         - Backlog, Low: LK-2 (test for an error between the two commands); the `UPDATE` of an account in a company missing from the statistics (about 30 ms for 180,000 accounts), run `ANALYZE` after a large first import; check other tables with several indexes on `company_id`.
       - **T09a step 2, fix round 1 done** (cb3818c, nits 4fb8317, not pushed): re-review APPROVE WITH NITS, CR-1 to CR-3 closed. Semgrep 0, gitleaks clean at cb3818c. Still to do before the PR: base image 10.0.16, scan, real run, full .NET suite.
-      - **T09c started** (`qa`, branch `m1/09c-e2e`, worktree `m1-09c`, on top of the demo branch).
+      - **T09c suites written** (`qa`, branch `m1/09c-e2e`, worktree `m1-09c`, bd81536 on top of the demo branch, not pushed): real host over HTTPS, one command (`pnpm e2e`). Implementer's results on Windows: 62 of 62 as expected, three runs in a row, about 3 minutes, no retries; one of them is marked as an expected failure (E2E-1). Axe: 0 serious or critical. No isolation, permission, session or CSP defect found. Never run on Linux yet.
+        - Defects: E2E-1 (Low, on phones the create button jumps 22 px while the list loads); E2E-2 (Low, the empty list suggests an ERP sync that has no screen); E2E-3 (the reserved scrollbar space cuts the header on short pages; seen by the lead in the screenshots). **Lead decision:** all three fixed before the demo, with the fake server aligned: `frontend-ui`, branch `m1/09d-ui-polish` on abff781 (**T09d**).
+        - E2E-4 (Info): search needs the accents (`cedre` does not find `Cèdre`). Backlog, to decide with the CRM V1 search.
+        - CI gate `e2e` (20th): `devops`, on `m1/09c-e2e`.
+        - 54 screenshots for the owner in the worktree `m1-09c`, `tests/e2e/test-results/screens/` (not committed), to be redone after T09d.
+      - **Order of the PRs:** T09d first; the demo package from 2026-12-29; then T09c, with the expected-failure mark removed.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
     - the architecture must allow line-level fields later without a major change; printable quote fields stay in V1;
