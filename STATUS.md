@@ -422,7 +422,8 @@
       - **T09c on the new `main`:** demo branch (b7b7d79) and `m1/09c-e2e` (cbe9e74) rebased on eda93b2; the expected-failure mark of E2E-1 is removed. Lead run of `pnpm e2e` on Windows: **62 passed, 0 failed**, 2.8 min.
         - Reviews: security **APPROVE WITH NITS** (4 Low; no path found for a usable secret into the public report of a failed run). Code **CHANGES REQUIRED**: CR-19 (Medium), the company isolation test would miss a leak that shows only for a moment during the switch. The product prevents it today. Fix round 1 given to `qa`.
         - **Lead decision (REVIEW-GATES):** `continue-on-error` is allowed on the browser installation step only, because the `e2e` gate itself fails when a browser is missing.
-        - Recommendation for the owner while the repository is public: require approval for workflow runs of all outside contributors (GitHub setting, not checked).
+        - GitHub already requires approval for the workflow runs of all external contributors (read with the API on 2026-12-27).
+      - **Demo branch, full .NET suite** (lead, b7b7d79 on eda93b2): 1506 tests, 1502 passed, 0 failed, 4 skipped on Windows (3 file links, 1 Unix file modes; they must run on Linux CI); format clean. To be repeated with 10.0.16.
       - **Order of the PRs:** T09d first; the demo package from 2026-12-29; then T09c, with the expected-failure mark removed.
       - Backlog with D-07 (real hosting): HSTS, forwarded headers, limits at the proxy.
   - **D-46 (owner, 2026-12-26): custom fields design approved; proceed.** Requirements added by the owner:
