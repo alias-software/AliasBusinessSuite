@@ -212,6 +212,59 @@ describe("accounts list", () => {
       await screen.findByRole("heading", { name: "Aucun compte client pour le moment" }),
     ).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Nouveau compte" }).length).toBeGreaterThan(0);
+    // Only what the user can do here: M1 has no screen for the ERP sync (E2E-2).
+    expect(screen.getByText("Créez le premier compte client de cette société.")).toBeTruthy();
+  });
+
+  it("keeps the height of the list while it loads again: the scrollbar stays, nothing moves sideways", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1500);
+    const fake = createFakeApi();
+    const first = fake.hold({ path: "/crm/accounts" });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    const list = () => screen.getByRole("table").closest<HTMLElement>("[style]")?.style.minHeight;
+    await screen.findByRole("table");
+    expect(list()).toBe("100dvh");
+    first.release();
+    await findAccountsTable();
+    expect(list() ?? "").toBe("");
+    const second = fake.hold({ path: "/crm/accounts" });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sahara" } });
+    await waitFor(() => {
+      expect(list()).toBe("1500px");
+    });
+    second.release();
+    await waitFor(() => {
+      expect(rowNames(screen.getByRole("table"))).toEqual(["Sahara Emballages SA"]);
+    });
+    expect(list() ?? "").toBe("");
+    vi.restoreAllMocks();
+  });
+
+  it("AT-M1-13 empty: a role that may not create is not asked to", async () => {
+    const fake = createFakeApi({ ...demoData(), accounts: [] });
+    renderApp({ fake, signedInAs: demoUsers.readOnly });
+    await screen.findByRole("heading", { name: "Aucun compte client pour le moment" });
+    expect(
+      screen.getByText("Les comptes de cette société apparaîtront ici dès qu'ils seront créés."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Créez/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Nouveau compte" })).toBeNull();
+  });
+
+  it("keeps the place of the count while it is unknown, silent for screen readers (E2E-1)", async () => {
+    const fake = createFakeApi();
+    const held = fake.hold({ path: "/crm/accounts" });
+    renderApp({ fake, signedInAs: demoUsers.rep });
+    const title = await screen.findByRole("heading", { level: 1, name: "Comptes clients" });
+    const line = title.nextElementSibling;
+    expect(line?.tagName).toBe("P");
+    expect(line?.textContent).toBe("\u00a0");
+    expect(line?.getAttribute("aria-hidden")).toBe("true");
+    held.release();
+    const count = await screen.findByText("28 comptes clients");
+    expect(count.previousElementSibling).toBe(title);
+    expect(count.hasAttribute("aria-hidden")).toBe(false);
+    expect(title.parentElement?.querySelectorAll("p")).toHaveLength(1);
   });
 
   it("AT-M1-13 error: shows an error with a support reference and retries", async () => {
@@ -1011,6 +1064,7 @@ describe("company switcher (ADR-0004)", () => {
       name: "Oasis Tapis SA",
     };
     const fake = createFakeApi({ ...demoData(), accounts: [...demoData().accounts, extra] });
+    fake.setRoles(demoUsers.multi.id, demoCompanies.oasis.id, ["ReadOnly"]);
     const { user } = renderApp({
       fake,
       signedInAs: demoUsers.multi,

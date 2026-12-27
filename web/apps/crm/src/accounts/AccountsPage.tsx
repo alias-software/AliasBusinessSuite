@@ -19,6 +19,7 @@ import { CircleAlert, Plus, Search, SearchX, Sparkles, Users } from "lucide-reac
 import { useEffect, useId, useMemo, useState } from "react";
 import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
+import { useSteadyHeight } from "../data/useSteadyHeight";
 import { useErrorDescription } from "../problems";
 import { Link } from "../Router";
 import { paths, useRouter } from "../routes";
@@ -256,6 +257,9 @@ function AccountsList() {
     if (pastEnd) navigate(listUrl(search, pageCount), { replace: true });
   }, [pastEnd, search, pageCount, navigate]);
 
+  const loading = state.status === "loading" || pastEnd;
+  const listRef = useSteadyHeight<HTMLDivElement>(loading);
+
   const createButton = canCreate ? (
     <Button asChild>
       <Link to={`${paths.newAccount}${listSuffix}`}>
@@ -294,7 +298,7 @@ function AccountsList() {
         columns={columns}
         data={rows}
         getRowId={(account) => account.id}
-        loading={state.status === "loading" || pastEnd}
+        loading={loading}
         empty={
           search ? (
             <EmptyState
@@ -374,6 +378,8 @@ function AccountsList() {
             ? undefined
             : t("accounts.count", { count: total, formatted: format.number(total) })
         }
+        // The line keeps its place, so "New account" does not move under the finger on a phone (E2E-1).
+        descriptionPending={total === undefined}
         actions={createButton}
       />
       <div className="flex flex-col gap-4">
@@ -418,19 +424,23 @@ function AccountsList() {
           ) : null}
         </form>
 
-        {content}
+        <div ref={listRef} className="flex flex-col gap-4">
+          {content}
 
-        {state.status === "success" && pageCount > 1 ? (
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            total={total ?? 0}
-            pageSize={defaultPageSize}
-            onPageChange={(next) => {
-              navigate(listUrl(search, next));
-            }}
-          />
-        ) : null}
+          {state.status === "success" && pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              total={total ?? 0}
+              pageSize={defaultPageSize}
+              onPageChange={(next) => {
+                // The new page is read from its top.
+                document.documentElement.scrollTop = 0;
+                navigate(listUrl(search, next));
+              }}
+            />
+          ) : null}
+        </div>
       </div>
 
       {route.name === "account-new" ? (

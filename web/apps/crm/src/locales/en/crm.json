@@ -106,7 +106,7 @@
     },
     "empty": {
       "title": "No customer accounts yet",
-      "text": "Create the first account of this company, or run a sync with the ERP.",
+      "text": "Create the first customer account of this company.",
       "textReadOnly": "This company's accounts will appear here as soon as they are created."
     },
     "denied": {
