@@ -232,8 +232,11 @@ async function main(args) {
       return 0;
     }
 
-    rmSync(results, { recursive: true, force: true });
-    mkdirSync(results);
+    // The screenshots stay until the next `pnpm e2e:screens`.
+    for (const old of ["failures", "host.log", ...(screens ? ["screens"] : [])]) {
+      rmSync(join(results, old), { recursive: true, force: true });
+    }
+    mkdirSync(results, { recursive: true });
     // The version of @playwright/test fixes the browser versions. Other tools' browsers are left alone.
     await must(
       "Installing the browsers",
