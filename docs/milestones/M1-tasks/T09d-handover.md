@@ -61,3 +61,10 @@ The first row was run before fix round 1, which does not change the scroll lock,
 - Fake server, left out: sign-out ending all sessions (it has one), 42 + 2 accounts, GUIDs without hyphens, sign-in limit, PostgreSQL's exact case folding (approximated).
 - Not run: the Playwright suite, the real host, .NET tests, `scripts/ci.sh`, real Safari, a phone, a screen reader.
 - Native review: the new Arabic sentence `accounts.empty.text`.
+
+## Review and backlog
+Code review at 3ef67ff: APPROVE WITH NITS. Re-review at c28be21: **APPROVE WITH NITS**, F-1 closed. Left for later:
+- **R3-1 (Low):** a sheet's opener that still exists but is hidden (tablet rotated, window widened) or disabled: focus falls to `<body>` when the sheet closes. Fix in `Drawer.tsx`: if the opener did not take the focus, focus the page's content.
+- **R3-2 (Nit):** a Ctrl-click on "Retour aux comptes clients" also moves the focus in the page that stays.
+- **R3-3 (Nit):** a page can be announced again after a search is cleared.
+- **R3-4 (Info), both existed before:** focus on a row link is lost with the browser's Back or Forward between list pages, and after the first create when the sheet was closed while the request ran.
