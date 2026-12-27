@@ -139,7 +139,7 @@ for (const [locale, width] of cases) {
   });
 }
 
-test.describe("defect E2E-1", () => {
+test.describe("defect E2E-1, fixed in #34", () => {
   test.use({ viewport: viewports[390], ...session("multi.company") });
 
   // Open product defect (T09c handover): the line with the number of accounts disappears during each load, and the button
@@ -157,8 +157,7 @@ test.describe("defect E2E-1", () => {
     const during = (await createLink(page, "fr").boundingBox())?.y;
     await held[0]?.continue();
     await expect(accountLinks(page)).toHaveCount(1);
-    // Only this jump is the known failure; every other result, and every error above, is a real one. Remove with the fix.
-    test.fail(before === 150 && during === 128, "defect E2E-1");
+    expect(before).toBeDefined();
     expect(during).toBe(before);
   });
 });

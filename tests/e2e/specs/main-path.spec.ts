@@ -94,7 +94,7 @@ for (const locale of locales) {
         await test.step("create", async () => {
           await page.getByRole("searchbox", { name: accounts.search.label }).clear();
           await expect(page).toHaveURL("/accounts");
-          // Not before the list is complete: until then the button moves (defect E2E-1, states.spec.ts).
+          // Not before the list is complete.
           await expect(accountLink(page, "Atlas Pièces (démo)")).toBeVisible();
           await createLink(page, locale).click();
           const form = page.getByRole("dialog", { name: accounts.create.title });
