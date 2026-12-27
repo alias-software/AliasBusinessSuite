@@ -40,7 +40,7 @@ public sealed class MigrationTests
             lines,
             line => Assert.Matches("^core: [0-9]{14}_InitialCore, [0-9]{14}_RevokeDefaultFunctionExecute$", line),
             line => Assert.EndsWith("_InitialConnect", line, StringComparison.Ordinal),
-            line => Assert.Matches("^crm: [0-9]{14}_InitialCrm, [0-9]{14}_[A-Za-z0-9]+$", line)); // InitialCrm, then the D-40 upgrade
+            line => Assert.Matches("^crm: [0-9]{14}_InitialCrm, [0-9]{14}_AccountCodeIgnoresCase, [0-9]{14}_AccountNameOrder$", line));
         Assert.StartsWith("core:", lines[0], StringComparison.Ordinal);
         Assert.StartsWith("connect:", lines[1], StringComparison.Ordinal);
         Assert.StartsWith("crm:", lines[2], StringComparison.Ordinal);
@@ -49,7 +49,7 @@ public sealed class MigrationTests
         var migrator = _db.Migrator("alias_test_empty");
         Assert.Equal(2L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM core.__ef_migrations_core"));
         Assert.Equal(1L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM connect.__ef_migrations_connect"));
-        Assert.Equal(2L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM crm.__ef_migrations_crm"));
+        Assert.Equal(3L, await Sql.ScalarAsync<long>(migrator, "SELECT count(*) FROM crm.__ef_migrations_crm"));
         Assert.Equal(
             ["connect", "core", "crm"],
             await Sql.ColumnAsync(migrator, "SELECT nspname::text FROM pg_namespace WHERE nspowner = 'alias_migrator'::regrole ORDER BY 1"));

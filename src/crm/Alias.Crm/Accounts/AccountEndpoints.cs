@@ -130,7 +130,7 @@ public static class AccountEndpoints
 
         // The common case, without a database error; the unique index still decides between concurrent creates.
         if (input.Code is not null
-            && await db.Accounts.WithCode(companyId, input.Code).AnyAsync(cancellationToken).ConfigureAwait(false))
+            && await db.FindIdByCodeAsync(companyId, input.Code, cancellationToken).ConfigureAwait(false) is not null)
         {
             return CrmProblems.DuplicateCode();
         }
@@ -187,13 +187,11 @@ public static class AccountEndpoints
     /// <summary>One account of the active company; another company's id is the same 404 as an unknown one (query filter).</summary>
     internal static async Task<IResult> GetAsync(Guid id, HttpContext http, CrmDbContext db)
     {
-        var account = await db.Accounts.AsNoTracking()
-            .SingleOrDefaultAsync(a => a.Id == id, http.RequestAborted)
-            .ConfigureAwait(false);
+        var account = await db.FindByIdAsync(db.Accounts.AsNoTracking(), id, http.RequestAborted).ConfigureAwait(false);
         return account is null ? Problems.NotFound() : TypedResults.Ok(ToResponse(account));
     }
 
-    /// <summary>The active company's accounts ordered by name then id, optionally filtered by <c>search</c>.</summary>
+    /// <summary>The active company's accounts in alphabetical order of name, then by id, optionally filtered by <c>search</c>.</summary>
     internal static async Task<IResult> ListAsync(HttpContext http, CrmDbContext db)
     {
         var cancellationToken = http.RequestAborted;
@@ -238,8 +236,7 @@ public static class AccountEndpoints
         var rows = offset >= totalCount
             ? new List<Account>()
             : await accounts
-                .OrderBy(a => a.Name)
-                .ThenBy(a => a.Id)
+                .InNameOrder()
                 .Skip((int)offset)
                 .Take(pageSize)
                 .ToListAsync(cancellationToken)
