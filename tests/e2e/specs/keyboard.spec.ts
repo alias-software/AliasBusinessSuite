@@ -13,7 +13,7 @@ import {
   userButton,
 } from "../support/crm.ts";
 import { fill, isolated, texts, type Locale } from "../support/i18n.ts";
-import { expect, test, viewports, type Width } from "../support/test.ts";
+import { expect, test, unauthorized, viewports, type Width } from "../support/test.ts";
 
 test.use({ signsIn: true });
 
@@ -61,7 +61,7 @@ for (const [locale, width] of cases) {
       const { crm, ui, common } = texts[locale];
       const { accounts } = crm;
       const name = `Clavier Patient ${locale}-${String(width)} (démo)`;
-      watch.expectFailedRequest(mePath, "the server responded with a status of 401 ()");
+      watch.expectFailedRequest(mePath, unauthorized);
 
       await test.step("sign in", async () => {
         await page.goto("/");

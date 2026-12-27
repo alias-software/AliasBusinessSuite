@@ -188,7 +188,9 @@ const freePort = () =>
 /** The entries of a zip file (traces), unpacked. @param {Buffer} zip @returns {Buffer[]} */
 function unzip(zip) {
   const entries = [];
-  let at = zip.readUInt32LE(zip.lastIndexOf("PK\x05\x06", undefined, "latin1") + 16);
+  const end = zip.lastIndexOf("PK\x05\x06", undefined, "latin1");
+  if (end < 0) throw new Error("A trace is incomplete and cannot be searched for secrets.");
+  let at = zip.readUInt32LE(end + 16);
   while (zip.readUInt32LE(at) === 0x02014b50) {
     const size = zip.readUInt32LE(at + 20);
     const local = zip.readUInt32LE(at + 42);

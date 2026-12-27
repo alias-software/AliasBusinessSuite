@@ -9,7 +9,7 @@ import {
 } from "../support/crm.ts";
 import type { Page } from "@playwright/test";
 import { switchLanguage as chooseLanguage, texts, type Locale } from "../support/i18n.ts";
-import { expect, session, test, viewports, type Width } from "../support/test.ts";
+import { expect, session, test, unauthorized, viewports, type Width } from "../support/test.ts";
 
 // `pnpm e2e:screens`: pictures for the owner's approval, synthetic data only. Not part of the gate.
 const cases: readonly (readonly [Locale, Width])[] = [
@@ -47,7 +47,7 @@ for (const [locale, width] of cases) {
     test.use({ viewport: viewports[width], isMobile: width === 390, hasTouch: width === 390 });
 
     test(`sign-in ${where}`, async ({ page, watch }) => {
-      watch.expectFailedRequest(mePath, "the server responded with a status of 401 ()");
+      watch.expectFailedRequest(mePath, unauthorized);
       await page.goto("/");
       await switchLanguage(page, "fr", locale);
       await expect(page.getByRole("heading", { level: 1, name: crm.login.title })).toBeVisible();

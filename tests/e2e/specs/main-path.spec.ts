@@ -11,7 +11,14 @@ import {
   userButton,
 } from "../support/crm.ts";
 import { directionOf, fill, isolated, locales, switchLanguage, texts } from "../support/i18n.ts";
-import { expect, expectAccessible, test, viewports, widths } from "../support/test.ts";
+import {
+  expect,
+  expectAccessible,
+  test,
+  unauthorized,
+  viewports,
+  widths,
+} from "../support/test.ts";
 
 test.use({ signsIn: true });
 
@@ -25,7 +32,7 @@ for (const locale of locales) {
         const { accounts } = crm;
         const user = `e2e-${info.project.name}-${locale}-${String(width)}`;
         const list = page.getByRole("heading", { level: 1, name: accounts.title });
-        watch.expectFailedRequest(mePath, "the server responded with a status of 401 ()");
+        watch.expectFailedRequest(mePath, unauthorized);
 
         await test.step("sign in, French first", async () => {
           await page.goto("/");
@@ -141,8 +148,8 @@ test("AT-M1-12 a wrong password gets the general message, and no access", async 
   watch,
 }) => {
   const { login } = texts.fr.crm;
-  watch.expectFailedRequest(mePath, "the server responded with a status of 401 ()");
-  watch.expectFailedRequest("/api/v1/auth/login", "the server responded with a status of 401 ()");
+  watch.expectFailedRequest(mePath, unauthorized);
+  watch.expectFailedRequest("/api/v1/auth/login", unauthorized);
   await page.goto("/accounts");
   await page.getByRole("textbox", { name: login.email }).fill("nobody@demo.alias.example");
   await page.getByLabel(login.password).and(page.locator("input")).fill("not the password");

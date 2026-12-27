@@ -91,7 +91,10 @@ export const test = base.extend<{ watch: Watch; signsIn: boolean }>({
           ({ path, reason }) =>
             url.startsWith("https://localhost:") &&
             new URL(url).pathname === path &&
-            text === `Failed to load resource: ${reason}`,
+            (text === `Failed to load resource: ${reason}` ||
+              (browserName === "webkit" &&
+                reason === unauthorized &&
+                text === `Failed to load resource: ${unauthorizedWebKitLinux}`)),
         );
       };
       errors.push(...problems.filter((message) => !isAllowed(message)).map((m) => m.text()));
@@ -120,6 +123,10 @@ const scrollLockMessages = [
 ];
 const scrollLockMessageWebKit =
   "Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.";
+
+/** HTTP/2 has no reason text, so the brackets are empty. WebKit on Linux writes the standard text of the status instead. */
+export const unauthorized = "the server responded with a status of 401 ()";
+const unauthorizedWebKitLinux = "the server responded with a status of 401 (Unauthorized)";
 
 /** Waits until every transition is over: axe must not measure the contrast of half-transparent text. */
 async function settled(page: Page): Promise<void> {

@@ -143,21 +143,22 @@ test.describe("defect E2E-1", () => {
   test.use({ viewport: viewports[390], ...session("multi.company") });
 
   // Open product defect (T09c handover): the line with the number of accounts disappears during each load, and the button
-  // below it jumps. A click at that moment misses it. Remove "fail" with the fix.
-  test.fail(
-    "AT-M1-13 the create button stays in place while the list loads, 390 px",
-    async ({ page }) => {
-      await page.goto("/accounts");
-      await expect(accountLinks(page)).toHaveCount(25);
-      const before = await createLink(page, "fr").boundingBox();
-      const held: Route[] = [];
-      await page.route(isList, (route) => void held.push(route));
-      await page.getByRole("searchbox", { name: texts.fr.crm.accounts.search.label }).fill("rose");
-      await expect(page.getByRole("main").locator('[aria-busy="true"]')).toBeVisible();
-      const during = await createLink(page, "fr").boundingBox();
-      await held[0]?.continue();
-      await expect(accountLinks(page)).toHaveCount(1);
-      expect(during?.y).toBe(before?.y);
-    },
-  );
+  // below it jumps. A click at that moment misses it.
+  test("AT-M1-13 the create button stays in place while the list loads, 390 px", async ({
+    page,
+  }) => {
+    await page.goto("/accounts");
+    await expect(accountLinks(page)).toHaveCount(25);
+    const before = (await createLink(page, "fr").boundingBox())?.y;
+    const held: Route[] = [];
+    await page.route(isList, (route) => void held.push(route));
+    await page.getByRole("searchbox", { name: texts.fr.crm.accounts.search.label }).fill("rose");
+    await expect(page.getByRole("main").locator('[aria-busy="true"]')).toBeVisible();
+    const during = (await createLink(page, "fr").boundingBox())?.y;
+    await held[0]?.continue();
+    await expect(accountLinks(page)).toHaveCount(1);
+    // Only this jump is the known failure; every other result, and every error above, is a real one. Remove with the fix.
+    test.fail(before === 150 && during === 128, "defect E2E-1");
+    expect(during).toBe(before);
+  });
 });
