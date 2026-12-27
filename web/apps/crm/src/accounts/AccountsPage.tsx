@@ -13,10 +13,11 @@ import {
   PermissionDenied,
   useToast,
   type DataTableColumn,
+  focusMainContent,
   type FieldError,
 } from "@alias/ui";
 import { CircleAlert, Plus, Search, SearchX, Sparkles, Users } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toFieldError } from "../messages";
 import { useResource } from "../data/useResource";
 import { useSteadyHeight } from "../data/useSteadyHeight";
@@ -95,7 +96,10 @@ function Denied({
         action={
           withBackLink ? (
             <Button asChild variant="secondary">
-              <Link to={paths.accounts}>{t("accounts.denied.back")}</Link>
+              {/* The link goes with this view. */}
+              <Link to={paths.accounts} onClick={() => focusMainContent()}>
+                {t("accounts.denied.back")}
+              </Link>
             </Button>
           ) : undefined
         }
@@ -140,6 +144,7 @@ function AccountsList() {
   const searchError = refusal ? toFieldError(refusal) : undefined;
   const searchErrorId = useId();
   const lengthErrorId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [justCreated, setJustCreated] = useState<Account | undefined>();
 
   // Search field: follows the URL (back/forward), updates it after a short pause or on Enter.
@@ -324,6 +329,8 @@ function AccountsList() {
                   variant="secondary"
                   onClick={() => {
                     navigate(paths.accounts, { replace: true });
+                    // This button goes: back to the field, for the next search.
+                    searchRef.current?.focus();
                   }}
                 >
                   {t("accounts.noResults.clear")}
@@ -412,6 +419,7 @@ function AccountsList() {
               className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-fg-muted"
             />
             <Input
+              ref={searchRef}
               type="search"
               aria-label={t("accounts.search.label")}
               placeholder={t("accounts.search.placeholder")}

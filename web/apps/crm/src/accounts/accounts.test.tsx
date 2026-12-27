@@ -255,6 +255,66 @@ describe("accounts list", () => {
     });
   });
 
+  it.each([
+    ["fr", "Rechercher un compte", "Effacer la recherche"],
+    ["ar", "البحث عن حساب", "مسح البحث"],
+  ] as const)(
+    "puts the focus in the search field after clearing it (%s, T09d)",
+    async (locale, field, clear) => {
+      const { user } = renderApp({
+        signedInAs: demoUsers.rep,
+        locale,
+        path: "/accounts?search=zzz",
+      });
+      (await screen.findByRole("button", { name: clear })).focus();
+      await user.keyboard("{Enter}");
+      const search = screen.getByRole<HTMLInputElement>("searchbox", { name: field });
+      expect(document.activeElement).toBe(search);
+      await findAccountsTable();
+      expect(document.activeElement).toBe(search);
+      expect(search.value).toBe("");
+    },
+  );
+
+  it("puts the focus in the page when a sheet closes and its opener is gone (T09d)", async () => {
+    const fake = createFakeApi({ ...demoData(), accounts: [] });
+    const { user } = renderApp({ fake, signedInAs: demoUsers.rep });
+    await screen.findByRole("heading", { name: "Aucun compte client pour le moment" });
+    // The button of the empty list, which goes when the first account is there.
+    await user.click(only(screen.getAllByRole("link", { name: "Nouveau compte" }).at(-1)));
+    await screen.findByRole("dialog", { name: "Nouveau compte client" });
+    await user.paste("Premier SARL");
+    await user.click(screen.getByRole("button", { name: "Créer le compte" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("main"));
+    });
+  });
+
+  it("keeps the focus in the record's sheet when its load is retried (T09d)", async () => {
+    const fake = createFakeApi();
+    fake.failNext({ path: /^\/crm\/accounts\/.+/ }, { status: 500, problem: { status: 500 } });
+    const { user } = renderApp({
+      fake,
+      signedInAs: demoUsers.rep,
+      path: "/accounts/0190f3a1-0000-7000-8000-000000000001",
+    });
+    await user.click(await screen.findByRole("button", { name: "Réessayer" }));
+    const sheet = await screen.findByRole("dialog", { name: "Sahara Emballages SA" });
+    await waitFor(() => {
+      expect(sheet.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it("puts the focus in the page after the way back from a refused create (T09d)", async () => {
+    const { user } = renderApp({ signedInAs: demoUsers.readOnly, path: "/accounts/new" });
+    await user.click(await screen.findByRole("link", { name: "Retour aux comptes clients" }));
+    await findAccountsTable();
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
   it("gives a list seen before its own height back while it loads, for the position after Back (T09d F-2)", async () => {
     const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(1500);
     const { user, fake } = renderApp({ signedInAs: demoUsers.rep });

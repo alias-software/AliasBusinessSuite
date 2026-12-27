@@ -14,6 +14,7 @@ import { AnnouncerProvider } from "./Announcer";
 import { useDensityValue } from "./density-context";
 import { Drawer, DrawerContent, DrawerTrigger } from "./Drawer";
 import { IconButton } from "./IconButton";
+import { mainContentId } from "./main-content";
 import { OfflineBanner } from "./OfflineBanner";
 import { ZelligeLattice } from "./Zellige";
 
@@ -40,8 +41,6 @@ export interface AppShellProps {
   readonly onNavigate?: (item: NavigationItem, event: MouseEvent<HTMLAnchorElement>) => void;
   readonly children: ReactNode;
 }
-
-export const mainContentId = "alias-main";
 
 /** Measured height of the sticky header, offline banner included (scroll padding, navigation offset). */
 export const headerOffsetProperty = "--alias-shell-header-offset";

@@ -5,6 +5,7 @@ import { useRef, type ReactNode, type RefObject } from "react";
 import { cn } from "../cn";
 import { overlayClassName } from "./Dialog";
 import { IconButton } from "./IconButton";
+import { focusMainContent } from "./main-content";
 import { ZelligeStrip } from "./Zellige";
 
 export const Drawer = DialogPrimitive.Root;
@@ -44,7 +45,8 @@ const sideClasses: Record<DrawerSide, string> = {
  * Side sheet (modal, Radix Dialog): forms and details next to a list. Anchored to a logical side, so it
  * opens from the right in French/English and from the left in Arabic. Full width on mobile. A zellige strip
  * marks its top edge (Médina). When it closes, focus returns to the element that had it when the sheet
- * opened (a list link that changed the route, not only a `DrawerTrigger`), so keyboard users keep their place.
+ * opened (a list link that changed the route, not only a `DrawerTrigger`), so keyboard users keep their place. If that
+ * element is gone, focus goes to the page's content.
  */
 export function DrawerContent({
   title,
@@ -74,6 +76,9 @@ export function DrawerContent({
     if (element instanceof HTMLElement && element !== document.body && element.isConnected) {
       event.preventDefault();
       element.focus();
+    } else if (focusMainContent()) {
+      // The opener is gone (a row or a button of a list loaded again), or the sheet was opened by its address.
+      event.preventDefault();
     }
   };
   return (
