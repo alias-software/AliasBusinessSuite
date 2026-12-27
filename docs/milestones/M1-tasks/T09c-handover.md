@@ -11,8 +11,12 @@
 | `pnpm e2e`, 4 workers, three runs | 62 passed each | 2 min 52 s, 2 min 56 s, 3 min 5 s |
 | `CI=1 pnpm e2e`, 2 workers, while lint and scans ran | 62 passed | 4 min 57 s |
 | Main path in Firefox and in WebKit, 6 times each, one at a time | 12 passed | 3 min |
+| Linux: Ubuntu 24.04 container, Node.js 24.14.0, 4 CPUs, `CI=1`, 2 workers, after the WebKit fix | 62 passed | 7 min 34 s, and 3 min 17 s before it for the packages and browsers |
+| Windows, 4 workers, after the WebKit fix | 62 passed | 3 min 27 s |
 
-The times include the image build with a filled Docker cache, start and removal: about 20 to 30 s.
+The times include the image build with a filled Docker cache, start and removal: about 20 to 30 s on Windows with little else running.
+
+The first Linux run, by `devops`, had 1 failure: WebKit on Linux writes `401 (Unauthorized)` in the console, on Windows `401 ()`. The tests now accept exactly these two texts, only in WebKit and only for an announced 401 at the announced address.
 
 ## Commands
 | Command | What it does |
@@ -40,17 +44,17 @@ The times include the image build with a filled Docker cache, start and removal:
 | AT-M1-12 axe, 0 serious or critical | sign-in, list, record, create (main path); company, language, user and navigation menus, form errors, unknown page (`axe on …`), each in 3 languages and 3 widths; every state of AT-M1-13 except "unreachable server" | 18 more, pass |
 | AT-M1-12 refused sign-in | `a wrong password gets the general message, and no access` | 1 pass |
 | AT-M1-13 loading, server error and retry, unreachable server and retry, offline banner, search without a result, empty list, permission denied (list and direct address) | fr 1440, en 768, ar 390 | 21 pass |
-| AT-M1-13 create button stays in place | defect E2E-1, marked `test.fail` | **fails as expected** |
+| AT-M1-13 create button stays in place | defect E2E-1. The failure is accepted only for exactly 150 px before and 128 px during the load; any other result or an earlier error is a real failure | **fails as expected** |
 | AT-M1-06 through the interface | `after a switch, no account of the other company`: back through the whole history, by address, reload. A check in the page reports a name even if it shows for a moment. `the address of a foreign account looks like an unknown one`. Both at 1440 and 390 px | 4 pass |
 
 The other 4 tests save the sessions. Only the loading, error and unreachable-server tests intercept requests; the offline tests switch the browser offline. The empty list and the refusals come from the real host.
 
-**Browser console:** every test fails on an unexpected error or warning. A test names the failed requests it causes. The only other message allowed is the scroll-lock CSP message, with its exact text. In Chromium and Firefox the hash in the message must also be the hash of that style; WebKit gives no hash, so there the number of messages is compared.
+**Browser console:** every test fails on an unexpected error or warning. A test names the failed requests it causes. The only other message allowed is the scroll-lock CSP message, with its exact text. In Chromium and Firefox the hash in the message must also be the hash of that style; WebKit gives no hash, so there the number of messages is compared. **Checked with temporary tests in Chromium and WebKit, on Windows and Linux:** a `console.error`, a 401 that was not announced, a 401 at another address, and 403, 404 or 500 in place of the 401 all fail the test.
 
 ## Product defects and observations
 | Id | Severity | Finding |
 |---|---|---|
-| **E2E-1** | Low | **On a phone, "Nouveau compte" jumps by 22 px at each load of the list.** The line with the number of accounts disappears while the list loads (`web/apps/crm/src/accounts/AccountsPage.tsx:372-375`, `web/packages/ui/src/components/PageHeader.tsx`), and the button is below it. Measured at 390 px: 150 px, then 128 px during the load. A tap at that moment misses the button: this happened in WebKit after clearing the search. Suggestion: keep the line's height while loading. The test is in `states.spec.ts`; remove `.fail` with the fix |
+| **E2E-1** | Low | **On a phone, "Nouveau compte" jumps by 22 px at each load of the list.** The line with the number of accounts disappears while the list loads (`web/apps/crm/src/accounts/AccountsPage.tsx:372-375`, `web/packages/ui/src/components/PageHeader.tsx`), and the button is below it. Measured at 390 px: 150 px, then 128 px during the load. A tap at that moment misses the button: this happened in WebKit after clearing the search. Suggestion: keep the line's height while loading. The test is in `states.spec.ts`; with the fix the test passes without a change; then remove the `test.fail` line |
 | E2E-2 | Low | The text of the empty list invites the user to start an ERP synchronisation (`accounts.empty.text`). M1 has no screen for it, and a SalesRep may not start one |
 | E2E-3 | Info | The space kept for the scrollbar (`base.css:23`) shows as a light strip of 15 px at the right of the dark header on short pages, and beside the dimmed page when a sheet is open. Described in T09b; now visible in the screenshots, for the owner's opinion |
 | E2E-4 | Info | The search needs the accents: `cedre` finds nothing, `cèdre` and `CÈDRE` find the account. The fake server does the same |
@@ -83,7 +87,7 @@ Fixed since T09a: lower-case country code, forbidden characters. From the T09a l
 - **Time:** not measured on a runner. Here 5 min with 2 workers and a filled cache; the image build without a cache took 2 min 11 s in T09a2, plus the downloads. Plan about 10 minutes and raise `timeout-minutes` from 30 to 45, then set it from the first real run.
 - **Artifacts:** on failure only, upload `tests/e2e/test-results`, kept for a few days. The script has already removed files with secrets.
 - Add `tests/e2e/run.mjs`, `compose.e2e.yml` and `playwright.config.ts` to the list of gate files in the workflow.
-- **Limit to respect:** 20 sign-ins per minute from one address. A full run uses 18 (see `sessions.setup.ts`). More tests that sign in need another solution first.
+- **Limit to respect:** 20 sign-ins per minute from one address. A full run uses 18 in total (see `sessions.setup.ts`) on a host that is new for each run, so the unchanged suite cannot reach the limit, however fast it is. Most in 60 s, measured: 16 with 4 workers on Windows, 10 with 2 workers on Linux. Each of the 18 is needed: 14 test the sign-in, 4 save the session of a different user. More tests that sign in need another solution first.
 
 ## Screenshots for approval
 `tests/e2e/test-results/screens/` in this worktree (git-ignored), 54 files named `<language>-<width>-<screen>.png`: fr at 1440, 768 and 390 px, en at 1440, ar at 1440 and 390. Screens: `1-sign-in`, `2-list`, `3-company-menu`, `4-record`, `5-create`, `6-create-error`, `7-error-offline`, `8-empty`, `9-denied`.
@@ -95,8 +99,7 @@ Fixed since T09a: lower-case country code, forbidden characters. From the T09a l
 `format:check`, `pnpm -r lint` and `pnpm -r typecheck`: exit 0. On the new files: gitleaks no leaks, Semgrep (ALIAS rules, `p/typescript`, `p/secrets`) 0 findings. Trivy on the npm lock file: 0 vulnerabilities HIGH or CRITICAL, 0 refused licences. After the last full run, only the clean-up of old results in `run.mjs` changed; it was checked with the screenshots and one test.
 
 ## Not covered
-- macOS and the real CI runner. `qa` used only this Windows computer, with Node.js 24.22.3 (the repository pins 24.14.0).
-- **Linux, run by `devops` on 2026-12-27** (Ubuntu 24.04 container, Node.js 24.14.0, 4 CPUs, 2 workers): 61 passed, **1 failed**, 370 s. The failure is `[webkit] main path, ar, 390 px`, 3 times out of 3: WebKit on Linux writes `401 (Unauthorized)` in the console, and the test allows only `401 ()`. **Open, for `qa`:** `isAllowed` in `tests/e2e/support/test.ts` must accept the standard reason text in WebKit. Until then the gate is red on Linux.
+- macOS and the real GitHub runner. Linux was tested in a container only (see Result).
 - **axe in Firefox:** Playwright's Firefox 159 crashes after an axe run on the sign-in page, every time. Without axe it is stable.
 - Real phones, real Safari, touch, a screen reader, 200 % text (T09b), hover states, dark mode.
 - An expired session while working and the "too many attempts" message: unit tests only. The ERP sync and the audit trail have no screen.
