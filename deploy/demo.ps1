@@ -19,7 +19,8 @@ function Stop-WithError([string]$Message) {
     exit 1
 }
 
-function Invoke-Compose { docker compose --file $ComposeFile @args }
+# The project name is given here because COMPOSE_PROJECT_NAME would win over the one in the file.
+function Invoke-Compose { docker compose --project-name alias-crm-demo --file $ComposeFile @args }
 
 function New-RandomHex {
     $bytes = New-Object byte[] 24
@@ -52,20 +53,30 @@ function Start-Demo {
     # Synthetic values for the mock ERP, new at each start; passed through the environment, never as arguments.
     $env:ALIAS_DEMO_ERP_ATLAS = New-RandomHex
     $env:ALIAS_DEMO_ERP_OASIS = New-RandomHex
+    $state = 'the start was interrupted.'
     try {
         Write-Host 'Starting the demo. The first start takes several minutes.'
         Invoke-Compose up --build --detach --wait --wait-timeout 300 host
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Port)) {
+        if ($LASTEXITCODE -eq 0 -and (Test-Port)) { $state = 'ready' }
+        else {
             Write-Host '--- last log lines'
             Invoke-Compose logs --tail 20
-            Invoke-Compose down *> $null
-            Stop-WithError 'the demo did not start (see above). Everything was stopped; the data is kept.'
+            $state = 'the demo did not start (see above).'
         }
     }
     finally {
+        # Also runs after Ctrl+C, when nothing below this block does.
         Remove-Item Env:ALIAS_DEMO_ERP_ATLAS, Env:ALIAS_DEMO_ERP_OASIS -ErrorAction SilentlyContinue
+        if ($state -ne 'ready') {
+            [Console]::Error.WriteLine('Stopping the demo...')
+            Invoke-Compose down *> $null
+            $result = if ($LASTEXITCODE -eq 0) { 'Everything was stopped; the data is kept.' }
+            else { "It could not be stopped either: run 'deploy\demo.ps1 stop'." }
+            [Console]::Error.WriteLine("ERROR: $state $result")
+        }
     }
 
+    if ($state -ne 'ready') { exit 1 }
     Write-Host ''
     Write-Host "The demo is ready:  https://localhost:$($env:ALIAS_DEMO_PORT)"
     Write-Host 'Password:           deploy\demo.ps1 password'

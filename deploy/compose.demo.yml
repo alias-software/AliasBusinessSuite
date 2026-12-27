@@ -186,6 +186,9 @@ networks:
     internal: true
   web: {}
 
+# Fixed names: another project name (COMPOSE_PROJECT_NAME) can never make them point at someone else's volumes.
 volumes:
   data:
+    name: alias-crm-demo_data
   secrets:
+    name: alias-crm-demo_secrets
