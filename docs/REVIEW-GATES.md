@@ -63,16 +63,18 @@ Format: id, gate, scope, reason, approver, expiry.
 - Actions pinned by full commit SHA; workflow `permissions:` least privilege (default `contents: read`); Dependabot for NuGet, npm and GitHub Actions; Actions minutes monitored to avoid unexpected cost.
 - Never push credentials, licence private keys or customer data. No push until the owner has authenticated and the repository exists.
 
-### Actual GitHub configuration (2026-11-25)
+### Actual GitHub configuration (read with `gh` on 2026-12-29)
 | Setting | State |
 |---|---|
-| Repository | https://github.com/alias-software/AliasBusinessSuite — **private**, organization `alias-software` (GitHub **Free** plan), default branch `main` |
-| Merge methods | squash only; merge commits and rebase merges disabled; auto-merge disabled; head branches deleted after merge; wiki/projects off |
-| Dependabot | vulnerability alerts **on**; security update PRs **on**; version updates (`.github/dependabot.yml`) added with the CI workflow on M1 day 1 |
-| Actions | enabled; `GITHUB_TOKEN` default **read-only**, cannot approve PRs; **full-SHA pinning required** by repository policy |
-| Branch protection / rulesets | **Not available** on GitHub Free for private repositories (API: "Upgrade to GitHub Pro or make this repository public"). Fallback per D-08: **manual merge control** — all changes via PR; only the product owner merges; Claude agents are **denied** `gh pr merge` and merge API calls by `guard-commands.mjs`, and every push and every GitHub settings change requires the owner's confirmation. Upgrade to GitHub Team only with owner approval. |
-| Secret scanning / push protection | Not available for private repos without GitHub Advanced Security (paid). Covered by gitleaks (local hook + CI gate). |
-| Authentication | owner's `gh` login (account GlitchMyWay, scopes gist, read:org, repo, workflow); git uses `gh auth git-credential` configured **in this repository's local git config only** |
+| Repository | https://github.com/alias-software/AliasBusinessSuite — **public** (temporary, owner's decision of 2026-12-09; the rows of §6 that say private describe the state of 2026-11-25), default branch `main`. Plan: not checked |
+| Merge methods | squash only; merge commits and rebase merges disabled; **auto-merge allowed**; head branches deleted after merge. Wiki and projects: not checked |
+| Ruleset `protect-main` | **active** on the default branch, no bypass actors: no deletion, no force push, pull request required (0 approvals), status check `deterministic gates` required (branch need not be up to date) |
+| Dependabot | security update PRs **on**. Vulnerability alerts: not checked |
+| Actions | enabled; only GitHub-owned actions and `pnpm/action-setup@*`; **full-SHA pinning required**; runs of all external contributors need approval. Default `GITHUB_TOKEN` permission: not checked |
+| Secret scanning | **on**, with **push protection on**; validity checks and non-provider patterns off. gitleaks also runs in CI |
+| Private vulnerability reporting | **on** |
+| Merge control | the product owner merges or enables auto-merge. Claude agents are denied merges by `guard-commands.mjs` |
+| Authentication | the owner's `gh` login; git uses `gh auth git-credential`. Not re-checked |
 - Work branches: `m1/<task-id>-<slug>`; parallel work in `git worktree`s under `../AliasBusinessSuite.worktrees/`; max 2 concurrent build-heavy worktrees on this machine.
 - Migrations: only the `database` agent's branch adds migrations in a milestone; others rebase onto it.
 

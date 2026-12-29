@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29: the proposed sky-blue accent with neutral surfaces was replaced by the Médina design (D-26). See [docs/design/TOKENS.md](../design/TOKENS.md).
 
 ## Context
 French default, English and Arabic RTL; local dates, numbers and MAD currency; WCAG 2.2 AA; reusable tokens/components; approve representative screens before scaling (UI-UX.md).

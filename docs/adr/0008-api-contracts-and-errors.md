@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01, with corrections incorporated below)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29 (fact only, decision unchanged): the OpenAPI document is generated and compared with `openapi/crm.v1.json` in a test, not at build time. The TypeScript client is written by hand; generation is postponed to M2 (D-32).
 
 ## Decision
 - **OpenAPI first-class**: the host generates its OpenAPI document at build time; it is committed (`openapi/<product>.v1.json`) and CI fails on drift. The TypeScript client in `web/packages/api-client` is generated from it.

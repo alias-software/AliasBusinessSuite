@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29 (fact only, decision unchanged): TanStack Query, React Router, react-hook-form, zod and openapi-typescript are not dependencies (TanStack Table is). OpenTelemetry and structured JSON logs are not present in `src/`: open, decide in M2.
 
 ## Context
 ARCHITECTURE.md baseline: React + TypeScript + Tailwind; ASP.NET Core supported LTS; PostgreSQL; Python only where justified; Docker for servers; Windows-compatible deployment. Exact versions to be selected from official sources and recorded.

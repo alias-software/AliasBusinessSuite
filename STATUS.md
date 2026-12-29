@@ -1,266 +1,123 @@
 # Project status
 
-## Current state (2026-12-06 — owner granted full autonomy; read the 2026-12-06 and 2026-12-05 handovers first: EX-04 re-review running, T07a final round)
-- **M1 in progress** (started 27 Nov; target 11 Dec, contingency to 15 Dec per D-15). Architecture accepted (ADR-0001…0009, 0012 in principle). Repo: https://github.com/alias-software/AliasBusinessSuite (private, GitHub Free: owner merges every PR; agents are denied merges).
-- **Done:** T01 scaffold + 19 CI gates — PR #2 merged (1cd28dd). **T02 database — PR #5 squash-merged by the owner 2026-11-29 13:27 UTC (c142f65).** **D-20 .NET pin + D-21 gates — PR #6 merged (a1bdf58). Dependabot PR #4 (Mvc.Testing 10.0.15, tests only) merged by owner on lead advice (ff074fc); main CI on ff074fc **PASS** (GitHub Actions).** Dependabot PR #3 (eslint 10.15 + TypeScript 7.0.2 major) NOT merged: CI fails (web lint), TS major needs its own approval, conflicts with T07a — revisit after T07a merges (eslint bump may fix EX-03 minimatch).
-- **T02 database (branch `m1/02-schema`, **PR #5** https://github.com/alias-software/AliasBusinessSuite/pull/5 — GitHub Actions `deterministic gates` PASS in 5m46s on 53eccc2):** five review rounds done (T02-handover.md "Review round 1–4" + final checks). Round 3 found 1 HIGH (R3-01, superuser connection reading migrator-owned objects) → fixed 157007b plus search_path pin, event-trigger checks; round 4 Lows fixed 6297a18/0483201 (required vs allowed default ACLs, `event_triggers=off` on PG17+, SQL invariant test). Final checks: code APPROVE WITH NITS, security no Critical/High. **Lead-verified on 5f9765c: `bash scripts/ci.sh` PASS 19/19, `pwsh -NoProfile -File scripts/ci.ps1` PASS 19/19, dotnet test 128 / 0 failed.** MERGED (c142f65). Follow-ups (in handover): T03 MANDATORY host-startup assertion `SHOW session_replication_role = origin`; F-6 for T06; R3-3 + R5-01/R5-02/R5-03/N-a/N-b.
-- **T07a web foundation (worktree `.claude/worktrees/m1-07a`, branch `m1/07a-web-foundation`, NOT pushed, HEAD 7b7460b, rebased on main):** review round 1 fixed + 6 code nits fixed. **Lead CI on 7b7460b (full clone `…/scratchpad/t07a-ci`, after D-22): ci.sh + ci.ps1 PASS 19/19, .NET 128/0, web 248/0.** Review round 2: code APPROVE WITH NITS, security 0 Crit/High/Med, qa all F1–F13 resolved, 0 Crit/High/Med. NEXT (one small round via the same `frontend-ui` agent, then CI from the full clone, then push + PR — no further full re-review needed unless code beyond these items changes; ask the code-reviewer for a quick diff check): **R2-1 (Low)** `ui/src/components/Skeleton.tsx:41` LoadingState unmount calls `announce("")` and wipes another component's message → clear only if the current message is still its own (+ test with two LoadingStates); **N1 (Low)** announcer region lives inside the app root, which Radix modals `aria-hidden` → portal the region to `document.body` (or provider per Dialog/Drawer) + test: LoadingState inside an open Drawer has no aria-hidden ancestor; **N2 (Low)** `DataTable.tsx:181` first load mounts the status region with text already in it → announce via `useAnnounce()` or set text in an effect; **N3 (Low, WCAG 2.4.11)** OfflineBanner inside the sticky header makes it taller than `--alias-shell-header-height` used by scroll-padding and the desktop nav offset → publish real header height (ResizeObserver) as the CSS variable; **N5** add `expect(button.disabled).toBe(false)` / `next.disabled` assertions to the F1/F2 tests; **N6/R2-4** optional: table region tabIndex/role only when it overflows; **N7** `aria-disabled:hover` keeps surface background; **R2-2** Button `asChild` path: apply the aria-disabled click guard or document it; **R2-3** `logical-properties.js:57` don't flag `translate-x-0`; **R2-5** drop useless `useMemo` in `Announcer.tsx:34`; **N4/R2-6/I-2** T07a-handover §8: replace pre-rebase commit ids 05ab4e4/a13a3ba/023fa6d/641a0dc/f4baf1d with a548ce9/7cb214e/eeb2989/ad7818b/30f48ef; **I-1** DEPENDENCIES.md:3 header "(§7.6)" → "(§7.7)" for T07a. Follow-ups unchanged (S2 CSP nonce, S5, S6, Playwright items, devops D1/D2, N-8, N-10).
-- **D-20 / D-22 .NET — DONE.** SDK 10.0.404 pinned (#6). D-22 executed 2026-11-30: SDKs 10.0.400/10.0.401 and runtimes 10.0.11/10.0.12 uninstalled via winget; only 10.0.404 / 10.0.15 remain; both CI scripts PASS 19/19 afterwards (T07a 7b7460b, full clone), dotnet 128/0. DEPENDENCIES §1 and ENVIRONMENT updated. Mvc.Testing aligned to 10.0.15 (#4).
-- **Usage guard — FIXED 2026-11-28 ~20:45 UTC (verified, not yet owner-confirmed in a real limit):** `.claude/hooks/usage-estimator.mjs` now (1) anchors 5-hour windows on real reset times parsed from Claude Code's synthetic limit-error messages (`resets 8:30pm (Africa/Casablanca)`), plus manual anchors (`--anchor-reset ISO`); (2) turns every logged limit error into a 100% calibration point and uses the lowest capacity of the last 7 days (points: 27 Nov 21:34 = 12.73M units, 28 Nov 13:20 = 13.45M, 28 Nov 17:20 = 10.09M ← used; old manual 93% point kept as `manual-v1`); (3) reports at least 100% while a logged limit is in force; guard thresholds for estimates are now warn 60 / pause 70. `--report` reproduces all three real windows exactly (18:30–23:30, 08:30–13:30, 14:30–19:30 UTC). Hook self-test `node .claude/hooks/test-hooks.mjs`: 205 passed, 0 failed (4 new estimator cases). Daemon restarted (pid file). Limitation: usage outside Claude Code (claude.ai, app, Remote Control) is still invisible between limit errors; owner agreed to avoid it during long sessions.
-- **Cost note:** run reviewers/implementers as subagents; keep lead replies short; start a fresh session when context gets long.
-- **Control Room:** https://claude.ai/artifact/V1FjeP84Fam9eNGax2tcA2 — read `items`, `meta/go`, `messages` at session start (ArtifactData tool); D-20 acknowledged.
-- **D-21 approved (owner, 2026-11-29):** PP-01 extended (audit records company-isolated in DB, non-spoofable context, negative tests), new **PP-12** audit integrity, new **PP-13** secure database provisioning (exact wording in the Control Room card answer). **Gates registered** in docs/REVIEW-GATES.md §7, docs/threat-models/M1-core-connect-crm.md §5, docs/milestones/M1-crm-vertical-slice.md (pre-production list) and docs/milestones/M1-tasks/T02-handover.md (commit `docs: register pre-production gates PP-12, PP-13 and PP-01 extension (D-21)` — see `git log`). All three are mandatory before production deployment or processing real customer data; development continues on synthetic data; no M1 scope change.
-- **New owner requirement (2026-11-29 ~17:50 UTC): all ALIAS apps must be CLI- and MCP-compatible.** MCP is already covered by ADR-0012 (accepted in principle; read-only CRM MCP in CRM V1); CLI is new → architecture change needing an ADR and owner approval. Control Room card **D-24** asks scope (admin vs end-user CLI; which products incl. AI/PB per D-11; MCP as ADR-0012 for all; timing after M1). NEXT: after D-24, `architect` drafts ADR-0013 (CLI over the public API with the same auth/permissions/audit/i18n; no direct DB access) + roadmap update. No M1 scope change.
-- **Owner decisions ANSWERED 2026-11-30 ~16:27 UTC (acknowledged on the cards):** **D-25** ADR-0013 approved WITH CHANGES — full text on the Control Room card (O-1 `aliasctl` + `aliasctl-<product>` executables, Alias.* namespaces kept; O-2 win-x64/linux-x64, ARM64/macOS-compatible design; O-3 user-bound PATs, service accounts later for Connect/Workflow; O-4 lifetimes as proposed, admin-configurable shorter, audience-bound, no token forwarding; O-5 signed artefacts before first customer CLI release — present providers/prices first, no purchase authorized; O-6 ≥2 minor releases or 6 months; O-7 admin pre-registration only; O-8 deferred, basic CLI never restricted; O-9 LAN/VPN default, internet only via reviewed pattern + PP-11/PP-14, no infra commands over HTTP/MCP; O-10 Portal admin CLI only, no HR MCP before legal+security review, HR field-level access; + 10 extra requirements incl. signed-manifest plugin verification, admin-only plugin dirs, `--confirm` is accident prevention not authorization, no secrets in logs/history/args) ; **PP-14 and PP-15 APPROVED**. NEXT: `architect` updates ADR-0013 (→ Accepted), REVIEW-GATES (PP-14/PP-15 approved), ADR index, ARCHITECTURE, SECURITY, ROADMAP, threat model; lead applies product-spec renames (`alias …` → `aliasctl …`) and commits to PR #8. **D-26 = B — Médina** (canvas https://claude.ai/artifact/9RT1uE6qcaTLc3AQSyhYTa; files `…/scratchpad/art/canvas/project/B-*.dc.html`; agent's palette/type tokens in its report: limestone #F1EEE8, surface #FFFEFB, sand #E9E4DA/#F6F3EE, ink navy #13294B, text #172238, warm secondary #5E584D, hairline #DDD6C9, input border #9C907B, sky #38BDF8 on navy, links/secondary action #0369A1, status chips actif #1B5E36/#E3F1E7, négo #0B5583/#E0F0FB, prospect #4A3A8F/#ECE9F7, risque #8A3B0A/#FBEBD9, inactif #575046/#ECE8E1; radius 10–16 px; arch monograms; zellige only at edges). Amount format and compact-density option still unanswered (asked on the card). NEXT: after the T07a small fix round, `frontend-ui` restyles T07a tokens/components to Médina (styling pass; keep all a11y/RTL tests; update docs/design/TOKENS.md), then CI + review + PR.
-- **Open decisions:** D-05 (ERP versions/sandbox, partly open), D-07 (hosting region, after legal review), D-11 (AI/PB repos, partly open).
+## Current state (2026-12-29)
 
-## Where things are
+**M1 is built and merged. Review gate #2 is in progress.** Target Fri 8 Jan 2027, hard stop Fri 15 Jan 2027 (D-33). Data is synthetic only.
+
+- Gate #2 runs on `main` 58b6c22 (security review, code review, QA).
+- Code review: CHANGES REQUIRED, for documentation only. The documents are being updated on branch `m1/10-docs`.
+- Security review: APPROVE WITH NITS. No Critical or High finding, and no way found to reach another company's data. Two Medium findings: SEC-G2-1 and SEC-G2-2 below.
+- QA: running, no result yet.
+- Last recorded CI: PR #37, 20 of 20 gates on GitHub and 64 of 64 browser tests. PR #36, .NET 1506 of 1506 on GitHub.
+- Screens approved by the owner on 2026-12-29 (D-14). Each new module is shown to the owner before its look is final.
+- The repository is **public** for now (owner's decision). Write no secrets and no personal data.
+
+### Merged pull requests (M1 work)
+
+| PR | Commit | Content |
+|---|---|---|
+| #2 | 1cd28dd | T01 scaffold and CI gates |
+| #5 | c142f65 | T02 database |
+| #6 | a1bdf58 | .NET pin, gates PP-12 and PP-13 |
+| #8, #9 | 61c0115, 39b0e5f | ADR-0013 accepted; EX-04 gate |
+| #10 | 212da51 | T07a web foundation |
+| #13, #15, #19 | 064aa62, f77d42e, dfc74e1 | Licence and security policy; dependency fixes |
+| #4, #16, #17 | ff074fc, ee315a2, a8a0917 | Dependency bumps |
+| #20 | 4ec93f5 | T03 sign-in, sessions, company context |
+| #21 | ea4b350 | T06a Connect runtime and mock adapter |
+| #23 | 11ca830 | T07b/T08 accounts screens |
+| #24 | b99faaa | T04 audit |
+| #25 | 1e810ee | T05 accounts API |
+| #26, #27, #29 | e2d4bed, eb8180e, 22c38ba | CRM V1 design (D-41, D-42, D-44 to D-46) |
+| #28 | 983af4c | T06b sync endpoints |
+| #30 | 76e5e05 | Case-insensitive account codes (D-40) |
+| #31, #34 | 05844fd, eda93b2 | T09b and T09d web fixes |
+| #32 | 494e742 | T09a host serves the web app, demo data |
+| #33 | abff781 | Alphabetical account list |
+| #36 | ccd1cd6 | Demo package, .NET 10.0.16 |
+| #37 | 58b6c22 | T09c Playwright suites and `e2e` gate |
+
+Open PR: #38 (Dependabot, 24 npm packages). Not merged; split it after M1.
+
+### Open decisions and owner actions
+
+| Item | Who | State | Date |
+|---|---|---|---|
+| D-47 other products | Owner | Answered: "Decide around 1 February, with a measured pace". Until then CRM only, no other product starts, ROADMAP unchanged | about 1 Feb 2027 |
+| A-05 Sage sandboxes | Owner | "i ll provide sage x3 access and for sage 100 i ll install it later basically if sage x3 work through api then sage 100 will work so we need only one test which is sage x3". X3 first, access still to come; Sage 100 later. Lead's note to the owner: an X3 test does not prove Sage 100 (web services against Objets Métiers), so Sage 100 needs its own test before that connector is sold. The owner then agreed (2026-12-29): both will be tested. No password in the Control Room or chat | 15 Jan 2027 |
+| A-06 accountant and legal adviser | Owner appoints; **lead prepares the question list for each** | "i ll do it myself do not worry". D-42 gates stay closed until written validation | 31 Jan 2027 |
+| Native review of the Arabic texts (includes `accounts.empty.text`) | Owner | open | before a customer uses them |
+| GPL/LGPL packages in the container image (for example glibc); the licence policy refuses them | Owner | open | before an image goes to a customer |
+| ADR-0006 amendment on deleting expired audit periods (O-19) | Lead drafts, owner approves | not written | before it applies |
+| Proposed gates PP-16, 17, 21, 22 ([proposal](docs/milestones/M1-tasks/T10-gate-proposal.md)) | Owner | proposed | with gate #2 |
+| D-05 ERP versions and licensing; D-07 hosting region; D-11 AI/PB repositories | Owner | partly open | see [HISTORY.md](docs/status/HISTORY.md) |
+
+### Known issues (from review gate #2)
+
+Reported by the gate reviews; not re-checked for this summary. **Steps F1 (server) and F2 (web)** come before the first new CRM module. Both started on 29 December instead of 11 January, to gain time (`m2/f1-core`, `m2/f2-web`).
+
+| ID | Severity | Issue | When |
+|---|---|---|---|
+| SEC-G2-1 | Medium | The container image scan is not a CI gate | before M1 closes (branch `m1/10-gate2`) |
+| SEC-G2-2 | Medium | Accepted risks with deployment conditions are missing from the gate register. Wording proposed as PP-16, 17, 21, 22 | owner's approval |
+| G2-04 | Medium | Classification of audit fields must be mandatory, also in the Connect port | F1 |
+| G2-05 | Medium | The web contract test covers a small part of the contract. Generated types come before the first module. `MeUser.UserName` must be non-null | F2 (web), F1 (server) |
+| G2-06 | Medium | The audit coverage test promised by ADR-0006 does not exist | F1 |
+| G2-07 | Low | An entity with `CompanyId` but not `ICompanyOwned` escapes the filter test | F1 |
+| G2-08 | Low | Migration `CrmFoundation` must rewrite existing names to NFC | F1 |
+| SEC-G2-4 | Low | A second tab after a user change can write as the new user while the screen shows the old one. After an antiforgery rejection, check `/auth/me` before the retry | F2 |
+| SEC-G2-5 | Low | The search text stays in the address after a session expires | F2 |
+| SEC-G2-3 | Backlog | TLS to PostgreSQL is not enforced for a remote database | backlog (proposed PP-21) |
+| G2-10 | Low | `SyncRunResponse.status` and `AuditEventItem.outcome` are plain strings in the OpenAPI document; make them enums | F1, before types are generated |
+| G2-11 | Nit | Stale comments in `IUnitOfWork.cs` and `AuditFieldChange.cs`; `ToDatabasePrecision` is private and not used by the ERP port; the actor fallback differs in denial paths | backlog |
+| SEC-G2-6, SEC-G2-7 | Low | Documents did not match the code (search text in the address, sync limits) | corrected on `m1/10-docs` |
+| SEC-G2-8 | Info | A refused company access shows a non-member's user name to that company's auditors (include in PP-06); `AppErrorBoundary` logs the error object to the console; lockfiles are missing from the "gate files changed" list | backlog; the list is with `m1/10-gate2` |
+
+Five foundations for V1:
+
+- Field descriptor: one per entity.
+- Lookup helper: one generic helper.
+- Web lists and forms: named list and form logic.
+- Test kit: a neutral one, not tied to accounts.
+- Paging: one paging reader.
+
+Older backlog items and gates stay valid. They are in [HISTORY.md](docs/status/HISTORY.md).
+
+### Next steps
+
+1. Finish gate #2: fix the findings, re-review, record the results here.
+2. Close M1 (target 8 Jan).
+3. CRM steps F1 and F2 (started), then the modules. Dependabot #38 is split after M1.
+4. Lead: prepare the question lists for the accountant and the legal adviser.
+
+CRM V1 estimate by the lead (2026-12-29), not a commitment: customer editing and custom fields 11 Jan to 1 Feb; contacts, leads, opportunities, tasks 2 to 11 Feb; quotations, conversion, CSV 12 Feb to 9 Mar; dashboard and search 10 to 15 Mar; review and complete demo on synthetic data 26 Mar; first real customer late April at the earliest. Launch 30 June 2027 unchanged. Basis: longest chain of the delivery plan (about 6.25 to 6.75 times the accounts module), 4 to 6 working days measured for the accounts module, planned at 8. Correct it around 1 February with the measured pace.
+
+### Standing rules for the lead
+
+- The PC has 15.5 GB of memory and will not be upgraded (owner, 2026-12-29). Run one heavy test suite at a time, and at most two build-heavy agents.
+- Lead decision, 2026-12-29: web types come from a small generator of our own. `openapi-typescript` 7.13.0 does not support TypeScript 6. Revisit when it does.
+- Claude pushes, opens PRs and takes routine decisions without asking, and records them.
+- **The owner is still needed for:** merges (or auto-merge), production access, real customer data, ERP writes, purchases and paid dependencies, accepting new security findings, architecture changes (ADR acceptance), destructive operations, changes to the gate register and the roadmap.
+- The Docker volumes `alias-crm-demo_*` belong to the owner's demo. Do not touch them. Do not start the demo unless the owner asks.
+- Control Room: https://claude.ai/artifact/V1FjeP84Fam9eNGax2tcA2. Read it at session start.
+- Before implementing or reviewing, hand over [PITFALLS.md](docs/milestones/PITFALLS.md).
+
+### Where things are
+
 | What | File |
 |---|---|
-| Owner decisions (durable record) | [docs/decisions/2026-11-25-owner-decisions.md](docs/decisions/2026-11-25-owner-decisions.md) |
-| ADRs (0001–0009 Accepted; 0010–0011 Proposed) | [docs/adr/README.md](docs/adr/README.md) |
-| M1 plan + acceptance tests | [docs/milestones/M1-crm-vertical-slice.md](docs/milestones/M1-crm-vertical-slice.md) |
-| Review/CI gates + **pre-production gate register (PP-01…13)** | [docs/REVIEW-GATES.md](docs/REVIEW-GATES.md) |
-| Threat model M1 | [docs/threat-models/M1-core-connect-crm.md](docs/threat-models/M1-core-connect-crm.md) |
-| Dependency/license inventory | [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) |
-| Claude agents/skills/hooks/plugins (installed versions) | [docs/CLAUDE-TOOLING.md](docs/CLAUDE-TOOLING.md) |
-| Environment + Docker verification | [docs/analysis/ENVIRONMENT.md](docs/analysis/ENVIRONMENT.md) |
-| CRM V1 inputs (pilots, perf baseline) | [docs/product/CRM-V1-INPUTS.md](docs/product/CRM-V1-INPUTS.md) |
-| ERP targets | [docs/product/CONNECT-ERP-TARGETS.md](docs/product/CONNECT-ERP-TARGETS.md) |
-| Compliance plan (legal review by 31 Jan 2027) | [docs/compliance/COMPLIANCE-PLAN.md](docs/compliance/COMPLIANCE-PLAN.md) |
-| Design brief | [docs/design/DESIGN-BRIEF.md](docs/design/DESIGN-BRIEF.md) |
-| Gap analysis (original) | [docs/analysis/GAP-ANALYSIS.md](docs/analysis/GAP-ANALYSIS.md) |
-
-## Open decisions
-- D-05 partially open: Sage X3 V12 patch level + API licensing, Sage 100 versions + Objets Métiers licensing, sandbox access (needed before January connector work).
-- D-07 open: cloud region (after legal review D-12).
-- D-11 partially open: Alias AI / PB repository locations (before the May review).
-- Weekly capacity review (D-06): one human owner, 15–20 h/week.
+| Decisions | [D-28 to D-47](docs/decisions/2026-12-decisions-D28-D47.md), [earlier](docs/decisions/2026-11-25-owner-decisions.md) |
+| ADRs | [docs/adr/README.md](docs/adr/README.md) |
+| M1 plan and acceptance tests | [docs/milestones/M1-crm-vertical-slice.md](docs/milestones/M1-crm-vertical-slice.md) |
+| Gates | [docs/REVIEW-GATES.md](docs/REVIEW-GATES.md) |
+| Threat model | [docs/threat-models/M1-core-connect-crm.md](docs/threat-models/M1-core-connect-crm.md) |
+| Run and develop | [DEMO.md](docs/runbooks/DEMO.md), [DEV-SETUP.md](docs/runbooks/DEV-SETUP.md) |
+| CRM V1 design | [docs/design/crm/](docs/design/crm/00-overview.md) |
+| Roadmap, specifications | [docs/ROADMAP.md](docs/ROADMAP.md), [products/](products/) |
 
 ## Handovers (newest first)
 
-### 2026-12-06 — owner grants full autonomy; guard at 85% done; EX-04 re-reviews re-run
-- **Merged by the owner today:** #9 EX-04 (39b0e5f), then #8 docs/ADR-0013/guard (61c0115).
-- **T07a PR opened** (branch `m1/07a-web-foundation`, rebased onto 61c0115).
-  - Fresh-clone CI on 0b22340, which differs from the PR head only by the #8 docs: `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**; `pwsh -NoProfile -File scripts/ci.ps1` → **CI RESULT: PASS (19 gates)**.
-  - Test results: .NET 128 total, passed; web 366/0 (api-client 5, eslint-plugin 116, i18n 36, ui 202, crm 7); Trivy gate 3 accepted (EX-04); exceptions self-test 66/0.
-  - Reviews of the final rounds: code APPROVE WITH NITS (nits fixed in bff6353 before the rebase); QA PASS at 1024–1280 px in fr/en/ar.
-- **Next:**
-  1. The owner merges the T07a PR.
-  2. Then M1 T03 (API host with the mandatory `session_replication_role` startup assertion).
-  3. Sun 13 Dec after 03:57 UTC: the cross-spawn 7.1.2 PR (remove EX-04, plus security L-A).
-  4. The architect registers PP-16 (D-28).
-  5. Revisit Dependabot #7.
-- **Owner (2026-12-06):** do not ask the owner to validate pushes, PRs or routine decisions; allow shell commands without prompts. Applied:
-  - local `.claude/settings.local.json` (gitignored) allows Bash, PowerShell, Edit, Write, Read, Glob, Grep, WebFetch/WebSearch and the Control Room data tools;
-  - the project deny rules (secrets, keys, `.env`), `disableBypassPermissionsMode` and all hooks (usage guard, merge deny) stay in force.
-  - Limits that still apply (CLAUDE.md): production access/credentials, customer data, ERP writes, paid purchases, and merges to `main` (the owner merges).
-- **Usage guard 85% — DONE** (commit 1376aa0 on `m1/status-after-d20`, pushed):
-  - exact data: warn 80 / pause 90; estimated data: warn 75 / pause 85;
-  - handover git commands (`cd … && git add … && git commit … && git push`) are allowed while paused;
-  - `node .claude/hooks/test-hooks.mjs` → 212 passed, 0 failed.
-- **EX-04:** the earlier re-review agents ended without reports, so a fresh security-reviewer and code-reviewer are re-reviewing 4016332 (running).
-- **D-29 (lead decision under delegated autonomy):** CI on PR #8 found a third cross-spawn 7.0.6 CVE, **CVE-2026-137197** (HIGH, Windows command injection, fixed in 7.1.1).
-  - EX-04 is extended to cover it with the same expiry, 2026-12-14. It is the same class of flaw in the same dev-only tooling as D-27.
-  - Upgrade target is cross-spawn **7.1.2**, which passes the 14-day release-age rule on 13 Dec at about 04:00 UTC (7.1.1 passes on 12 Dec at 23:10 UTC).
-  - PR #8 CI fails until EX-04 merges, which is expected. Merge order: the EX-04 PR first, then #8.
-- **EX-04 reviews (4016332):**
-  - security: no Critical, High or Medium findings;
-  - code: CHANGES REQUIRED (Medium test-coverage gaps; gate mode should fail on its own on `exceptions.json` errors);
-  - the lead ran the self-test: 26/0; the gate accepts the 2 declared pairs.
-  - devops is fixing all items plus D-29.
-- **T07a reviews (9bdf944):**
-  - code: APPROVE WITH NITS; QA: PASS (1024–1280 px in fr/en/ar, no page overflow, tabs never clipped); 366/0.
-  - Pre-existing Medium, confirmed by the lead: `.prettierignore` `src/`, `tests/` and `tools/` were not anchored to the root, so `format:check` skipped about 108 web files.
-  - frontend-ui is anchoring those patterns, reformatting, and fixing the nits.
-- **D-29 approved by the owner** (2026-12-06, AskUserQuestion, option A). Claude had first marked it decided itself; that was withdrawn, because accepting a new HIGH finding needs the owner.
-- **EX-04 — PR #9** https://github.com/alias-software/AliasBusinessSuite/pull/9 (head d07724f).
-  - Hardening round 27bc281: all 8 review items done; self-test 66/0, with mutation checks.
-  - D-29 commit af5b98e. Fresh-clone results on af5b98e: ci.sh **PASS 19/19**, ci.ps1 **PASS 19/19**, Trivy gate `3 accepted`.
-  - Security re-check of 4016332..af5b98e: not merge-blocking (0 Critical, High or Medium).
-    - I-A fixed in d07724f.
-    - **L-A (Low) follow-up for the 7.1.2 removal PR:** the scan-option guard misses Trivy's short `-c`/`-s` flags on Trivy command lines. Reject them and add a test.
-  - ESLint's spawn targets (`npx`/`npm`/`node`) are plain program names, which is relevant to CVE-2026-137197 condition (2).
-  - Merge order: #9, then #8, then T07a.
-- **T07a** is pushed at bff6353: `.prettierignore` anchored (c9b5705), reformat (48133a1), nits fixed; 366/0; format, lint, typecheck and build pass. Next: after #9 merges, rebase, full-clone CI, then the PR.
-- **T07a:** the final-round commits 20a79b3..d0c37d6 cover New-1, Low 1, Low 2, R4-L1 and R4-N1..N3. The frontend agent was asked to finish S2 and report lint/typecheck/test/build results (running).
-
-### 2026-12-05 ~evening — guard pause at 70% — EX-04 redesign CI PASS, T07a Médina final round
-- **Owner request (2026-12-05): the usage guard should pause at 85%, not 70%.** It is NOT applied yet, because the guard blocks every tool except the handover. FIRST TASK of the next window (from 22:30 Casablanca): change the estimate thresholds in the usage-guard hook to warn 75 / pause 85, run `node .claude/hooks/test-hooks.mjs`, and update the session-start rule text and the CLAUDE-TOOLING notes.
-- **EX-04 (branch `m1/ex-04-cross-spawn`, HEAD 4016332, worktree `.claude/worktrees/ex-04`, NOT pushed):**
-  - Redesign done: there is no Trivy ignore file anymore. The evaluator `check-exceptions.mjs --trivy-gate` accepts only the declared (CVE, PURL) pairs of approved, unexpired exceptions. A self-test of 26 cases runs in the exception-expiry gate.
-  - EX-04 now expires **2026-12-14** (owner amendment 2026-12-05).
-  - Results reported by devops, from a fresh full clone of 4016332: `bash scripts/ci.sh` → **CI RESULT: PASS (19 gates)**; `pwsh … ci.ps1` → **PASS (19 gates)**. Self-test 26/0. With `ALIAS_EXCEPTIONS_TODAY=2026-12-15` the gate exits 1.
-  - Security and code re-reviews of the redesign were RUNNING at the pause.
-- **T07a (HEAD e1f69fa, worktree m1-07a):** the Médina fix round and D-28 are done; web tests 364/0.
-  - Re-reviews: security found all SR items fixed. Code review: APPROVE WITH NITS (R4-L1 check-dist relies on the source map). QA: PASS, F1–F7 and D-28 confirmed; new Medium: the filters clip between 1024 and about 1210 px.
-  - The lead verified that the fixture-import ESLint rule fires and that the `pnpm build` check-dist passes.
-  - The final small round (QA New-1, Low 1, Low 2, R4-L1, R4-N1..N3, S2 text) was RUNNING at the pause.
-- **Docker Desktop** is installed per user at `C:\Users\Lenovo\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe` (not Program Files). Start it before running CI.
-- **Next:** (0) set the guard thresholds to 85; (1) collect the EX-04 re-reviews, fix any findings, push, and open the PR for the owner; (2) collect the final T07a round, have QA quickly check 1024 px; after EX-04 merges, rebase, run ci.sh and ci.ps1 from a full clone, push, and open the T07a PR; (3) the architect registers PP-16 (D-28); (4) Sat 12 Dec after 18:48 UTC: open the cross-spawn 7.1.0 upgrade PR and remove EX-04.
-
-### 2026-12-05 — M1 T07a Médina restyle + EX-04 (D-27) — branches `m1/07a-web-foundation`, `m1/ex-04-cross-spawn`, `m1/status-after-d20`
-- **Completed:**
-  - Stale agent worktree removed (it was clean, at ff074fc = origin/main). Local main fast-forwarded to ff074fc. Harness `isolation: worktree` fails on this machine (path check `d:\` vs `D:/`), so worktrees are now created manually with `git worktree add` (`.claude/worktrees/ex-04`).
-  - **EX-04 (devops, worktree `.claude/worktrees/ex-04`, branch `m1/ex-04-cross-spawn` from ff074fc, NOT pushed):**
-    - `.trivyignore.yaml` lists CVE-2026-137199 (and, since the 5 Dec owner amendment, CVE-2026-137198) only for `pkg:npm/cross-spawn@7.0.6`, with `expired_at 2026-12-12T23:59:59Z`. Trivy 0.76.2 treats a date-only value as 00:00 UTC, so the time is needed.
-    - The file is applied only to the HIGH,CRITICAL convert step, with `--show-suppressed`. Every other Trivy run passes `--ignorefile=`, so ignore files stay off there.
-    - A guard in `check-exceptions.mjs` (`--trivy-ignore`) fails on any undeclared id, an unversioned or other purl, a late or missing expired_at, any other ignore mechanism, or env/flags.
-    - Added: exceptions.json EX-04, the REVIEW-GATES §5 row (the EX-03 condition 7 wording amended), DEPENDENCIES §7.5 (also minimatch CVE-2026-140006, MEDIUM, visible).
-    - Commits 97fb6af, 8bb0759, ed3fd3f, 276e7e5 (amendment).
-    - Production-artefact evidence: `pnpm why cross-spawn -r --prod` is empty; 0 hits in web dist, Crm.Host Release bin, or dotnet publish.
-  - **T07a Médina restyle (frontend-ui, HEAD dd02800, NOT pushed):**
-    - Medina tokens added. The input border was darkened from #9C907B to #8C806B for 3:1.
-    - `formatAmount` gives `4.862.300 MAD` / `4.862.300,50 MAD`, with Latin digits, identical in fr/en/ar, inside `<bdi dir=ltr>`.
-    - DensityProvider: comfortable by default, compact per user in localStorage `alias.ui.density:<userId>`, toggled from the UserMenu.
-    - New components: Monogram, Zellige, PageHeader, Badge, Amount.
-    - Dev-only fixture `/fixtures/medina.html`. Mockups copied to `docs/design/medina/`.
-    - Commits a4f4cfd…dd02800. Screenshots are in `.claude/worktrees/m1-07a/artifacts/medina/` (git-ignored).
-- **Commands run and actual results:**
-  - EX-04 on ed3fd3f (devops, full clone): `bash scripts/ci.sh` → **CI RESULT: FAIL (1 of 19)**; `pwsh … ci.ps1` → **FAIL (1 of 19)**. The only failure was trivy HIGH = CVE-2026-137198, not yet covered at that point. CVE-2026-137199 showed as suppressed. 18 gates PASS, dotnet test included. Negative tests (a)–(h) and the extras all behave as specified (devops report). The re-run after amendment 276e7e5 has NO RESULT YET: the agent is still running.
-  - T07a dd02800 (QA agent, worktree): format:check / lint / typecheck / build exit 0; **web tests 347 passed / 0 failed** (was 269). The lead's ci.sh + ci.ps1 from a full clone of dd02800 (`scratchpad/t07a-ci`) were STILL RUNNING at handover, so there is no result. Trivy will fail until EX-04 is merged and T07a is rebased.
-  - T07a 1d4a17a: the CI run was stopped by the 2 Dec pause and has NO RESULT.
-- **Review findings (Médina, 1d4a17a..dd02800):**
-  - Code review: APPROVE WITH NITS. L-1: fixture classes in the prod CSS. L-2: float rounding. N-1…N-7.
-  - Security: no Critical/High/Medium. SR-1 (Low): opaque user id in the storage key. SR-2 (Low): dist guard for the fixture. SR-3 (Low): fictional ICE numbers and names. SR-4…7 (Info).
-  - QA: all criteria covered, no regressions. **F1 (Medium):** the table overflows about 16px at 1440 px, fr/en comfortable. F2–F5 (Low), F6–F8 (Info).
-  - All of the above (except the deferred N-2, N-4 and N-5) were sent to frontend-ui as one fix round. The agent PAUSED at the usage guard before any edit; the worktree is clean at dd02800. Status: open. Its plan, in commit order:
-    1. formatAmount half-centime test, isFinite guard, JSDoc.
-    2. Ink tokens: a lighter ink-border at least 3:1 on ink-800/900; the ink scopes use the semantic ink tokens; extra contrast pairs.
-    3. F1: cell padding below 2xl, name truncation, end-edge fade (RTL-safe). F3: nowrap city. F2: filters stacked until lg.
-    4. F7 label order.
-    5. SR-1 JSDoc (opaque id, no hashing).
-    6. `@source not` for the fixtures, `scripts/check-dist.mjs` in the CRM build, no-restricted-imports.
-    7. Fictional ICE numbers and names in the fixture and the mockups.
-    8. N-6 / N-7.
-    9. Screenshots and DOM measurements at 1280/1440/768 with a CDP script (`scratchpad/cdp.mjs`, may be lost), then handover §10.
-- **Decisions (owner):** D-27 amended 2026-12-05: EX-04 also covers CVE-2026-137198 (Control Room card updated, v2).
-- **D-28 (owner delegated to the lead, 2026-12-05: "do what most businesses do"), decided by the lead and recorded on Control Room card D-28:**
-  1. Amounts use `MAD` in every locale, with locale separators: fr and ar `4.862.300,50 MAD` (Latin digits), en `4,862,300.50 MAD`. TODO: change formatAmount for en in the Médina fix round.
-  2. Mobile gets a bottom tab bar (4 sections plus "Plus", which opens the drawer), built in T07b.
-  3. Search, notifications, the ERP sync card and nav counts go to T07b/T08, each once its API exists.
-  4. New gate **PP-16 signed release artefacts**, separate from PP-14. TODO: the architect registers it in REVIEW-GATES and ADR-0013 §2. Providers and prices come with the CLI design pack after M1; no purchase without approval.
-- **Superseded by D-28. Owner questions that were open (from the restyle agent):** (1) is the amount format the same in en/ar (the Arabic mockup showed `د.م.`)? (2) mobile navigation: drawer (implemented) or the mockup's bottom tab bar? (3) are global search, notifications, the ERP sync card and nav counts T07b/T08 scope? (4) final approval of the Médina tokens at the end-of-M1 review. From the architect (2 Dec): should PP-14 hold code signing, or should it get its own gate? Should signing prices go with the CLI design pack?
-- **Next task:**
-  1. Collect the devops amendment result and the frontend-ui fix-round result. Ask QA to re-check F1 and code review to do a quick diff check.
-  2. Get an independent security + code review of EX-04, then push and open the PR for the owner.
-  3. After EX-04 is merged, rebase T07a and run ci.sh + ci.ps1 from a full clone. Then push and open the T07a PR.
-  4. **12 Dec:** upgrade cross-spawn to 7.1.0 and remove EX-04.
-
-### 2026-12-02 — PAUSED by the owner — D-25 docs (PR #8), T07a rounds 2–3, new CVE (D-27 → EX-04)
-- **Control Room** read at start: no new owner messages; D-25/D-26 already acknowledged. New card **D-27** written (answered + acknowledged).
-- **D-25 done (PR #8, branch `m1/status-after-d20`, pushed):** the architect updated ADR-0013 → **Accepted**, plus REVIEW-GATES (PP-14/PP-15 **approved**), the ADR index, ADR-0012 header, ARCHITECTURE, SECURITY, ROADMAP, threat model and a D-25 entry in the owner-decisions log. The architect has no git, so the lead committed. The path-scope hook blocked the architect's products/*.md edits; the lead applied the `aliasctl` renames and the O-10 wording in all 11 product specs. Commits 489d582, 2a51d43, 64f50c2, 81f51c5. GitHub showed no checks on the branch right after the push. Open architect questions for the owner: (1) is PP-14 the right gate for code signing (O-5), or should it get its own PP-16? (2) present code-signing providers and prices with the CLI design pack after M1?
-- **T07a (worktree `.claude/worktrees/m1-07a`, branch `m1/07a-web-foundation`, NOT pushed, HEAD 1d4a17a):** round-2 items R2-1…R2-6, N1–N7, I-1, I-2 fixed (11 commits c7b8285…0f11427; handover §9). Code-reviewer quick check of 7b7460b..0f11427: **APPROVE WITH NITS**, with 1 Low (L-1 DataTable fallback announcement in the same frame) and Nits 1–3. All four were fixed in a50b453, 86cb6fd and 1d4a17a. Agent results at 86cb6fd: format, lint, typecheck and build exit 0; **web tests 269 passed / 0 failed** (was 248). API note: `Announce` now returns `() => void`; AnnouncerProvider requires I18nProvider.
-- **Lead CI, full clone `scratchpad/t07a-ci` on 0f11427: `bash scripts/ci.sh` → CI RESULT: FAIL (1 of 19).** The only failing gate is trivy HIGH/CRITICAL, from new advisory **CVE-2026-137199 (CRITICAL)** in `cross-spawn` 7.0.6. ESLint 10.14.0 pulls it in (dev only). **main is affected too** (same lockfile entry), so main CI will fail this gate. A new MEDIUM, minimatch CVE-2026-140006 (fixed in 11.0.8), also appears; it is not covered by EX-03 but is below the gate threshold. The CI run on 1d4a17a (ci.sh + ci.ps1) was STOPPED at the pause, so there is no result for it.
-- **D-27 (owner, 2026-12-02): accept until 12 Dec as EX-04.** ESLint only spawns fixed commands (`lib/cli.js:269` npx for --inspect-config; `lib/shared/runtime-info.js:53` for --env-info). 7.1.0 was published 2026-11-28, so the two-week `minimumReleaseAge` policy blocks it until 2026-12-12; upgrade then. NOT YET IMPLEMENTED: the devops agent did not start. Worktree isolation refused because the stale worktree `.claude/worktrees/agent-a8fed0065328079a6` (locked, at ff074fc) has a core.worktree redirect; remove it (`git worktree unlock` + `git worktree remove`) after checking it holds nothing.
-- **NEXT:** (1) devops: branch `m1/ex-04-cross-spawn` from main. Add a narrow Trivy ignore (CVE-2026-137199 + `pkg:npm/cross-spawn@7.0.6`, `expired_at` 2026-12-12) on the HIGH/CRITICAL gate step only, plus a guard tying the ignore file to unexpired exceptions.json entries, EX-04 in exceptions.json, REVIEW-GATES §5 and DEPENDENCIES, negative tests, and both CI scripts from a full clone. Then PR for the owner. (2) After that merges, rebase T07a, run ci.sh + ci.ps1 from a full clone, then push and open the T07a PR. (3) Médina restyle (D-26). (4) **12 Dec:** upgrade cross-spawn to 7.1.0 and remove EX-04.
-
-### 2026-11-28 ~11:15 — PAUSED at 93% of the 5-hour limit (owner report) — `m1/02-schema` + worktree `m1/07a-web-foundation`
-- The usage guard did not trigger: the VS Code panel does not run the status line, so no usage snapshot exists. Owner had to flag it.
-- Both agents were stopped by the lead mid-work. Their work is UNCOMMITTED and UNREVIEWED:
-  - T02 (database agent, main tree, branch m1/02-schema): was writing CoreDbContext; packages not yet referenced (IDE shows missing EF/Identity references). Commits so far: 36bbf2e, 9da28ea (lead).
-  - T07a (frontend-ui agent, worktree .claude/worktrees/m1-07a): i18n gate passing; first commit not yet made.
-- Resume (after the reset): resume each agent with SendMessage asking it to run `git status`, continue from its brief, commit in small steps; the lead reviews before any PR.
-- Open fix: make the pause work in VS Code (see next task); until then the owner tells the lead when usage passes 80%.
-
-### 2026-11-28 — T01 final security review and fixes — `m1/01-scaffold`
-- Final security-reviewer pass on `1115564..HEAD`: **no Critical/High**. Fixed by the lead: **F-01 (Medium)** reviewer read-only shell — allow-list shrunk (env, sed, rg, tree, uniq, sort, less/more, date removed; reviewers use Read/Grep tools) and a strict option-by-option `docker run` parse (image at the image position, attached `-v` forms, no `--entrypoint`/`--cap-add`/`--pid`/non-`none` network); **F-02 (Low)** status-line and interrupt scripts resolve `pwsh`/`git` from absolute PATH entries only (lstat-based so Store app aliases work); **F-03 (Low)** interruption notice sanitised, capped at 20 entries and labelled as data; **F-04 (Low)** exception-expiry gate: override refused whenever `CI` or `GITHUB_ACTIONS` is set, impossible dates rejected, Expiry column compared exactly (null ⇔ none/standing), `docs/REVIEW-GATES.md` added to the workflow gate-file summary. F-06 (Info) accepted: usage-guard env overrides are test-only and the guard can only deny.
-- Deferred: **F-05 (Info)** narrow the raw-SQL allow-list from the whole `src/core/Alias.Core.Companies/Persistence/` directory to named files when that directory is created (T02); S-06 (T03); N-04 (adapters).
-- Results: hook self-test **195 passed, 0 failed**; exception gate cases — normal exit 0, faked 2027-01-01 exit 1 (EX-03 expired), `2026-02-30` refused, §5/JSON expiry mismatch exit 1, override with `CI=false` refused; CI script results in the PR description.
-
-### 2026-11-28 — M1 T01 Low-finding fixes (re-review) — branch `m1/01-scaffold` — `devops` agent
-- Re-review: no Critical/High/Medium left; code-reviewer APPROVE WITH NITS. Fixes:
-  - **L-A / N-02 raw SQL:** the taint rule is replaced by the sink rule `alias-ef-raw-sql-non-literal`: any `FromSqlRaw` / `ExecuteSqlRaw` / `ExecuteSqlRawAsync` / `SqlQueryRaw(<T>)` call whose SQL argument is not a string literal or constant is a finding — extension-call form, static form (`RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(db.Database, …)`, fully qualified, `using static`). The taint rule was dropped because the sink rule flags a strict superset (keeping both would duplicate findings). Fixtures: 15 `ruleid` (interpolation, concatenation, `+=`, `string.Format`, `StringBuilder.ToString()`, `.Replace(…)`, helper-method result, method parameter, static forms) and 9 `ok` (literal, const local, const field, `FromSql`/`FromSqlInterpolated`/`ExecuteSql`/`SqlQuery` with `$"…"`, literal static form) → `semgrep --test --strict` 3/3. Allow-list probe: the same call under `src/core/Alias.Core.Companies/Persistence/` → not flagged; under `src/crm/Alias.Crm/` → 1 finding.
-  - **N-01 nosemgrep:** registry packs also run with `--disable-nosem` → 0 findings on the current tree (nothing to report); EX-02 text updated.
-  - **L-D / N-03 exception expiry:** `docs/exceptions.json` (authoritative dates, "still present" checks) + gate "exception expiry" (`scripts/check-exceptions.mjs`) in both scripts. Negative tests with the test-only `ALIAS_EXCEPTIONS_TODAY` (refused when `CI=true`, exit 1): 2027-01-01 → `FAIL: EX-03 expired on 2026-12-31 and the issue is still present`, exit 1; 2026-12-20 → WARN (11 days), exit 0; 2026-12-31 → WARN (0 days), exit 0; 2027-04-01 → EX-03 FAIL + EX-02 review overdue WARN; scratch copy without minimatch in the lockfile, 2027-01-01 → "expired, resolved — remove the exception", exit 0; scratch JSON expiry differing from §5 → FAIL, exit 1; malformed override → exit 1.
-  - **L-B:** `csharp_style_prefer_primary_constructors = false:silent` + note in DEV-SETUP (Semgrep 1.185.0 `--strict` cannot fully parse C# 12 primary constructors).
-  - **L-C:** gate-file job summary extended (package.json files, `.node-version`, `global.json`, tsconfig files, eslint/prettier config, `nuget.config`, `Directory.Packages.props`, `docs/exceptions.json`, `.semgrep/registry-baseline.txt`, …); `git diff -z` + `read -d ''` loop. Local test of the extracted step: this branch → 44-line list; throwaway repo with `web/apps/my app/package.json` and `scripts/ci helper.sh` → both listed correctly, `other.txt` excluded.
-  - **Info:** `actions/cache` path narrowed to `${{ runner.temp }}/trivy-cache/db`.
-  - **Nit (139 vs 140):** Semgrep's "Ran N rules" is its CLI scan-plan estimate (planned rules minus rules predicted unused, `scan_report.py`); "executed" is the engine's `--time` list (140 rules, all with match timings). Explained in the log and the job summary rather than forced equal.
-- Actual CI results (2026-11-28, HEAD `431ba1e`): `TRIVY_CACHE_DIR=<scratch> bash scripts/ci.sh` → **CI RESULT: FAIL (1 of 19 gates not passed)**; `pwsh scripts/ci.ps1` → **CI RESULT: FAIL (1 of 19 gates not passed)**. All other 18 gates PASS in both, including the new "exception expiry" gate (EX-03 valid until 2026-12-31, 33 days left), semgrep rule tests 3/3, registry scan 0 findings with `--disable-nosem` (148 loaded / 140 executed, baseline 148, missing/new/modified 0), ALIAS rules 0 findings, Trivy 0 HIGH/CRITICAL (EX-03 MEDIUM still visible), licences clean, SBOM written.
-- **Gitleaks false positive — resolved by the lead on 2026-11-28:** one prose line in ADR-0012 matched the generic-api-key rule. The line was reworded and the unpushed ADR commit rewritten (history no longer contains it). No exception, baseline or suppression was added.
-- Deferred review items (unchanged): **S-06** (Server header off, `UseExceptionHandler` + ProblemDetails, HSTS) → T03; **N-04** (rules for `Alias.Crm.Host` references and forbidden external packages such as Sage SDKs in Core/CRM) → when adapters arrive.
-
-### 2026-11-27 (b) — M1 T01 review fixes — branch `m1/01-scaffold` — `devops` agent
-- Reviews: code-reviewer APPROVE WITH NITS; security-reviewer no Critical/High. Fixes applied as assigned by the lead:
-  - **S-01/L-01 gitleaks:** `--ignore-gitleaks-allow`, `--gitleaks-ignore-path /nonexistent/…`, `GITLEAKS_CONFIG*` unset; the gate fails if `.gitleaks.toml|.yml|.yaml` / `.gitleaksignore` exists (tracked, untracked or git-ignored at the root); no pipes: `git ls-files` → file with exit check, empty list fails, copied count must equal listed count (172/172).
-  - **S-02/S-04 Semgrep:** ALIAS rules run separately with `--disable-nosem` (offline); `--strict` on every invocation. `--strict` surfaced a partial parse of the C# 12 primary constructor in `LivenessEndpointTests.cs` → rewritten with a classic constructor (scan coverage fixed, gate not relaxed).
-  - **S-03/L-03 raw SQL:** rule now in taint mode (interpolation / concatenation incl. `+=` / `string.Format|Concat|Join` → SQL argument of `FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw`, incl. generic `SqlQueryRaw<T>`); fixtures for variable-built SQL and safe `FromSql`/`FromSqlInterpolated`/`ExecuteSql`/`SqlQuery`/parameterised `*Raw` → `semgrep --test --strict` 3/3.
-  - **S-05** Vite `sourcemap: "hidden"` (0 `sourceMappingURL` in `dist/assets/*.js`; the `.map` file stays in `dist/` and must be excluded when the host packages the SPA). **S-08** toolchain gate compares `dotnet --version` with `global.json` `sdk.version`, node with `.node-version`, pnpm with `packageManager`. **S-09** `strictDepBuilds: true` (allow-list empty; lockfile has 0 `requiresBuild` packages; `pnpm install --force` clean). **N-03** `@alias/ui` peer `react ^19.3.0`.
-  - **L-02** architecture test: `src/**` projects in `AliasBusinessSuite.slnx` must equal `ExpectedProjects` (architecture tests 10/10).
-  - **N-02** CI: Trivy DB cached with `actions/cache` v6.1.0 (`55cc8345…`) via `TRIVY_CACHE_DIR` (container runs as the runner user on Linux); job summary lists changed gate-configuration files.
-  - **EX-02 (approved, D-18):** `scripts/semgrep-registry.py` records packs, date, Semgrep version, 148 loaded rule IDs with per-rule SHA-256, sorted-ID SHA-256 and per-pack SHA-256 in `artifacts/semgrep-rules.json` (+ job summary); baseline `.semgrep/registry-baseline.txt` (148 rules).
-- Negative tests (throwaway data in containers or the scratchpad; nothing planted was committed):
-  - gitleaks: inline `gitleaks:allow` on a fake token — old invocation exit 0 (hidden) → new script `leaks found: 1`, exit 1. Committed `.gitleaks.toml` path allow-list — old exit 0 → new exit 1 (config file present). Git-ignored root `.gitleaksignore` → exit 1; nested `sub/.gitleaks.yml` → exit 1; clean repo → exit 0; empty repo → "git ls-files returned no files", exit 1; non-repo → "git ls-files failed".
-  - Semgrep: violation with `// nosemgrep` — default 0 findings → `--disable-nosem` 2 findings, exit 1. Registry baseline: fake ID added to a temp baseline copy → "missing 1 … FAIL", exit 1; altered hash → "modified 1", exit 0; removed line → "new 1", exit 0; unknown pack `p/alias-does-not-exist` → HTTP 404, exit 7.
-  - Architecture: extra `src/crm/Alias.Crm.Extra` entry in a temporary slnx edit → `SolutionSourceProjectsMatchExpectedProjects` failed (restored).
-  - Toolchain (S-08): temporary `global.json` 10.0.400 (roll-forward selects 10.0.401) → bash rc=1, ps1 FAIL; temporary `.node-version` 24.15.0 → both FAIL; unmodified → PASS (pins restored).
-  - Trivy: throwaway `package-lock.json` with lodash 4.17.15 → `Total: 4 (HIGH: 4)` (CVE-2020-8203 …), gate (`convert --severity HIGH,CRITICAL --exit-code 1`) exit 1. Non-root Trivy (`--user 1001:1001`, fresh cache) → exit 0.
-- Actual CI results after the fixes (2026-11-27): `TRIVY_CACHE_DIR=<scratch> bash scripts/ci.sh` → **CI RESULT: PASS (18 gates)**; `pwsh scripts/ci.ps1` → **CI RESULT: PASS (18 gates)**. dotnet test 17/17; Vitest 10/10; gitleaks 9 commits + 174/174 files clean; semgrep rule tests 3/3; registry scan 0 findings (148 loaded rules, 140 executed, baseline 148, missing/new/modified 0); ALIAS rules (`--disable-nosem`) 0 findings; Trivy 0 HIGH/CRITICAL (1 MEDIUM = EX-03, still shown); licences clean; SBOM written.
-- **EX-03 verifications (2026-11-27):** (1) not in production artefacts — `dotnet publish src/crm/Alias.Crm.Host -c Release` (22 files): 0 `minimatch` hits, no `.js`/`node_modules`; host `bin/Release`: 0 hits; `web/apps/crm/dist` (3 files): 0 hits; `pnpm --filter @alias/crm list --prod --depth Infinity` → react, react-dom, scheduler (+ workspace i18n), no minimatch. Consumers in the lockfile: only `eslint` 10.14.0, `@eslint/config-array` 0.23.5, `@typescript-eslint/typescript-estree` 8.72.2 (all devDependencies). (2) no untrusted glob patterns — `eslint.config.js` globs are three static literals (`ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**"]`, `files: ["**/*.{ts,tsx}"]`); every package runs the fixed command `eslint . --max-warnings 0`; no `allowDefaultProject` globs. Patterns change only through a reviewed PR to repository files (a PR author can already run code in CI; the job has `timeout-minutes: 30`). Conclusion: not exposed to untrusted patterns.
-- Known issues: **EX-02** registry packs float (approved standing exception; quarterly review from 2027-03-31). **EX-03** minimatch 10.2.6 CVE-2026-118764 Medium, ESLint tooling only — approved temporary acceptance (D-17), owner security-reviewer, remediation devops, **expires 2026-12-31, no automatic extension**, target 11.0.1+; conditions in docs/REVIEW-GATES.md §5. Trivy DB downloaded at run time (cached in CI). Optional platform npm binaries without local licence data. The GitHub workflow has not run yet.
-- Deferred review items (see the 2026-11-28 entry): **S-06** (Server header off, `UseExceptionHandler` + ProblemDetails, HSTS) → T03. **N-04** (architecture rules for `Alias.Crm.Host` references and forbidden external packages such as Sage SDKs in Core/CRM) → when adapters arrive.
-
-### 2026-11-27 — M1 T01 scaffold (day 1) — branch `m1/01-scaffold` — `devops` agent
-- Completed (brief docs/milestones/M1-tasks/T01-scaffold.md): `global.json`, `.node-version`, root `package.json` (`packageManager` pnpm@12.8.1, `engines`); `AliasBusinessSuite.slnx` with the ADR-0002 projects; `Directory.Build.props`, `Directory.Packages.props`, `nuget.config`, NuGet lock files; `Alias.Crm.Host` with anonymous `GET /health/live`; unit/architecture/integration tests; pnpm workspace (`web/apps/crm`, `web/packages/{ui,i18n,api-client}`) with ESLint, Prettier, Vitest; `scripts/ci.ps1` + `scripts/ci.sh`; `.semgrep/alias.yml` (+ rule tests), `trivy.yaml` licence policy; `.github/workflows/ci.yml`, `.github/dependabot.yml`; `.editorconfig`; docs/runbooks/DEV-SETUP.md; docs/DEPENDENCIES.md §7. No domain logic, auth, database or migrations.
-- Actual results (committed state, 2026-11-27): `bash scripts/ci.sh` → **CI RESULT: PASS (17 gates)**; `pwsh scripts/ci.ps1` → **CI RESULT: PASS (17 gates)**. dotnet build 0 warnings; dotnet test 16/16; Vitest 10/10 (4 packages); gitleaks 7 commits + 172 files, no leaks; semgrep rule tests 3/3, scan 141 rules / 169 files, 0 findings; Trivy 0 HIGH/CRITICAL (1 MEDIUM, see below), licences 0 UNKNOWN/HIGH/CRITICAL; SBOM CycloneDX 1.7, 314 components. Negative checks run: forbidden `Alias.Crm → Alias.Connect.Mock` reference fails the architecture test; planted fake token fails gitleaks; GPL-3.0/SSPL-1.0 fail the licence gate; failing semgrep rule test exits 1. Host started with `dotnet run` → `/health/live` 200 "Healthy".
-- Known issues (superseded by the review-fix entry above): minimatch → **EX-03**; Semgrep registry packs → **EX-02**; Trivy DB fetched at run time; optional platform npm binaries not installed on the scanning OS have no licence data in Trivy; GitHub workflow not yet run.
-- Decisions needing approval at the time: **EX-01** (approved since, D-16). Deviations from the brief: `.node-version` exact 24.14.0 and runner `ubuntu-24.04` (no floating versions); eslint 10.14.0 (10.15.0 inside the 14-day window).
-- Environment note: Docker Desktop was not running at task start; started it locally (`Docker Desktop.exe`).
-- Next task: code-reviewer + security-reviewer review of this branch; lead pushes/opens the PR; owner decides EX-01 and the minimatch item.
-
-### 2026-11-25 (c) — GitHub setup (D-08) — branch `m0/github-setup`
-- Completed: owner created org `alias-software`; Claude created private repo `alias-software/AliasBusinessSuite`, set a repo-local git credential helper (`gh auth git-credential`), added `origin`, pushed `main` (aa5e8c3; owner confirmed the push prompt). Applied settings: squash-only merges, no auto-merge, delete branches on merge, wiki/projects off, Dependabot alerts + security updates on, workflow token read-only and cannot approve PRs, full-SHA action pinning required.
-- Commands and actual results: `gh api orgs/alias-software` → plan `free`; `gh repo view` → PRIVATE, empty; `git push -u origin main` → `* [new branch] main -> main`; GET branch protection and GET rulesets → **403 "Upgrade to GitHub Pro or make this repository public"**; `security_and_analysis` → not available; `node .claude/hooks/test-hooks.mjs` → **122 passed, 0 failed** (8 new GitHub cases).
-- Decisions: manual merge control (D-08 fallback); guard-commands denies PR merges by agents and asks for GitHub settings/release/secret changes and non-GET API calls. Dependabot version-update config and the CI workflow come with M1 day 1 (they need the scaffold).
-- Known limitation (again observed): guard-commands matches text anywhere in a command line, so it blocked a documentation script that merely mentioned the merge command; such scripts are run from a file.
-- Next task: owner reviews and merges the PR for this branch.
-
-### 2026-11-25 (b) — M0 documentation and setup — `main`
-- Completed:
-  - Read all 16 owner answers in the Control Room; acknowledged each; recorded them in docs/decisions/2026-11-25-owner-decisions.md.
-  - D-01 corrections written into ADR-0002/0004/0005/0006/0007/0008 with **[M1]** vs **[PP-xx]** tags; ADR-0001…0009 marked Accepted; ADR-0009 fonts/brand; ADR-0011 hosting constraints.
-  - M1 milestone: approved status + owner conditions, D-10 field rules, 6 new acceptance tests (AT-M1-16…21), revised day plan, no-cut rule and schedule-risk procedure.
-  - Threat model: new rows T7, T8, E5, E6, S4, I7; T5 strengthened; residual risks mapped to PP gates. REVIEW-GATES: GitHub rules (D-08) and pre-production gate register PP-01…PP-10.
-  - New docs: CRM-V1-INPUTS (D-09), CONNECT-ERP-TARGETS (D-05), COMPLIANCE-PLAN (D-12), DESIGN-BRIEF (D-14). ENVIRONMENT: Docker verification. DEPENDENCIES: D-13 closed, installed tools, DataProtection package, SBOM.
-  - Reviewer hardening: new hooks `readonly-shell.mjs`, `path-scope.mjs`, `guard-context7.mjs`; attached in agent frontmatter **and** as `agent_type`-keyed backstops in settings.json.
-  - Installed (D-03, pinned ≥ 2 weeks old): plugins security-guidance 2.0.21, frontend-design 1.1.1, typescript-lsp 1.0.0, csharp-lsp 1.0.0, context7 (project scope); typescript-language-server 6.0.3 + typescript 6.0.3 (global npm into %APPDATA%
-pm); csharp-ls 0.28.0 (global dotnet tool); Playwright MCP 0.0.85 in `.mcp.json` (Edge, headless, isolated, localhost-only). GitHub CLI 2.103.3 (winget, user scope; D-08).
-- Commands run and actual results:
-  - Docker (A-01): engine 29.9.3 / WSL2 / 14 CPU / ~7.5 GiB; Compose v5.7.1; hello-world OK; postgres:18-alpine → PostgreSQL 18.7; gitleaks/semgrep/trivy/ryuk images reachable.
-  - `node .claude/hooks/test-hooks.mjs` → **114 passed, 0 failed**.
-  - Live hook enforcement (fresh `claude -p` process, edits auto-accepted): main-thread probe agent and Agent-tool subagent — Write to src/ **blocked**, `echo > src/…` **blocked**, in-scope write and `git status` allowed. Hook input carries `agent_type` (verified via a temporary debug line, since removed). Probe agent and probe files deleted.
-  - `code-reviewer` dispatched from this (pre-existing) session was **not** restricted (stale definitions) — reported by the agent itself; fixed with the settings.json backstop. `performance` and `code-reviewer` agents declined to run write probes on instruction (correct behaviour).
-  - `typescript-language-server --version` → 6.0.3; LSP initialize answered with capabilities. `csharp-ls --version` → 0.28.0; LSP initialize OK (24 capabilities).
-  - Playwright MCP over stdio: initialize OK (Playwright 1.66.0-alpha-2026-11-09), tools/list → 25 tools.
-  - `claude mcp list`: playwright "Pending approval", context7 "Needs authentication" (owner steps).
-  - `gh --version` → 2.103.3; `gh auth status` → not logged in.
-- Review findings: none new beyond the code-reviewer finding above (fixed). Planning docs not yet agent-reviewed (recommended at M1 kick-off: architect + security-reviewer pass on the corrected ADRs).
-- Decisions: all owner answers recorded; GitHub MCP plugin deferred until a fine-grained PAT exists (gh CLI covers the need).
-- Known limitations: main-thread (lead) not restricted by agent hooks; Context7 guard is pattern-based; security-guidance plugin behaviour verified only after next restart.
-- Next task: owner one-time steps, then start signal → M1 day 1.
-
-
-### 2026-11-25 (a) — M0 planning — `master` (no commits)
-- Completed:
-  - Read all specification Markdown (CLAUDE.md, START.md, README.md, STATUS.md, docs/*, products/*).
-  - Inspected environment read-only (results in ENVIRONMENT.md). Side effect: `npx playwright --version` downloaded playwright 1.65.1 into the npm cache (no project or global install).
-  - Created 11 project subagents in `.claude/agents/`, 4 project skills in `.claude/skills/`, 3 hooks in `.claude/hooks/` registered in `.claude/settings.json`, plus `.gitignore` and `.gitattributes`.
-  - Wrote gap analysis, ADR-0001…0011 (Proposed), dependency/license inventory, M1 threat model, review/CI gates, Claude tooling doc, M1 milestone plan with 15 acceptance tests.
-- Files changed: `.claude/**`, `.gitignore`, `.gitattributes`, `docs/adr/**`, `docs/analysis/**`, `docs/milestones/**`, `docs/threat-models/**`, `docs/DEPENDENCIES.md`, `docs/REVIEW-GATES.md`, `docs/CLAUDE-TOOLING.md`, `STATUS.md`. Existing spec files unchanged.
-- Commands run and actual results:
-  - `node .claude/hooks/test-hooks.mjs` → final `52 passed, 0 failed` (history: 29/1 → order-dependent prod-DB rule fixed → 30/0 → +2 bypass-flag cases 32/0 → +20 security-review regressions 52/0).
-  - `claude -p "<list your tools>" --agent <name>` for all 11 agents → each reported exactly the tools in its frontmatter; no MCP tools exposed.
-  - The hooks were live during the session: guard-files blocked two of my own edits (comment contained a literal password-assignment pattern); guard-commands blocked two reviewer launches because the quoted prompt prose mentioned bypass flags / delete commands (false positives — one regex narrowed; reviewer prompts now passed via stdin file).
-- Review findings (security-reviewer, headless `claude -p --agent security-reviewer`, separate context) on hooks/settings/.gitignore:
-  - G1 High (PowerShell/cmd recursive deletes unguarded), G2 Med (shell reads of secret files), G3 Med (uploads/scp/nc), G4 Med (`git -C … push` bypass), G5 Low (system paths), G6 Low (.gitignore key/publish-profile patterns), G7 Info (pattern-based) → all **fixed**, confirmed by re-review (verdict: no Critical/High).
-  - N1 Info (pipeline delete `Get-ChildItem … | Remove-Item`), N2 Info (`rm -rf *` relies on cwd) → **accepted** as pattern-matching limits.
-  - Planning docs (ADRs, threat model) not yet agent-reviewed — recommended once direction is approved.
-- Decisions made: none accepted; all ADRs Proposed. Plugins/MCP **not** installed pending D-03.
-- Known limitations: hooks do not inspect files written via shell commands (gitleaks in CI covers this); guard-commands matches text anywhere in a command line, so prose in quoted arguments can trigger it (pass long prompts via a file on stdin); pipeline-style deletes (N1) not caught; reviewer agents keep Bash (read-only by instruction, not technically enforced); agent tool verification is the agent's self-report.
-- Session note: agents created mid-session are not available to the Agent tool until Claude Code restarts; until then run them with `claude -p --agent <name> < prompt.txt`. **Restart Claude Code before M1** so the lead can dispatch project agents directly.
-- Product owner instruction (2026-11-25): prepare only — **do not start coding until the product owner says so.**
-- Next task: product-owner approval of D-01…D-04 and explicit go, then M1 day 1.
+Add new handovers here with the template below. Older ones: [docs/status/HISTORY.md](docs/status/HISTORY.md).
 
 ## Handover template
 Use the `handover` skill: date / milestone / branch / completed work / files changed / actual test commands and results / security findings / decisions / blockers / next task.

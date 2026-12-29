@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29 (fact only, decision unchanged): the primitives `CompanyId`, `UtcClock` and `Result` do not exist in `src/`; `Money` is planned. The `api-client` package is written by hand; generation is postponed to M2 (D-32). Adapter naming and the mock project name are amended by [ADR-0014](0014-connect-adapter-composition.md).
 
 ## Context
 - Each product must be independently deployable and licensable (CLAUDE.md, COMMERCIAL.md).

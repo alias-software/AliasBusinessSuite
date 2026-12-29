@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01, with corrections incorporated below)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29 (fact only, decision unchanged): the test that every state-changing endpoint emits an audit event does not exist yet (review finding G2-06, due in CRM step F1). The audit API returns no tenant-level events in M1.
 - Tags: **[M1]** implemented and tested in M1 · **[PP-xx]** pre-production gate
 
 ## Context

@@ -17,20 +17,108 @@ If pnpm 12.8.1 is not installed, run it without a global install through the npm
 
 Telemetry is switched off by the CI scripts (`DOTNET_CLI_TELEMETRY_OPTOUT`, `TESTINGPLATFORM_TELEMETRY_OPTOUT`, `semgrep --metrics=off`, `trivy --disable-telemetry`). Set the two environment variables in your shell as well if you run `dotnet` directly.
 
-## 2. Build, test and run
+## 2. Run the application
+
+**Quickest start: the demo, [DEMO.md](DEMO.md).** It needs Docker and Git only, and does every step below by itself.
+
+To run from source, follow 2.1 to 2.6 in order, in one PowerShell 7 window at the repository root. Status of this path: written from the code on 2026-12-29. It has **not** yet been run from start to end as one sequence.
+
+The host needs HTTPS. Its cookies are `Secure`, and over plain HTTP sign-in does not work (T09a handover).
+
+### 2.1 Certificate
+
+```powershell
+dotnet dev-certs https --trust    # once per computer; Windows asks for confirmation
+```
+
+Without `--trust` the browser shows a warning.
+
+### 2.2 Database
+
+A disposable PostgreSQL in Docker, open on this computer only. The image is the one the demo uses (`deploy/compose.demo.yml`). Change `5455` if the port is taken. The passwords live only in this window.
+
+```powershell
+function New-Secret { 'Aa1-' + [guid]::NewGuid().ToString('N') }   # printable ASCII, at least 16 characters
+$super = New-Secret; $migrator = New-Secret; $app = New-Secret; $reader = New-Secret
+$env:POSTGRES_PASSWORD = $super
+docker run -d --name alias-dev-pg -p 127.0.0.1:5455:5432 -e POSTGRES_PASSWORD -e POSTGRES_DB=alias_dev_crm `
+  postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+Remove-Item env:POSTGRES_PASSWORD
+docker exec alias-dev-pg pg_isready -h 127.0.0.1    # repeat until "accepting connections"
+$db = 'Host=127.0.0.1;Port=5455;Database=alias_dev_crm'
+```
+
+The database name must start with `alias_dev_` or `alias_demo_`, or the seeder refuses it.
+
+### 2.3 Roles and migrations
 
 ```powershell
 dotnet restore AliasBusinessSuite.slnx --locked-mode
+
+$env:ConnectionStrings__AliasAdmin = "$db;Username=postgres;Password=$super"
+$env:AliasDatabase__MigratorPassword = $migrator
+$env:AliasDatabase__AppPassword = $app
+$env:AliasDatabase__AuditReaderPassword = $reader
+dotnet run --project src/crm/Alias.Crm.Host -- db provision-roles
+
+$env:ConnectionStrings__AliasMigrator = "$db;Username=alias_migrator;Password=$migrator"
+dotnet run --project src/crm/Alias.Crm.Host -- db migrate
+
+# The running host must not hold the deploy-time secrets.
+Remove-Item env:ConnectionStrings__AliasAdmin, env:ConnectionStrings__AliasMigrator,
+  env:AliasDatabase__MigratorPassword, env:AliasDatabase__AppPassword, env:AliasDatabase__AuditReaderPassword
+```
+
+### 2.4 Synthetic data
+
+```powershell
+$env:ConnectionStrings__AliasApp = "$db;Username=alias_app;Password=$app"
+dotnet run --project tools/Alias.Seed
+```
+
+The seeder prints each synthetic user with a password, once. Note them. To use one password for all, set `ALIAS_SEED_PASSWORD` first (at least 12 characters with upper case, lower case, digit and symbol).
+
+### 2.5 Web build and host
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm -r build
+$env:Alias__WebApp__Path = (Resolve-Path web/apps/crm/dist).Path
+$env:ASPNETCORE_URLS = 'https://localhost:7443'
+$env:ASPNETCORE_ENVIRONMENT = 'Demo'
+dotnet run --project src/crm/Alias.Crm.Host
+```
+
+Open `https://localhost:7443` and sign in with a seeded user. `GET /health/live` answers `Healthy`. Type `localhost`, not `127.0.0.1` (`AllowedHosts`). Without `Alias__WebApp__Path` the host serves the API only. The host reads the web build at start, so restart it after a new build. For the ERP sync with the mock adapter, see section 5.
+
+### 2.6 Clean up
+
+Stop the host with Ctrl+C, then remove the container you created:
+
+```powershell
+docker rm -f -v alias-dev-pg
+```
+
+### 2.7 Web only, without a database
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm --filter @alias/crm dev
+```
+
+Open `http://localhost:5173/fixtures/dev.html` (check the port that Vite prints). This page uses a fake server in the browser, with synthetic data. The dev server has no proxy to the real host.
+
+### 2.8 Build, test and format
+
+```powershell
 dotnet build AliasBusinessSuite.slnx -c Release --no-restore
 dotnet test --solution AliasBusinessSuite.slnx -c Release --no-build   # Microsoft Testing Platform (global.json "test.runner")
-dotnet run --project src/crm/Alias.Crm.Host                            # GET http://localhost:<port>/health/live -> 200 "Healthy"
-
-pnpm install --frozen-lockfile
 pnpm -r lint; pnpm -r typecheck; pnpm -r test; pnpm -r build
-pnpm --filter @alias/crm dev                                           # Vite dev server on localhost
 pnpm run format                                                         # Prettier (web workspace and root config)
 dotnet format AliasBusinessSuite.slnx                                   # .NET formatting / code style
 ```
+
+The integration tests start their own PostgreSQL containers (Testcontainers), so Docker must be running. Do not run two full test suites at the same time: on Windows this has exhausted local ports.
 
 ## 3. Run every gate (same as CI)
 

@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01, with corrections incorporated below)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29: §"Contracts and adapters" is amended by [ADR-0014](0014-connect-adapter-composition.md) (D-30). Adapters are named `Alias.Connect.Adapters.<Name>`, and the product host is the composition root.
 - Tags: **[M1]** implemented and tested in M1 (mock adapter) · **[PP-xx]** pre-production gate
 
 ## Context

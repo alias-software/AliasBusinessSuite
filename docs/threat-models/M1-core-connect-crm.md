@@ -21,6 +21,7 @@
 [CRM Host → Connect runtime] --adapter call--> |TB3| [Mock ERP (M1) / Sage sandbox (later)]
 [Developer + Claude Code agents] --> |TB4| [Repo, CI, local DB, Docker]
 ```
+Note (2026-12-29): the TLS arrow to PostgreSQL is a **deployment requirement**. The code does not enforce it for a remote database (SEC-G2-3, backlog).
 
 ## 3. STRIDE analysis
 
@@ -45,7 +46,7 @@
 | T9 | Host → web build folder | Files changed or added after deployment, a link to a file outside the folder, an incomplete build | Folder set by the operator only; read and checked once at start-up, and the same files are served until the next start; links to served entries refuse the start. **Not covered:** someone who can write to the folder before a start controls the web app. In the container image the folder belongs to root and the host account cannot write to it or to the application. For other installations the operator must ensure the same; signed releases come with ADR-0011 | `WebAppStartTests`; image: write attempt as the host account, by hand (T09a2 handover) |
 | E2 | Membership | Forged `X-Alias-Company` header | Header only selects among the user's memberships; non-member → 403 + audited | AT-M1-06 |
 | R1 | Audit | Repudiation / audit tampering | Append-only table, runtime role without UPDATE/DELETE, denied attempts audited, correlation ids | AT-M1-08 |
-| D1 | API | Resource exhaustion | Max page size, request size limits, rate limits on auth and sync endpoints, timeouts | integration tests |
+| D1 | API | Resource exhaustion | Max page size, request size limits, rate limit on sign-in, timeouts. Sync endpoints have **concurrency limits only** (per host and per company, DEV-SETUP §5) and no rate limit (SEC-4 and SEC-9, before the first real adapter) | integration tests |
 | S3/T4 | TB3 Connect | Malicious/compromised ERP data | Treat ERP data as untrusted input: validate + length limits before upsert; no HTML rendering of ERP fields | AT-M1-11, review |
 | I4 | TB3 Connect | Credential leakage via job history | Secrets from configuration/secret store; redaction in logs, errors and run records | AT-M1-11 |
 | E3 | TB3 Connect (later) | SSRF via configurable endpoint URLs | Allow-list per connection, block private/link-local/metadata ranges unless explicitly configured sandbox, no redirect following | Connect ADR, tests (Jan) |

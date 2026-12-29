@@ -2,6 +2,7 @@
 
 - Status: **Accepted** (2026-11-25, product owner — Control Room D-01, with corrections incorporated below)
 - Date: 2026-11-25
+- Amendment note, 2026-12-29 (records D-32, for M1 only): memberships are exempt from the per-company read query filter of §3. Full coverage comes with PP-01.
 - Tags: **[M1]** = implemented and tested in M1 · **[PP-xx]** = mandatory pre-production gate (docs/REVIEW-GATES.md §7)
 
 ## Context
