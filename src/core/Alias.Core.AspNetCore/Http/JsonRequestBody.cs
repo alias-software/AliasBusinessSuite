@@ -45,6 +45,13 @@ public sealed class JsonRequestBody
     }
 }
 
+/// <summary>The body of an update: it carries the version of the record that the caller read (CRM shared rules §6).</summary>
+public interface IVersionedBody
+{
+    /// <summary>Null only when the member is missing; <see cref="JsonBodyEndpointExtensions.WithFullJsonBody{TBody}"/> refuses that.</summary>
+    int? Version { get; }
+}
+
 /// <summary>
 /// JSON bodies read by an endpoint filter instead of framework binding, for three reasons: a request that is not JSON must
 /// get 415 (with an accepted content type declared, routing would answer from an endpoint without authorization metadata,
@@ -53,7 +60,7 @@ public sealed class JsonRequestBody
 /// </summary>
 public static class JsonBodyEndpointExtensions
 {
-    /// <summary>Largest accepted body in bytes (well above any M1 command).</summary>
+    /// <summary>Largest accepted body in bytes, unless the endpoint says otherwise.</summary>
     public const int MaxBodyBytes = 64 * 1024;
 
     private static ReadOnlySpan<byte> Utf8ByteOrderMark => [0xEF, 0xBB, 0xBF];
@@ -63,13 +70,53 @@ public static class JsonBodyEndpointExtensions
     /// or not UTF-8 → 415; oversized, unreadable, invalid JSON, or a member of the wrong JSON type → 400
     /// <c>validation.malformed_body</c>. Unknown members are ignored.
     /// </summary>
-    public static RouteHandlerBuilder WithJsonBody<TBody>(this RouteHandlerBuilder builder)
+    /// <param name="builder">The endpoint.</param>
+    /// <param name="maxBytes">Largest accepted body of this endpoint.</param>
+    public static RouteHandlerBuilder WithJsonBody<TBody>(this RouteHandlerBuilder builder, int maxBytes = MaxBodyBytes)
+        where TBody : class =>
+        ReadBody<TBody>(builder, maxBytes, static (_, _, _) => null);
+
+    /// <summary>
+    /// <see cref="WithJsonBody{TBody}"/> for a PUT, which replaces the whole record: every member of <typeparamref name="TBody"/>
+    /// must be present, null included, so that a client that does not know a new field cannot erase it. Each absent member is an
+    /// error <c>validation.missing_member</c> on its name; a missing or null version is <c>validation.required</c>. Only the
+    /// top level is checked.
+    /// </summary>
+    public static RouteHandlerBuilder WithFullJsonBody<TBody>(this RouteHandlerBuilder builder, int maxBytes = MaxBodyBytes)
+        where TBody : class, IVersionedBody =>
+        ReadBody<TBody>(builder, maxBytes, static (root, body, options) => MissingMembers(root, body, options));
+
+    /// <summary>The errors of <see cref="WithFullJsonBody{TBody}"/>, in the order of the type's members; null when there is none.</summary>
+    internal static ProblemFieldError[]? MissingMembers<TBody>(JsonElement root, TBody body, JsonSerializerOptions options)
+        where TBody : class, IVersionedBody
+    {
+        var comparer = options.PropertyNameCaseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var present = root.EnumerateObject().Select(static member => member.Name).ToHashSet(comparer);
+        var version = options.PropertyNamingPolicy?.ConvertName(nameof(IVersionedBody.Version)) ?? nameof(IVersionedBody.Version);
+        var errors = options.GetTypeInfo(typeof(TBody)).Properties
+            .Select(static property => property.Name)
+            .Where(name => !present.Contains(name) && !string.Equals(name, version, StringComparison.Ordinal))
+            .Select(static name => new ProblemFieldError(name, RecordMessageKeys.ValidationMissingMember))
+            .ToList();
+        if (body.Version is null)
+        {
+            errors.Add(new ProblemFieldError(version, MessageKeys.ValidationRequired));
+        }
+
+        return errors.Count == 0 ? null : errors.ToArray();
+    }
+
+    private static RouteHandlerBuilder ReadBody<TBody>(
+        RouteHandlerBuilder builder,
+        int maxBytes,
+        Func<JsonElement, TBody, JsonSerializerOptions, ProblemFieldError[]?> check)
         where TBody : class
     {
         ArgumentNullException.ThrowIfNull(builder);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
         return builder
             .WithMetadata(new JsonBodyMetadata(typeof(TBody)))
-            .AddEndpointFilter(static async (context, next) =>
+            .AddEndpointFilter(async (context, next) =>
             {
                 var http = context.HttpContext;
                 if (!IsUtf8Json(http.Request))
@@ -77,7 +124,7 @@ public static class JsonBodyEndpointExtensions
                     return Problems.UnsupportedMediaType();
                 }
 
-                if (await ReadAsync(http.Request).ConfigureAwait(false) is not { } bytes || Parse(bytes) is not { } document)
+                if (await ReadAsync(http.Request, maxBytes).ConfigureAwait(false) is not { } bytes || Parse(bytes) is not { } document)
                 {
                     return Problems.MalformedBody();
                 }
@@ -99,6 +146,11 @@ public static class JsonBodyEndpointExtensions
                     return Problems.MalformedBody();
                 }
 
+                if (check(document.RootElement, value, options) is { } errors)
+                {
+                    return Problems.ValidationFailed(errors);
+                }
+
                 http.Features.Set(new JsonRequestBody(document.RootElement, value));
                 return await next(context).ConfigureAwait(false);
             });
@@ -117,10 +169,10 @@ public static class JsonBodyEndpointExtensions
             || HeaderUtilities.RemoveQuotes(charset).Equals("utf-8", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>At most <see cref="MaxBodyBytes"/> bytes, whatever the server's own limit; null when larger or unreadable.</summary>
-    private static async Task<ReadOnlyMemory<byte>?> ReadAsync(HttpRequest request)
+    /// <summary>At most <paramref name="maxBytes"/> bytes, whatever the server's own limit; null when larger or unreadable.</summary>
+    private static async Task<ReadOnlyMemory<byte>?> ReadAsync(HttpRequest request, int maxBytes)
     {
-        if (request.ContentLength > MaxBodyBytes)
+        if (request.ContentLength > maxBytes)
         {
             return null;
         }
@@ -132,7 +184,7 @@ public static class JsonBodyEndpointExtensions
             int read;
             while ((read = await request.Body.ReadAsync(buffer, request.HttpContext.RequestAborted).ConfigureAwait(false)) > 0)
             {
-                if (body.Length + read > MaxBodyBytes)
+                if (body.Length + read > maxBytes)
                 {
                     return null;
                 }

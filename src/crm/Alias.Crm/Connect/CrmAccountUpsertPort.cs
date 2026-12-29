@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Alias.Connect.Abstractions.Accounts;
 using Alias.Connect.Abstractions.Profiles;
+using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.Companies.Persistence;
 using Alias.Crm.Accounts;
 using Alias.Crm.Persistence;

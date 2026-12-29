@@ -7,12 +7,10 @@ using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Web;
 using Alias.Core.Identity;
 using Alias.Crm;
-using Alias.Crm.Accounts;
 using Alias.Crm.Host.Composition;
 using Alias.Crm.Host.Connect;
 using Alias.Crm.Host.Database;
 using Alias.Crm.Host.OpenApi;
-using Alias.Crm.Persistence;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,17 +27,10 @@ builder.Services.AddHealthChecks();
 // Data Protection keys in core.data_protection_keys, company context, permission policies, antiforgery (ADR-0004/5/6/8).
 builder.Services.AddAliasWebSecurity(
     applicationName: "alias-crm",
-    permissions: new[]
-    {
-        CrmPermissions.AccountsRead,
-        CrmPermissions.AccountsCreate,
-        ConnectPermissions.SyncRun,
-        CorePermissions.AuditRead,
-        CorePermissions.UsersManage,
-    });
+    permissions: [.. CrmModule.Permissions, ConnectPermissions.SyncRun, CorePermissions.AuditRead, CorePermissions.UsersManage]);
 
 // Module contexts on the request's shared connection and unit of work, with the company guard and query filters (T04).
-builder.Services.AddAliasDbContext<CrmDbContext>(CrmDbContext.MigrationsHistoryTable, CrmDbContext.Schema);
+builder.Services.AddCrm();
 builder.Services.AddAliasDbContext<ConnectDbContext>(ConnectDbContext.MigrationsHistoryTable, ConnectDbContext.Schema);
 
 // Connect runtime (sync runs, credentials, CRM and audit ports) and the ERP adapters this environment may use (ADR-0014).
@@ -68,7 +59,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAliasAuthEndpoints();
 api.MapAliasUserSessionEndpoints();
 api.MapAliasAuditEndpoints();
-api.MapCrmAccountEndpoints();
+api.MapCrmEndpoints();
 api.MapConnectEndpoints();
 
 try

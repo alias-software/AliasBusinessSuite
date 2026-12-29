@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Alias.Core.AspNetCore.Http;
 using Alias.Crm.Accounts;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
@@ -27,7 +28,7 @@ public sealed class SearchNormalisationTests
         var options = (DbContextOptionsBuilder<CrmDbContext>)CrmDbContext.Configure(new DbContextOptionsBuilder<CrmDbContext>(), _db.App());
         await using var db = new CrmDbContext(options.Options);
 
-        var sql = AccountEndpoints.Matching(db.Accounts, typed, nfc).ToQueryString();
+        var sql = db.Accounts.Matching(new SearchTerm(typed, nfc)).ToQueryString();
 
         Assert.Equal(comparisons, Regex.Count(sql, " ILIKE "));
     }

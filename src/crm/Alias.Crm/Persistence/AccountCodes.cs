@@ -1,3 +1,4 @@
+using Alias.Core.AspNetCore.Persistence;
 using Alias.Crm.Accounts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Query;
@@ -29,7 +30,7 @@ internal static class AccountCodes
 
     /// <summary>
     /// The account of a company whose code is the same code as <paramref name="code"/>, as a range of one key in the order of
-    /// the key: see <see cref="AccountLookups"/>, which runs it.
+    /// the key: see <see cref="RecordLookups"/>, which runs it.
     /// </summary>
     public static IQueryable<Account> WithCode(this IQueryable<Account> accounts, Guid companyId, string code) =>
 
@@ -40,6 +41,13 @@ internal static class AccountCodes
                 && EF.Property<string>(a, KeyProperty).CompareTo(KeyOf(code)) >= 0
                 && EF.Property<string>(a, KeyProperty).CompareTo(KeyOf(code)) <= 0)
             .OrderBy(a => EF.Property<string>(a, KeyProperty));
+
+    /// <summary>The id of the company's account that has this code (D-40), or null.</summary>
+    public static Task<Guid?> FindIdByCodeAsync(this CrmDbContext db, Guid companyId, string code, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return db.FirstInIndexOrderAsync(db.Accounts.WithCode(companyId, code).Select(a => (Guid?)a.Id), cancellationToken);
+    }
 
     public static void MapKeyFunction(ModelBuilder modelBuilder) =>
         modelBuilder.HasDbFunction(((Func<string, string>)KeyOf).Method).HasTranslation(Translate);

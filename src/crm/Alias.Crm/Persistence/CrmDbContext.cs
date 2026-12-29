@@ -1,10 +1,9 @@
+using System.Reflection;
 using Alias.Core.Companies;
 using Alias.Core.Companies.Persistence;
 using Alias.Core.Identity.Persistence;
 using Alias.Crm.Accounts;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Alias.Crm.Persistence;
 
@@ -21,9 +20,8 @@ public sealed class CrmDbContext : DbContext
     /// <summary>Unique index on (company, code key): names the constraint of a duplicate-code violation (D-40).</summary>
     public const string AccountCodeIndex = "ux_accounts_company_id_code";
 
-    private static readonly ValueConverter<AccountSource, string> AccountSourceConverter = new(
-        source => source == AccountSource.Erp ? "erp" : "manual",
-        value => value == "erp" ? AccountSource.Erp : AccountSource.Manual);
+    private static readonly MethodInfo CompanyFilterMethod =
+        typeof(CrmDbContext).GetMethod(nameof(HasCompanyQueryFilter), BindingFlags.Instance | BindingFlags.NonPublic)!;
 
     /// <summary>Company scope of a host-built context (null when built without host options: no filter applies).</summary>
     private readonly ICompanyScope? _companyScope;
@@ -60,50 +58,20 @@ public sealed class CrmDbContext : DbContext
         modelBuilder.MapCoreUserReference();
         AccountCodes.MapKeyFunction(modelBuilder);
 
-        modelBuilder.Entity<Account>(account =>
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(CrmDbContext).Assembly);
+
+        // Every company-owned entity gets the filter here, so that a new one cannot be mapped without it.
+        foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(static e => typeof(ICompanyOwned).IsAssignableFrom(e.ClrType)).ToList())
         {
-            account.ToTable("accounts", t =>
-            {
-                t.HasCheckConstraint("ck_accounts_name_length", "char_length(name) BETWEEN 2 AND 200");
-                t.HasCheckConstraint("ck_accounts_code_length", "code IS NULL OR char_length(code) BETWEEN 1 AND 30");
-                t.HasCheckConstraint("ck_accounts_ice_format", "ice ~ '^[0-9]{15}$'");
-                t.HasCheckConstraint("ck_accounts_country_code_format", "country_code ~ '^[A-Z]{2}$'");
-                t.HasCheckConstraint("ck_accounts_source", "source IN ('manual', 'erp')");
-            });
-            account.IsCompanyOwned<Account, CompanyReference>();
-            HasCompanyQueryFilter(account);
-            account.Property(a => a.Name).HasMaxLength(200);
-            account.Property(a => a.Code).HasMaxLength(30);
-
-            // No length limit: a folded code can be longer than the code.
-            account.Property<string>(AccountCodes.KeyProperty)
-                .HasColumnType("text")
-                .UseCollation("C")
-                .HasComputedColumnSql(AccountCodes.KeySql, stored: true)
-                .IsRequired(false);
-            account.Property(a => a.Ice).HasColumnType("text");
-            account.Property(a => a.Email).HasMaxLength(254);
-            account.Property(a => a.Phone).HasMaxLength(30);
-            account.Property(a => a.City).HasMaxLength(100);
-            account.Property(a => a.CountryCode).HasColumnType("char(2)").HasDefaultValue("MA");
-            account.Property(a => a.Source).HasConversion(AccountSourceConverter).HasMaxLength(16);
-            account.HasOne<UserReference>().WithMany().HasForeignKey(a => a.CreatedBy).OnDelete(DeleteBehavior.Restrict);
-            account.HasOne<UserReference>().WithMany().HasForeignKey(a => a.UpdatedBy).OnDelete(DeleteBehavior.Restrict);
-            account.HasIndex(nameof(Account.CompanyId), AccountCodes.KeyProperty)
-                .IsUnique()
-                .HasFilter("code IS NOT NULL")
-                .HasDatabaseName(AccountCodeIndex);
-
-            // The order of the account list. A null keeps the column's collation (Npgsql's signature does not say it accepts one).
-            account.HasIndex(a => new { a.CompanyId, a.Name, a.Id }).UseCollation(null!, AccountNames.OrderCollation, null!);
-        });
+            CompanyFilterMethod.MakeGenericMethod(entity.ClrType).Invoke(this, new object[] { modelBuilder });
+        }
     }
 
     /// <summary>
     /// Company query filter (ADR-0004 §3, T04 item 6): on a host-built context only the scoped company's rows are visible,
     /// none without a scope; a context built without host options (seeder, migration bundle) is not filtered.
     /// </summary>
-    private void HasCompanyQueryFilter<TEntity>(EntityTypeBuilder<TEntity> entity)
+    private void HasCompanyQueryFilter<TEntity>(ModelBuilder modelBuilder)
         where TEntity : class, ICompanyOwned =>
-        entity.HasQueryFilter(e => !CompanyScopeEnforced || (ScopedCompanyId != null && e.CompanyId == ScopedCompanyId));
+        modelBuilder.Entity<TEntity>().HasQueryFilter(e => !CompanyScopeEnforced || (ScopedCompanyId != null && e.CompanyId == ScopedCompanyId));
 }

@@ -37,9 +37,6 @@ public sealed record SyncRunResponse(
 /// <summary>An ERP connection as the API returns it: never its credential reference or settings.</summary>
 public sealed record ConnectionItem(Guid Id, string DisplayName, string AdapterType, string AdapterProfile, bool IsEnabled);
 
-/// <summary>A page of connections (ADR-0008 page/size pagination).</summary>
-public sealed record ConnectionPage(IReadOnlyList<ConnectionItem> Items, int Page, int PageSize, int TotalCount);
-
 /// <summary>Connect API (M1 §4, T06b): start and read a sync run, list the connections of the active company.</summary>
 public static class ConnectEndpoints
 {
@@ -50,10 +47,6 @@ public static class ConnectEndpoints
 
     public const string AuditObjectType = "connect.sync_run";
 
-    public const int DefaultPageSize = 25;
-
-    public const int MaxPageSize = 100;
-
     /// <summary>Under the host's <c>/api/v1</c> group.</summary>
     private const string RunsRoute = "/connect/sync-runs";
 
@@ -62,6 +55,9 @@ public static class ConnectEndpoints
     private const string StoppedAtMaxDuration = "Stopped at the maximum duration of a run; the next run continues from the watermark.";
 
     private const string StoppedByShutdown = "Stopped because the service was shutting down; the next run continues from the watermark.";
+
+    /// <summary>No largest page: a limit would change the published contract.</summary>
+    private static readonly ListPaging Paging = new("Connections", maxPage: int.MaxValue);
 
     /// <summary>Time to read back the record of a run the runner could not return.</summary>
     private static readonly TimeSpan ReadBackTimeout = TimeSpan.FromSeconds(10);
@@ -91,10 +87,8 @@ public static class ConnectEndpoints
             .RequireAuthorization(ConnectPermissions.SyncRun)
             .WithName("listConnections")
             .WithTags("Connect")
-            .WithMetadata(
-                new QueryParameterMetadata("page", true, "Page number, from 1.") { Minimum = 1, Default = 1 },
-                new QueryParameterMetadata("pageSize", true, "Connections per page.") { Minimum = 1, Maximum = MaxPageSize, Default = DefaultPageSize })
-            .Produces<ConnectionPage>();
+            .WithMetadata(Paging.PageParameter, Paging.PageSizeParameter)
+            .Produces<PageResponse<ConnectionItem>>();
         return api;
     }
 
@@ -217,39 +211,24 @@ public static class ConnectEndpoints
         }
 
         var cancellationToken = http.RequestAborted;
-        var query = http.Request.Query;
         var errors = new List<ProblemFieldError>();
-        if (!QueryValues.TryReadInt(query, "page", 1, out var page) || page < 1)
-        {
-            errors.Add(new ProblemFieldError("page", MessageKeys.ValidationPage));
-        }
-
-        if (!QueryValues.TryReadInt(query, "pageSize", DefaultPageSize, out var pageSize) || pageSize < 1 || pageSize > MaxPageSize)
-        {
-            errors.Add(new ProblemFieldError("pageSize", MessageKeys.ValidationPageSize));
-        }
-
+        var request = Paging.Read(http.Request.Query, errors);
         if (errors.Count > 0)
         {
             return Problems.ValidationFailed(errors.ToArray());
         }
 
         var connections = db.Connections.AsNoTracking().Where(c => c.CompanyId == companyId);
-        var totalCount = await connections.CountAsync(cancellationToken).ConfigureAwait(false);
-
-        // 64-bit: a very large page number is just a page past the end, not an overflow.
-        var offset = (page - 1L) * pageSize;
-        var items = offset >= totalCount
-            ? new List<ConnectionItem>()
-            : await connections
-                .OrderBy(c => c.DisplayName)
-                .ThenBy(c => c.Id)
-                .Skip((int)offset)
-                .Take(pageSize)
-                .Select(c => new ConnectionItem(c.Id, c.DisplayName, c.AdapterType, c.AdapterProfile, c.IsEnabled))
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-        return TypedResults.Ok(new ConnectionPage(items, page, pageSize, totalCount));
+        var page = await request
+            .ReadAsync(
+                connections,
+                static found => found
+                    .OrderBy(c => c.DisplayName)
+                    .ThenBy(c => c.Id)
+                    .Select(c => new ConnectionItem(c.Id, c.DisplayName, c.AdapterType, c.AdapterProfile, c.IsEnabled)),
+                cancellationToken)
+            .ConfigureAwait(false);
+        return TypedResults.Ok(page);
     }
 
     private static List<ProblemFieldError> Validate(StartSyncRunRequest body)

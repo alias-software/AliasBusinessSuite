@@ -1,3 +1,4 @@
+using Alias.Core.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -40,6 +41,19 @@ public static class CompanyScopeModelBuilderExtensions
             .WithMany()
             .HasForeignKey(nameof(ICompanyOwned.CompanyId))
             .OnDelete(DeleteBehavior.Restrict);
+        return entity;
+    }
+
+    /// <summary>
+    /// Maps <see cref="IVersioned.Version"/> as a concurrency token next to <c>company_id</c> (CRM shared rules §6): every UPDATE and
+    /// DELETE adds <c>AND version = @original</c>. The database default gives the rows that exist before the column the
+    /// version 1; EF always sends the value.
+    /// </summary>
+    public static EntityTypeBuilder<TEntity> IsVersioned<TEntity>(this EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, ICompanyOwned, IVersioned
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        entity.Property(nameof(IVersioned.Version)).HasDefaultValue(1).ValueGeneratedNever().IsConcurrencyToken();
         return entity;
     }
 

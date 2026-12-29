@@ -14,17 +14,18 @@ public sealed record ProblemFieldError(
 {
     /// <summary>A <c>validation.max_length</c> error with its <c>max</c> parameter.</summary>
     public static ProblemFieldError MaxLength(string field, int max) =>
-        new(field, MessageKeys.ValidationMaxLength, Parameter("max", max));
+        WithParameter(field, MessageKeys.ValidationMaxLength, "max", max);
 
     /// <summary>A <c>validation.min_length</c> error with its <c>min</c> parameter.</summary>
     public static ProblemFieldError MinLength(string field, int min) =>
-        new(field, MessageKeys.ValidationMinLength, Parameter("min", min));
+        WithParameter(field, MessageKeys.ValidationMinLength, "min", min);
 
-    private static Dictionary<string, int> Parameter(string name, int value)
+    /// <summary>An error whose message has one numeric parameter.</summary>
+    public static ProblemFieldError WithParameter(string field, string messageKey, string name, int value)
     {
         var parameters = new Dictionary<string, int>(StringComparer.Ordinal);
         parameters[name] = value;
-        return parameters;
+        return new ProblemFieldError(field, messageKey, parameters);
     }
 }
 

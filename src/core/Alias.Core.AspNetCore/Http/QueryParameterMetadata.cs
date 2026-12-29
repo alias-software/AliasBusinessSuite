@@ -11,4 +11,7 @@ public sealed record QueryParameterMetadata(string Name, bool IsInteger, string 
     public int? Maximum { get; init; }
 
     public int? Default { get; init; }
+
+    /// <summary>Every accepted value of a string, or null when it is free text.</summary>
+    public IReadOnlyList<string>? Allowed { get; init; }
 }

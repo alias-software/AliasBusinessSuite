@@ -5,6 +5,7 @@ using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.AspNetCore.Web;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 using Alias.Core.Identity;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -18,6 +19,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Alias.Core.AspNetCore;
 
@@ -47,6 +49,13 @@ public static class AliasWebHostExtensions
         services.Configure<HostFilteringOptions>(static options => options.IncludeFailureMessage = false);
 
         services.TryAddSingleton(TimeProvider.System);
+        services.AddOptions<BusinessCalendarOptions>()
+            .BindConfiguration(BusinessCalendarOptions.Section)
+            .Validate(static o => o.IsValid(), "Alias:BusinessTimeZone must be a time zone known to this machine, e.g. Africa/Casablanca.")
+            .ValidateOnStart();
+        services.AddSingleton(static sp => new BusinessCalendar(
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<IOptions<BusinessCalendarOptions>>().Value.Zone()));
         services.AddHttpContextAccessor();
         // Every problem gets a stable type "/problems/<slug>" (review M-02): ours set it explicitly; framework problems
         // (status-code pages, exception handler) get the slug of their status and a generic message key.

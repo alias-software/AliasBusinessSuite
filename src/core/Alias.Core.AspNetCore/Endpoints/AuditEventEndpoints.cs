@@ -27,9 +27,6 @@ public sealed record AuditEventItem(
     string? CorrelationId,
     JsonElement? Changes);
 
-/// <summary>A page of audit events (ADR-0008 page/size pagination).</summary>
-public sealed record AuditEventPage(IReadOnlyList<AuditEventItem> Items, int Page, int PageSize, int TotalCount);
-
 /// <summary>
 /// Audit read API (ADR-0006 "Audit access", ADR-0008, T04 brief item 9): <c>GET core/audit-events?objectId=&amp;page=&amp;pageSize=</c>.
 /// <c>objectId</c>: one value of at most 100 characters without control, format or line/paragraph separator characters (F-07; Zl/Zp since round 3).
@@ -41,12 +38,9 @@ public static class AuditEventEndpoints
     /// <summary>Default page size (ADR-0008 sets only the maximum).</summary>
     public const int DefaultPageSize = 50;
 
-    public const int MaxPageSize = 100;
-
-    /// <summary>Largest page number accepted (keeps the row offset bounded).</summary>
-    public const int MaxPage = 100_000;
-
     public const int ObjectIdMax = 100;
+
+    private static readonly ListPaging Paging = new("Events", DefaultPageSize);
 
     public static IEndpointRouteBuilder MapAliasAuditEndpoints(this IEndpointRouteBuilder api)
     {
@@ -57,9 +51,9 @@ public static class AuditEventEndpoints
             .WithTags("Audit")
             .WithMetadata(
                 new QueryParameterMetadata("objectId", false, "Only the events of this object.") { Maximum = ObjectIdMax },
-                new QueryParameterMetadata("page", true, "Page number, from 1.") { Minimum = 1, Maximum = MaxPage, Default = 1 },
-                new QueryParameterMetadata("pageSize", true, "Events per page.") { Minimum = 1, Maximum = MaxPageSize, Default = DefaultPageSize })
-            .Produces<AuditEventPage>();
+                Paging.PageParameter,
+                Paging.PageSizeParameter)
+            .Produces<PageResponse<AuditEventItem>>();
         return api;
     }
 
@@ -84,14 +78,12 @@ public static class AuditEventEndpoints
         }
 
         var query = http.Request.Query;
-        if (!QueryValues.TryReadInt(query, "page", 1, out var page) || page < 1 || page > MaxPage)
+        var errors = new List<ProblemFieldError>();
+        var request = Paging.Read(query, errors);
+        if (errors.Count > 0)
         {
-            return Problems.SingleFieldInvalid("page", MessageKeys.ValidationPage);
-        }
-
-        if (!QueryValues.TryReadInt(query, "pageSize", DefaultPageSize, out var pageSize) || pageSize < 1 || pageSize > MaxPageSize)
-        {
-            return Problems.SingleFieldInvalid("pageSize", MessageKeys.ValidationPageSize);
+            // This list answers with its first error only, and the message key of that error on the problem.
+            return Problems.SingleFieldInvalid(errors[0].Field, errors[0].MessageKey);
         }
 
         var objectIds = query["objectId"];
@@ -111,13 +103,8 @@ public static class AuditEventEndpoints
             events = events.Where(e => e.ObjectId == objectId);
         }
 
-        var totalCount = await events.CountAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await events
-            .OrderByDescending(e => e.OccurredAt)
-            .ThenByDescending(e => e.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(cancellationToken)
+        var page = await request
+            .ReadAsync(events, static found => found.OrderByDescending(e => e.OccurredAt).ThenByDescending(e => e.Id), cancellationToken)
             .ConfigureAwait(false);
 
         await audit.AppendAsync(
@@ -133,19 +120,17 @@ public static class AuditEventEndpoints
             .ConfigureAwait(false);
         await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
 
-        var items = rows.Select(e => new AuditEventItem(
-                e.Id,
-                e.OccurredAt.ToUniversalTime(),
-                e.ActorId,
-                e.ActorDisplay,
-                e.Action,
-                e.ObjectType,
-                e.ObjectId,
-                e.Outcome,
-                e.CorrelationId,
-                ParseChanges(e.Changes)))
-            .ToList();
-        return TypedResults.Ok(new AuditEventPage(items, page, pageSize, totalCount));
+        return TypedResults.Ok(page.Map(static e => new AuditEventItem(
+            e.Id,
+            e.OccurredAt.ToUniversalTime(),
+            e.ActorId,
+            e.ActorDisplay,
+            e.Action,
+            e.ObjectType,
+            e.ObjectId,
+            e.Outcome,
+            e.CorrelationId,
+            ParseChanges(e.Changes))));
     }
 
     /// <summary>Transaction-local company setting for the view (literal SQL, the company is a parameter).</summary>

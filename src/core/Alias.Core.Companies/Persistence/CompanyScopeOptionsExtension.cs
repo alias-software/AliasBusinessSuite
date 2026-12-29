@@ -64,7 +64,7 @@ public sealed class CompanyScopeOptionsExtension : IDbContextOptionsExtension
     }
 }
 
-/// <summary>Installs company scoping (query-filter scope and SaveChanges guard) on host-built context options.</summary>
+/// <summary>Installs company scoping (query-filter scope, SaveChanges guard) and the version increment on host-built context options.</summary>
 public static class CompanyScopeDbContextOptionsExtensions
 {
     public static DbContextOptionsBuilder UseCompanyScope(this DbContextOptionsBuilder builder, ICompanyScope scope)
@@ -72,7 +72,9 @@ public static class CompanyScopeDbContextOptionsExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(scope);
         ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new CompanyScopeOptionsExtension(scope));
-        builder.AddInterceptors(CompanyScopeGuard.Instance);
+
+        // The guard first: it must see a changed company before anything detects the changes.
+        builder.AddInterceptors(CompanyScopeGuard.Instance, VersionIncrement.Instance);
         return builder;
     }
 }
