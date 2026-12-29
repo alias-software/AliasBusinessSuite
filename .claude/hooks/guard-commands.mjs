@@ -102,8 +102,8 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 // extension asks. Limit of this whole file: it reads text. It stops mistakes and ordinary spellings, not someone who
 // hides a command on purpose (for example in a script file).
 const GH_SILENT =
-  /^\s+(?:(?:-R|--repo)(?:=|\s+)[\w.\/-]+\s+)?(?:pr\s+(?:-R\s+[\w.\/-]+\s+)?(?:view|list|checks|diff|status|create|edit|comment|ready|close|reopen)|run\s+(?:view|list|watch|rerun|cancel|download)|issue\s+(?:view|list|create|edit|comment|close|reopen)|(?:repo|release|workflow|ruleset|label)\s+(?:view|list|check)|auth\s+status(?=\s*(?:$|[;&|)]|2?>))|search\s+[a-z]+|api|version|--version|help|--help)(?=[\s;&|)]|$)/;
-for (const m of cmd.matchAll(/(?:^|[\s;&|(`"'\\\/])gh(?:\.exe)?["']?(?=\s)/gi))
+  /^\s+(?:(?:-R|--repo)(?:=|\s+)[\w.\/-]+\s+)?(?:pr\s+(?:-R\s+[\w.\/-]+\s+)?(?:view|list|checks|diff|status|create|edit|comment|ready|close|reopen)|run\s+(?:view|list|watch|rerun|cancel|download)|issue\s+(?:view|list|create|edit|comment|close|reopen)|(?:repo|release|workflow|ruleset|label)\s+(?:view|list|check)|auth\s+status(?=(?:\s+(?:2>&1|[12]?>\s?\/dev\/null))*\s*(?:$|[;|)\n]|&(?!>)))|search\s+[a-z]+|api|version|--version|help|--help)(?=[\s;&|)]|$)/;
+for (const m of cmd.matchAll(/(?<![\w.-])gh(?:\.exe)?["']?(?=\s)/gi))
   if (!GH_SILENT.test(cmd.slice(m.index + m[0].length))) out("ask", "gh command outside the list of routine commands — human confirmation required");
 
 // Push allow-list: broad detection, narrow approval, fail closed. If the raw command names git (git, git.exe,
