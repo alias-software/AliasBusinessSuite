@@ -1,5 +1,5 @@
-// DEV AND TEST ONLY. An in-memory fake of the CRM API v1 keyed to the M1 §4 contract (contract.ts), with
-// SYNTHETIC data. Imported by tests and by the CRM dev entry (web/apps/crm/fixtures/dev.html) only; the
+// DEV AND TEST ONLY. An in-memory fake of the CRM API v1 with SYNTHETIC data. Its routes, answers and problems have the
+// types generated from the OpenAPI document, so that it cannot keep a member the host no longer sends. Imported by tests and by the CRM dev entry (web/apps/crm/fixtures/dev.html) only; the
 // production entry never imports it (ESLint no-restricted-imports on `**/fixtures/**`; the CRM build's
 // check-dist fails if the marker header name below appears in the bundle).
 import {
@@ -11,6 +11,7 @@ import {
 import type { FetchLike } from "../client";
 import {
   apiBasePath,
+  apiRoutes,
   companyHeader,
   defaultAntiforgeryHeader,
   idempotencyHeader,
@@ -19,10 +20,14 @@ import {
   problemTypes,
   serverMessageKeys,
   type Account,
+  type AccountListQuery,
+  type CreateAccountRequest,
+  type LoginRequest,
   type MeResponse,
   type ProblemDetails,
-  type ProblemFieldError,
+  type RuleError,
 } from "../contract";
+import type * as Api from "../generated/crm.v1";
 import { canonicalJson } from "../idempotency";
 import { hasInvalidNameCharacter, trimText } from "../unicode-text";
 
@@ -260,14 +265,18 @@ export const fakeProblemMessageKeys = {
   validationFailed: "validation.failed",
   duplicateCode: "crm.accounts.code_duplicate",
   idempotencyKeyReused: "idempotency.key_reused",
-} as const;
+} as const satisfies Readonly<Record<string, Api.AliasMessageKey>>;
 
 const keys = fakeProblemMessageKeys;
 const guidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const emptyGuid = "00000000-0000-0000-0000-000000000000";
 
 /** Like QueryValues.TryReadInt: digits with an optional sign, 32-bit; a repeated parameter is refused. */
-function intParameter(query: URLSearchParams, name: string, fallback: number): number | undefined {
+function intParameter(
+  query: URLSearchParams,
+  name: keyof AccountListQuery,
+  fallback: number,
+): number | undefined {
   const values = query.getAll(name);
   if (values.length === 0) return fallback;
   const [text = ""] = values;
@@ -294,28 +303,52 @@ function matches(match: RequestMatch, method: string, path: string): boolean {
 }
 
 const isAccountPath = (path: string) =>
-  path.startsWith("/crm/accounts/") && guidPattern.test(path.slice("/crm/accounts/".length));
+  path.startsWith(apiRoutes.account("")) && guidPattern.test(idOf(path));
+const idOf = (path: string) => path.slice(apiRoutes.account("").length);
+
+/** The method of an operation, checked against the document. */
+const methodOf = <Name extends keyof Api.Operations>(
+  _name: Name,
+  method: Api.Operations[Name]["method"],
+): string => method;
+
+/** A success with the body that the document gives for the operation. */
+const ok = <
+  Name extends keyof Api.Operations,
+  Status extends keyof Api.Operations[Name]["responses"],
+>(
+  _name: Name,
+  status: Status & number,
+  body: Api.Operations[Name]["responses"][Status],
+  headers?: Readonly<Record<string, string>>,
+): FakeResponse => ({
+  status,
+  ...(body === undefined ? {} : { body }),
+  ...(headers ? { headers } : {}),
+});
 
 /** Methods of a known route; any other method, or an unknown route, meets the deny-all fallback policy. */
 function allowedMethods(path: string): readonly string[] | undefined {
   switch (path) {
-    case "/auth/login":
-    case "/auth/logout":
-      return ["POST"];
-    case "/auth/me":
-    case "/auth/antiforgery":
-      return ["GET"];
-    case "/crm/accounts":
-      return ["GET", "POST"];
+    case apiRoutes.login:
+      return [methodOf("login", "POST")];
+    case apiRoutes.logout:
+      return [methodOf("logout", "POST")];
+    case apiRoutes.me:
+      return [methodOf("getMe", "GET")];
+    case apiRoutes.antiforgery:
+      return [methodOf("getAntiforgeryToken", "GET")];
+    case apiRoutes.accounts:
+      return [methodOf("listAccounts", "GET"), methodOf("createAccount", "POST")];
     default:
       // Route constraint {id:guid}: another text is no route, so 403 (deny-all), not 404.
-      return isAccountPath(path) ? ["GET"] : undefined;
+      return isAccountPath(path) ? [methodOf("getAccount", "GET")] : undefined;
   }
 }
 
 /** Permission a CRM endpoint requires (undefined: not a CRM endpoint, no company context needed). */
 function requiredPermission(method: string, path: string): string | undefined {
-  if (path === "/crm/accounts") {
+  if (path === apiRoutes.accounts) {
     if (method === "GET") return permissions.accountsRead;
     if (method === "POST") return permissions.accountsCreate;
   }
@@ -354,13 +387,20 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   // Like the T03 host: type "/problems/<slug>", a top-level messageKey and a traceId on every problem.
   const problem = (
     status: number,
-    type: string,
-    messageKey: string,
-    extra: Partial<ProblemDetails> = {},
-  ): FakeResponse => ({
-    status,
-    problem: { type: `/problems/${type}`, status, messageKey, traceId: traceId(), ...extra },
-  });
+    type: Api.AliasProblemType,
+    messageKey: Api.AliasMessageKey,
+    extra: Pick<Api.AliasProblem, "errors"> = {},
+  ): FakeResponse => {
+    const body: Api.AliasProblem = {
+      type: `/problems/${type}`,
+      title: `Synthetic problem: ${type}`,
+      status,
+      messageKey,
+      traceId: traceId(),
+      ...extra,
+    };
+    return { status, problem: body };
+  };
 
   const userById = (id: string | undefined) => users.find((user) => user.id === id);
 
@@ -407,8 +447,8 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     headers: Headers,
     body: unknown,
   ): FakeResponse {
-    if (method === "POST" && path === "/auth/login") {
-      const login = body as { userName?: unknown; password?: unknown } | null;
+    if (method === "POST" && path === apiRoutes.login) {
+      const login = body as Partial<Record<keyof LoginRequest, unknown>> | null;
       // T03: a body without a user name or password is a 400, not a sign-in failure.
       if (
         typeof login?.userName !== "string" ||
@@ -429,7 +469,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       }
       failures.delete(email);
       session = { userId: user.id, token: `fake-af-${String(next())}` };
-      return { status: 204 };
+      return ok("login", 204, undefined);
     }
 
     // T03 order: authentication (401) → company context (400/403) → fallback policy (403) → permission (403)
@@ -472,16 +512,16 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
     if (method !== "GET" && headers.get(defaultAntiforgeryHeader) !== session.token) {
       return problem(400, problemTypes.antiforgery, keys.antiforgeryInvalid);
     }
-    if (method === "GET" && path === "/auth/antiforgery") {
-      return {
-        status: 200,
-        body: { headerName: defaultAntiforgeryHeader, requestToken: session.token },
-      };
+    if (method === "GET" && path === apiRoutes.antiforgery) {
+      return ok("getAntiforgeryToken", 200, {
+        headerName: defaultAntiforgeryHeader,
+        requestToken: session.token,
+      });
     }
-    if (method === "GET" && path === "/auth/me") return { status: 200, body: me(user) };
-    if (method === "POST" && path === "/auth/logout") {
+    if (method === "GET" && path === apiRoutes.me) return ok("getMe", 200, me(user));
+    if (method === "POST" && path === apiRoutes.logout) {
       session = undefined;
-      return { status: 204 };
+      return ok("logout", 204, undefined);
     }
 
     // Unreachable (every /crm endpoint has a permission, which needs a company): narrows the types.
@@ -489,15 +529,15 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       return problem(403, problemTypes.forbidden, keys.forbidden);
     }
 
-    if (method === "GET" && path === "/crm/accounts") {
+    if (method === "GET" && path === apiRoutes.accounts) {
       const page = intParameter(query, "page", 1) ?? 0;
       const pageSize = intParameter(query, "pageSize", 25) ?? 0;
-      const errors: ProblemFieldError[] = [];
+      const errors: RuleError[] = [];
       if (page < 1) errors.push({ field: "page", messageKey: serverMessageKeys.page });
       if (pageSize < 1 || pageSize > maxPageSize) {
         errors.push({ field: "pageSize", messageKey: serverMessageKeys.pageSize });
       }
-      const term = trimText(query.get("search") ?? "");
+      const term = trimText(query.get("search" satisfies keyof AccountListQuery) ?? "");
       if (hasInvalidNameCharacter(term)) {
         errors.push({ field: "search", messageKey: serverMessageKeys.invalidCharacters });
       } else {
@@ -515,21 +555,21 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
           (account.code ?? "").toLocaleLowerCase("fr").includes(search),
       );
       const items = all.slice((page - 1) * pageSize, page * pageSize).map(publicAccount);
-      return { status: 200, body: { items, page, pageSize, totalCount: all.length } };
+      return ok("listAccounts", 200, { items, page, pageSize, totalCount: all.length });
     }
 
     if (method === "GET" && isAccountPath(path)) {
-      const id = path.slice("/crm/accounts/".length).toLowerCase();
+      const id = idOf(path).toLowerCase();
       const account = accounts.find(
         (candidate) => candidate.id === id && candidate.companyId === companyId,
       );
       // Another company's account is indistinguishable from an unknown id (AT-M1-06).
       return account
-        ? { status: 200, body: publicAccount(account) }
+        ? ok("getAccount", 200, publicAccount(account))
         : problem(404, problemTypes.notFound, keys.notFound);
     }
 
-    if (method === "POST" && path === "/crm/accounts") {
+    if (method === "POST" && path === apiRoutes.accounts) {
       const key = headers.get(idempotencyHeader);
       // Like the host: 1 to 200 visible ASCII characters (not necessarily a UUID).
       if (key !== null && !/^[!-~]{1,200}$/.test(key)) {
@@ -556,11 +596,11 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
   }
 
   function create(companyId: string, body: unknown): FakeResponse {
-    const input = (typeof body === "object" && body !== null ? body : {}) as Record<
-      string,
-      unknown
+    const input = (typeof body === "object" && body !== null ? body : {}) as Partial<
+      Record<keyof CreateAccountRequest, unknown>
     >;
-    const text = (key: string) => (typeof input[key] === "string" ? input[key] : "");
+    const text = (key: keyof CreateAccountRequest) =>
+      typeof input[key] === "string" ? input[key] : "";
     const draft = normalizeAccountDraft({
       name: text("name"),
       code: text("code"),
@@ -569,9 +609,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       phone: text("phone"),
       city: text("city"),
       countryCode:
-        typeof input["countryCode"] === "string"
-          ? input["countryCode"]
-          : emptyAccountDraft.countryCode,
+        typeof input.countryCode === "string" ? input.countryCode : emptyAccountDraft.countryCode,
     });
     const errors = validateAccountDraft(draft);
     if (errors.length > 0) {
@@ -608,11 +646,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeApi {
       updatedAt: now,
     };
     accounts.push(account);
-    return {
-      status: 201,
-      body: publicAccount(account),
-      headers: { Location: `${apiBasePath}/crm/accounts/${id}` },
-    };
+    return ok("createAccount", 201, publicAccount(account), {
+      Location: apiBasePath + apiRoutes.account(id),
+    });
   }
 
   function toResponse(result: FakeResponse): Response {

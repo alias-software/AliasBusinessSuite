@@ -90,13 +90,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function cleanParams(value: unknown): Record<string, string | number> | undefined {
+/** The parameters of a message are whole numbers (`AliasFieldError.params`); anything else is dropped. */
+function cleanParams(value: unknown): Record<string, number> | undefined {
   if (!isRecord(value)) return undefined;
-  const params: Record<string, string | number> = {};
+  const params: Record<string, number> = {};
   for (const [key, item] of Object.entries(value)) {
-    if (typeof item === "string" || (typeof item === "number" && Number.isFinite(item))) {
-      params[key] = item;
-    }
+    if (typeof item === "number" && Number.isInteger(item)) params[key] = item;
   }
   return params;
 }

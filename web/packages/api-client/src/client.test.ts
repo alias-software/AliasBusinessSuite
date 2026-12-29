@@ -147,16 +147,42 @@ describe("transport", () => {
     expect(calls[0]?.url).toBe("/api/v1/crm/accounts/a%2Fb%3Fc");
   });
 
-  it("fills omitted optional account members with null", async () => {
-    const sparse = Object.fromEntries(
-      Object.entries(account).filter(([key]) => key !== "email" && key !== "phone"),
-    );
-    const { fetch } = scripted(json(200, sparse));
+  // The document is the truth (lead decision 2026-12-29): a member that the server stops sending is a broken contract,
+  // not an empty value.
+  it.each(Object.keys(account))("rejects an account without its member %s", async (member) => {
+    const sparse = Object.fromEntries(Object.entries(account).filter(([key]) => key !== member));
+    const page = { items: [account, sparse], page: 1, pageSize: 25, totalCount: 2 };
+    const { fetch } = scripted(json(200, sparse), json(200, page));
     const client = createApiClient({ fetch });
     client.setCompany(companyA);
-    const result = await client.getAccount(account.id);
-    expect(result.email).toBeNull();
-    expect(result.phone).toBeNull();
+    expect((await caught(client.getAccount(account.id))).kind).toBe("invalid-response");
+    expect((await caught(client.listAccounts({}))).kind).toBe("invalid-response");
+  });
+
+  it("accepts null only where the document allows it", async () => {
+    const nullable = ["code", "ice", "email", "phone", "city"];
+    for (const member of Object.keys(account)) {
+      const { fetch } = scripted(json(200, { ...account, [member]: null }));
+      const client = createApiClient({ fetch });
+      client.setCompany(companyA);
+      const answer = client.getAccount(account.id);
+      if (nullable.includes(member)) expect(await answer).toHaveProperty(member, null);
+      else expect((await caught(answer)).kind).toBe("invalid-response");
+    }
+  });
+
+  it("rejects a user of /auth/me without its name, and a membership without its permissions", async () => {
+    const user = { id: "u", userName: "a@b.ma", displayName: "A" };
+    const membership = { companyId: companyA, companyName: "A", roles: [] };
+    const { fetch } = scripted(
+      json(200, { user: { ...user, userName: null }, memberships: [] }),
+      json(200, { user, memberships: [membership] }),
+      json(200, { user, memberships: [{ ...membership, permissions: [] }] }),
+    );
+    const client = createApiClient({ fetch });
+    expect((await caught(client.me())).kind).toBe("invalid-response");
+    expect((await caught(client.me())).kind).toBe("invalid-response");
+    expect((await client.me()).user.userName).toBe("a@b.ma");
   });
 });
 
@@ -184,6 +210,11 @@ describe("antiforgery (ADR-0005)", () => {
     );
     await createApiClient({ fetch }).logout();
     expect(calls[1]?.headers.get("RequestVerificationToken")).toBe("t");
+  });
+
+  it("rejects a token response without the header name, which the document requires", async () => {
+    const { fetch } = scripted(json(200, { requestToken: "t" }));
+    expect((await caught(createApiClient({ fetch }).logout())).kind).toBe("invalid-response");
   });
 
   it("rejects a header name that is not an HTTP token", async () => {
@@ -513,6 +544,15 @@ describe("problem details → typed errors (ADR-0008)", () => {
       { field: "name", messageKey: "validation.min_length", params: { min: 2 } },
       { field: "ice", messageKey: "validation.ice" },
     ]);
+  });
+
+  it("keeps only whole numbers as message parameters, as in the document", async () => {
+    const params = { min: 2, max: "30", half: 1.5, none: null };
+    const { fetch } = scripted(
+      problem(400, { errors: [{ field: "name", messageKey: "validation.min_length", params }] }),
+    );
+    const error = await caught(client(fetch).listAccounts({}));
+    expect(error.fieldErrors[0]?.params).toEqual({ min: 2 });
   });
 
   it("maps validation errors in the ASP.NET dictionary form", async () => {

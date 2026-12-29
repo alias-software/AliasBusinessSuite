@@ -14,13 +14,7 @@ import {
   type Page,
 } from "./contract";
 import { ApiError, errorKindFor, parseProblem, parseRetryAfter } from "./errors";
-import {
-  isAccount,
-  isAntiforgeryResponse,
-  isMeResponse,
-  isPageOf,
-  normaliseAccount,
-} from "./guards";
+import { isAccount, isAntiforgeryResponse, isMeResponse, isPageOf, type Guard } from "./guards";
 
 /** Builds a same-origin, versioned API path such as `/api/v1/crm/accounts`. */
 export function apiPath(path: string): string {
@@ -80,7 +74,7 @@ interface SendOptions<T> {
   readonly idempotencyKey?: string;
   readonly signal?: AbortSignal | undefined;
   /** Validates a 2xx JSON body; omitted: the body is ignored. */
-  readonly guard?: (value: unknown) => value is T;
+  readonly guard?: Guard<T>;
 }
 
 const stateChanging = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -96,15 +90,20 @@ const reservedHeaders = new Set(
   [companyHeader, idempotencyHeader, "Accept", "Content-Type"].map((name) => name.toLowerCase()),
 );
 
-function antiforgeryHeaderName(name: string | undefined): string {
-  return name === undefined || reservedHeaders.has(name.toLowerCase())
-    ? defaultAntiforgeryHeader
-    : name;
+function antiforgeryHeaderName(name: string): string {
+  return reservedHeaders.has(name.toLowerCase()) ? defaultAntiforgeryHeader : name;
 }
 
 function clampPageSize(size: number | undefined): number {
   if (size === undefined || !Number.isFinite(size)) return defaultPageSize;
   return Math.min(Math.max(Math.trunc(size), 1), maxPageSize);
+}
+
+/** The query of an operation; its names are checked where it is written (`satisfies`). */
+function toQuery(values: Readonly<Record<string, string | number>>): URLSearchParams {
+  return new URLSearchParams(
+    Object.entries(values).map(([name, value]): [string, string] => [name, String(value)]),
+  );
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -238,34 +237,34 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     me({ signal, probe = false } = {}) {
       return send({ method: "GET", path: apiRoutes.me, guard: isMeResponse, probe, signal });
     },
-    async listAccounts(query, { signal } = {}) {
-      const params = new URLSearchParams();
-      const search = query.search?.trim();
-      if (search) params.set("search", search);
-      params.set("page", String(Math.max(1, Math.trunc(query.page ?? 1))));
-      params.set("pageSize", String(clampPageSize(query.pageSize)));
-      const page = await send({
+    listAccounts({ search: text, page, pageSize }, { signal } = {}) {
+      const search = text?.trim();
+      return send({
         method: "GET",
         path: apiRoutes.accounts,
-        query: params,
+        query: toQuery({
+          ...(search ? ({ search } satisfies AccountListQuery) : {}),
+          ...({
+            page: Math.max(1, Math.trunc(page ?? 1)),
+            pageSize: clampPageSize(pageSize),
+          } satisfies AccountListQuery),
+        }),
         companyScoped: true,
         guard: isPageOf(isAccount),
         signal,
       });
-      return { ...page, items: page.items.map(normaliseAccount) };
     },
-    async getAccount(id, { signal } = {}) {
-      const account = await send({
+    getAccount(id, { signal } = {}) {
+      return send({
         method: "GET",
         path: apiRoutes.account(id),
         companyScoped: true,
         guard: isAccount,
         signal,
       });
-      return normaliseAccount(account);
     },
-    async createAccount(body, { idempotencyKey, signal }) {
-      const account = await send({
+    createAccount(body, { idempotencyKey, signal }) {
+      return send({
         method: "POST",
         path: apiRoutes.accounts,
         body,
@@ -274,7 +273,6 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         guard: isAccount,
         signal,
       });
-      return normaliseAccount(account);
     },
   };
 }

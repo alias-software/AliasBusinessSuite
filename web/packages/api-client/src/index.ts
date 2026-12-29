@@ -1,6 +1,5 @@
-// @alias/api-client — typed, same-origin client of the product API (ADR-0005, ADR-0008). Hand-written from
-// the M1 §4 contract (contract.ts) until T05 commits the OpenAPI document; the types are then generated and
-// compared with contract.ts.
+// @alias/api-client — typed, same-origin client of the product API (ADR-0005, ADR-0008). The types come from the
+// committed OpenAPI document (src/generated, `pnpm --filter @alias/api-client generate`) through contract.ts.
 export * from "./contract";
 export {
   accountFields,

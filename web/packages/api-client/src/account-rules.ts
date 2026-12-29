@@ -1,4 +1,4 @@
-import { serverMessageKeys, type CreateAccountRequest, type ProblemFieldError } from "./contract";
+import { serverMessageKeys, type CreateAccountRequest, type RuleError } from "./contract";
 import { isCountryCode } from "./countries";
 import {
   countCodePoints,
@@ -26,17 +26,10 @@ export const accountRules = {
 } as const;
 
 /** Values typed in the create form (all text, untrimmed). */
-export interface AccountDraft {
-  readonly name: string;
-  readonly code: string;
-  readonly ice: string;
-  readonly email: string;
-  readonly phone: string;
-  readonly city: string;
-  readonly countryCode: string;
-}
+export type AccountDraft = Readonly<Record<AccountField, string>>;
 
-export type AccountField = keyof AccountDraft;
+/** The members of the request: one that is renamed or removed in the document is a type error in the rules below. */
+export type AccountField = keyof CreateAccountRequest;
 
 export const accountFields: readonly AccountField[] = [
   "name",
@@ -69,7 +62,7 @@ export const accountSearchMax = 100;
  * The length error of a search, in the server's shape, or undefined. Its characters are left to the server, which
  * refuses them with `validation.invalid_characters`.
  */
-export function accountSearchError(search: string): ProblemFieldError | undefined {
+export function accountSearchError(search: string): RuleError | undefined {
   return countCodePoints(trimText(search).normalize("NFC")) > accountSearchMax
     ? {
         field: "search",
@@ -115,7 +108,7 @@ function textError(
   value: string,
   hasInvalidCharacter: (value: string) => boolean,
   max?: number,
-): ProblemFieldError | undefined {
+): RuleError | undefined {
   if (hasInvalidCharacter(value)) {
     return { field, messageKey: serverMessageKeys.invalidCharacters };
   }
@@ -125,7 +118,7 @@ function textError(
   return undefined;
 }
 
-function nameError(name: string): ProblemFieldError | undefined {
+function nameError(name: string): RuleError | undefined {
   if (!hasVisibleCharacter(name)) return { field: "name", messageKey: serverMessageKeys.required };
   const { min, max } = accountRules.name;
   const error = textError("name", name, hasInvalidNameCharacter, max);
@@ -135,7 +128,7 @@ function nameError(name: string): ProblemFieldError | undefined {
     : undefined;
 }
 
-function iceError(ice: string): ProblemFieldError | undefined {
+function iceError(ice: string): RuleError | undefined {
   const error = textError("ice", ice, hasControlOrInvalidCharacter);
   if (error) return error;
   return ice !== "" && !icePattern.test(ice)
@@ -143,7 +136,7 @@ function iceError(ice: string): ProblemFieldError | undefined {
     : undefined;
 }
 
-function emailError(email: string): ProblemFieldError | undefined {
+function emailError(email: string): RuleError | undefined {
   const error = textError("email", email, hasInvalidIdentifierCharacter, accountRules.email.max);
   if (error) return error;
   return email !== "" && !emailPattern.test(email)
@@ -151,7 +144,7 @@ function emailError(email: string): ProblemFieldError | undefined {
     : undefined;
 }
 
-function countryError(countryCode: string): ProblemFieldError | undefined {
+function countryError(countryCode: string): RuleError | undefined {
   const error = textError("countryCode", countryCode, hasControlOrInvalidCharacter);
   if (error) return error;
   return isCountryCode(countryCode)
@@ -163,7 +156,7 @@ function countryError(countryCode: string): ProblemFieldError | undefined {
  * Checks a draft against the rules, after normalisation. Returns field errors in the same shape as the server's
  * problem details (field path + message key + parameters), at most one per field, in form order; empty when valid.
  */
-export function validateAccountDraft(draft: AccountDraft): ProblemFieldError[] {
+export function validateAccountDraft(draft: AccountDraft): RuleError[] {
   const { name, code, ice, email, phone, city, countryCode } = normalizeAccountDraft(draft);
   return [
     nameError(name),

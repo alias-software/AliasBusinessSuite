@@ -1,31 +1,56 @@
+import type * as Api from "./generated/crm.v1";
+
 /**
- * Wire contract of the CRM API v1 (M1 milestone §3/§4, ADR-0005, ADR-0008) — hand-written for T07b/T08.
+ * Wire contract of the CRM API v1 as the web app uses it (ADR-0005, ADR-0008). The committed OpenAPI document is the
+ * truth (lead decision 2026-12-29): every type, path, header, problem slug and message key below comes from the types
+ * generated from it, or is checked against them, so a renamed or removed part is a type error here or where it is used.
  *
- * Every type, path, header name and message key the web app relies on lives in this one file, so that T05
- * can replace it with the types generated from the committed OpenAPI document (`openapi/crm.v1.json`) and
- * check the differences in one place. The assumptions the backend must match are listed in
- * docs/milestones/M1-tasks/T08-handover.md ("API contract assumptions").
+ * The few places where the web app is stricter or more tolerant than the document say so, and
+ * `openapi-contract.test.ts` lists them.
  */
+
+/** T with some members typed differently. A member that T does not have (any more) is a type error. */
+type With<T, Members extends { [K in keyof Members]: K extends keyof T ? unknown : never }> = Omit<
+  T,
+  keyof Members
+> &
+  Readonly<Members>;
+
+/**
+ * A request as the web app sends it: no `null`. The document allows `null` in every member of a request only because of
+ * how the server reads the body; the rules then refuse it or read it as absent.
+ */
+type Sent<T> = { readonly [K in keyof T]: NonNullable<T[K]> };
 
 /** Versioned base path; the SPA is served by the product host (same origin, ADR-0005). */
 export const apiBasePath = "/api/v1";
 
+/** The path of an operation of the document, below {@link apiBasePath}. */
+type RouteOf<Name extends keyof Api.Operations> =
+  Api.Operations[Name]["path"] extends `${typeof apiBasePath}${infer Route}` ? Route : never;
+
+const withId = (route: `${string}{id}${string}`, id: string) =>
+  route.replace("{id}", () => encodeURIComponent(id));
+
 /** API routes relative to {@link apiBasePath}. */
 export const apiRoutes = {
-  login: "/auth/login",
-  logout: "/auth/logout",
-  me: "/auth/me",
-  antiforgery: "/auth/antiforgery",
-  accounts: "/crm/accounts",
-  account: (id: string) => `/crm/accounts/${encodeURIComponent(id)}`,
+  login: "/auth/login" satisfies RouteOf<"login">,
+  logout: "/auth/logout" satisfies RouteOf<"logout">,
+  me: "/auth/me" satisfies RouteOf<"getMe">,
+  antiforgery: "/auth/antiforgery" satisfies RouteOf<"getAntiforgeryToken">,
+  accounts: "/crm/accounts" satisfies RouteOf<"listAccounts"> & RouteOf<"createAccount">,
+  account: (id: string) => withId("/crm/accounts/{id}" satisfies RouteOf<"getAccount">, id),
 } as const;
 
 /** Header naming the active company; validated against the user's memberships on every request. */
-export const companyHeader = "X-Alias-Company";
+export const companyHeader =
+  "X-Alias-Company" satisfies keyof Api.Operations["listAccounts"]["headers"];
 /** Idempotency header accepted by create endpoints (ADR-0008). */
-export const idempotencyHeader = "Idempotency-Key";
-/** Antiforgery request header used when the token response does not name one. */
-export const defaultAntiforgeryHeader = "X-XSRF-TOKEN";
+export const idempotencyHeader =
+  "Idempotency-Key" satisfies keyof Api.Operations["createAccount"]["headers"];
+/** Antiforgery request header of the document; also used when the token response names a header of the client. */
+export const defaultAntiforgeryHeader =
+  "X-XSRF-TOKEN" satisfies keyof Api.Operations["createAccount"]["headers"];
 
 /** Server-enforced maximum page size (ADR-0008); the client never asks for more. */
 export const maxPageSize = 100;
@@ -52,91 +77,46 @@ export type KnownRole = (typeof knownRoles)[number];
  * Answer: 200 or 204 (body ignored). Every failure — unknown user, wrong password, locked out, disabled — is
  * the same generic 401 problem; 429 when rate-limited.
  */
-export interface LoginRequest {
-  readonly userName: string;
-  readonly password: string;
-}
+export type LoginRequest = Sent<Api.LoginRequest>;
 
-/** `GET /auth/me` → 200. */
-export interface MeResponse {
-  readonly user: MeUser;
-  /** Companies the user belongs to, with the permissions of the user's roles in each. */
-  readonly memberships: readonly Membership[];
-}
+/**
+ * The user of `/auth/me`. `id`: opaque internal id (UUID); the key of display preferences, never shown.
+ *
+ * MERGE DEPENDENCY (G2-05): the document still says that `userName` can be null; branch `m2/f1-core` makes it non-null.
+ * After the rebase: `export type MeUser = Api.MeUser` (openapi-contract.test.ts then fails to compile as a reminder).
+ */
+export type MeUser = With<Api.MeUser, { userName: string }>;
 
-export interface MeUser {
-  /** Opaque internal id (UUID); used as the key of display preferences, never shown. */
-  readonly id: string;
-  readonly userName: string;
-  readonly displayName: string;
-}
+/** `GET /auth/me` → 200. Companies the user belongs to, with the permissions of the user's roles in each. */
+export type MeResponse = With<Api.MeResponse, { user: MeUser }>;
+export type Membership = Api.MeMembership;
 
-export interface Membership {
-  readonly companyId: string;
-  readonly companyName: string;
-  readonly roles: readonly string[];
-  readonly permissions: readonly Permission[];
-}
-
-/** `GET /auth/antiforgery` (authenticated; anonymous → 401) → 200: the request token for the SPA. */
-export interface AntiforgeryResponse {
-  /** Header to send the token in (default {@link defaultAntiforgeryHeader}). */
-  readonly headerName?: string;
-  readonly requestToken: string;
-}
+/** `GET /auth/antiforgery` (authenticated; anonymous → 401) → 200: the request token and the header to send it in. */
+export type AntiforgeryResponse = Api.AntiforgeryTokenResponse;
 
 // ---------------------------------------------------------------------------------------------------------
 // CRM accounts (M1 §3, D-10)
 
-export type AccountSource = "manual" | "erp";
+export type AccountSource = Api.AccountSource;
 
-/** An account as returned by `GET /crm/accounts/{id}`, the list and `POST /crm/accounts` (201). */
-export interface Account {
-  readonly id: string;
-  readonly name: string;
-  readonly code: string | null;
-  /** Moroccan ICE: exactly 15 digits, as text (leading zeros preserved). */
-  readonly ice: string | null;
-  readonly email: string | null;
-  readonly phone: string | null;
-  readonly city: string | null;
-  /** ISO 3166-1 alpha-2. */
-  readonly countryCode: string;
-  readonly source: AccountSource;
-  /** ISO-8601 UTC. */
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
+/**
+ * An account as returned by `GET /crm/accounts/{id}`, the list and `POST /crm/accounts` (201). `ice`: exactly 15 digits,
+ * as text (leading zeros preserved); `countryCode`: ISO 3166-1 alpha-2; dates: ISO 8601.
+ */
+export type Account = Api.Account;
 
 /**
  * `POST /crm/accounts` body. Text is trimmed by the client; empty optional fields are omitted. The company
- * comes from the `X-Alias-Company` header only (a `companyId` in the body would be ignored, AT-M1-06).
+ * comes from the `X-Alias-Company` header only (a `companyId` in the body would be ignored, AT-M1-06). The web app always
+ * sends the country, which is optional in the document.
  */
-export interface CreateAccountRequest {
-  readonly name: string;
-  readonly code?: string;
-  readonly ice?: string;
-  readonly email?: string;
-  readonly phone?: string;
-  readonly city?: string;
-  readonly countryCode: string;
-}
+export type CreateAccountRequest = With<Sent<Api.CreateAccountRequest>, { countryCode: string }>;
 
 /** `GET /crm/accounts?search=&page=&pageSize=` query (page 1-based, pageSize ≤ {@link maxPageSize}). */
-export interface AccountListQuery {
-  readonly search?: string;
-  readonly page?: number;
-  readonly pageSize?: number;
-}
+export type AccountListQuery = Api.Operations["listAccounts"]["query"];
 
-/** Paged list (ADR-0008). */
-export interface Page<T> {
-  readonly items: readonly T[];
-  /** 1-based. */
-  readonly page: number;
-  readonly pageSize: number;
-  readonly totalCount: number;
-}
+/** Paged list (ADR-0008), the same shape for every object; `page` is 1-based. */
+export type Page<T> = With<Api.AccountPage, { items: readonly T[] }>;
 
 // ---------------------------------------------------------------------------------------------------------
 // Errors (RFC 9457 problem details, ADR-0008)
@@ -147,12 +127,8 @@ export interface Page<T> {
  * The client maps problems by slug only; the server's `messageKey` (dotted snake_case, e.g.
  * `company.header_invalid`) is canonical on the server side but the UI does not branch on it.
  *
- * T03 host (`tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs`): invalid-credentials 401, validation-failed
- * 400 (login body), unsupported-media-type 415, unauthenticated 401, forbidden 403 (permission or company),
- * company-header-invalid 400, antiforgery-invalid 400, rate-limited 429 (Retry-After), not-found 404. Framework
- * problems (status-code pages, exception handler): bad-request, unauthenticated, forbidden, not-found,
- * method-not-allowed, conflict, unsupported-media-type, rate-limited, internal-error. duplicate-code and the
- * idempotency slugs are T05 assumptions.
+ * Only slugs of the document's `AliasProblemType` can stand here. A new one also needs its message in fr, en and ar
+ * (`problems.<name>`, checked by problems.test.ts).
  */
 export const problemTypes = {
   validation: "validation-failed",
@@ -172,7 +148,7 @@ export const problemTypes = {
   methodNotAllowed: "method-not-allowed",
   conflict: "conflict",
   internalError: "internal-error",
-} as const;
+} as const satisfies Readonly<Record<string, Api.AliasProblemType>>;
 
 /** Name of a known problem type (key of {@link problemTypes}). */
 export type ProblemTypeName = keyof typeof problemTypes;
@@ -186,30 +162,28 @@ export function problemTypeName(slug: string | undefined): ProblemTypeName | und
   return slug === undefined ? undefined : problemTypeNames.get(slug);
 }
 
-/** One field error: path of the field in the request body (camelCase) and a message key with parameters. */
-export interface ProblemFieldError {
-  readonly field: string;
-  readonly messageKey: string;
-  readonly params?: Readonly<Record<string, string | number>>;
-}
+/** A field error with a message key of the document: what the server sends, and what the client's own rules give. */
+export type RuleError = Api.AliasFieldError;
 
-/** Problem details as sent by the API. Unknown members are ignored. */
-export interface ProblemDetails {
-  readonly type?: string;
-  readonly title?: string;
-  readonly status?: number;
+/**
+ * One field error as read by the client: path of the field in the request body (camelCase) and a message key with
+ * parameters. Any key is accepted: one that this version does not know gets a general message.
+ */
+export type ProblemFieldError = With<Api.AliasFieldError, { messageKey: string }>;
+
+/**
+ * Problem details as read by the client. More tolerant than the document, because an error can also come from a proxy
+ * or from the framework: every member can be missing, any key is accepted, and field errors may have the ASP.NET
+ * dictionary form `{ "Name": ["validation.required"] }`. `detail` and `instance` are members of RFC 9457 that our host
+ * does not send. `traceId` is shown to the user as the support reference.
+ */
+export type ProblemDetails = Partial<
+  With<Omit<Api.AliasProblem, "errors">, { messageKey: string }>
+> & {
+  readonly errors?: readonly ProblemFieldError[] | Readonly<Record<string, readonly string[]>>;
   readonly detail?: string;
   readonly instance?: string;
-  /** Correlation id of the request, shown to the user as the support reference. */
-  readonly traceId?: string;
-  /** Message key of the problem as a whole (server side, dotted snake_case, e.g. `auth.login.failed`). */
-  readonly messageKey?: string;
-  /**
-   * Field errors: the ADR-0008 list form `[{ field, messageKey, params }]`, or the ASP.NET dictionary form
-   * `{ "Name": ["validation.required"] }` whose values are message keys.
-   */
-  readonly errors?: readonly ProblemFieldError[] | Readonly<Record<string, readonly string[]>>;
-}
+};
 
 /** Message keys the server may send (dotted snake_case, D-34); the web app maps each to a translation. */
 export const serverMessageKeys = {
@@ -225,4 +199,4 @@ export const serverMessageKeys = {
   page: "validation.page",
   pageSize: "validation.page_size",
   duplicateCode: "crm.accounts.code_duplicate",
-} as const;
+} as const satisfies Readonly<Record<string, Api.AliasMessageKey>>;

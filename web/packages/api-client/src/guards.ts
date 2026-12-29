@@ -1,90 +1,106 @@
-import type { Account, AntiforgeryResponse, MeResponse, Membership, Page } from "./contract";
+import type {
+  Account,
+  AccountSource,
+  AntiforgeryResponse,
+  MeResponse,
+  MeUser,
+  Membership,
+  Page,
+} from "./contract";
 
-// Minimal runtime checks of 2xx bodies: the UI never renders a body that does not have the contract's shape
-// (it gets an `invalid-response` error instead). Extra members are allowed.
+// Runtime checks of 2xx bodies: the UI never renders a body that does not have the contract's shape (it gets an
+// `invalid-response` error instead). Every member of the type must be present: `null` only where the document allows it,
+// absent never. Extra members are allowed (a newer server).
 
-type Guard<T> = (value: unknown) => value is T;
+export type Guard<T> = (value: unknown) => value is T;
+
+/** Made by {@link nullable} only. TypeScript alone would accept a check that refuses `null` for a nullable member. */
+interface AllowsNull {
+  readonly allowsNull: true;
+}
+
+/**
+ * One check per member of T: a member that is added, renamed, removed or made nullable (or not) in the document is a
+ * type error here.
+ */
+type Shape<T> = {
+  readonly [K in keyof T]-?: null extends T[K] ? Guard<T[K]> & AllowsNull : Guard<T[K]>;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const isString = (value: unknown): value is string => typeof value === "string";
-const isNullableString = (value: unknown): value is string | null =>
-  value === null || typeof value === "string";
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every(isString);
-const isCount = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 0;
-
-function isMembership(value: unknown): value is Membership {
-  return (
-    isRecord(value) &&
-    isString(value["companyId"]) &&
-    isString(value["companyName"]) &&
-    isStringArray(value["roles"]) &&
-    isStringArray(value["permissions"])
-  );
+/** An object with every member of the shape. */
+export function isObjectOf<T extends object>(shape: Shape<T>): Guard<T> {
+  const checks = Object.entries<Guard<unknown>>(shape);
+  return (value): value is T =>
+    isRecord(value) && checks.every(([name, check]) => check(value[name]));
 }
 
-export const isMeResponse: Guard<MeResponse> = (value): value is MeResponse => {
-  if (!isRecord(value)) return false;
-  const user = value["user"];
-  const memberships = value["memberships"];
-  return (
-    isRecord(user) &&
-    isString(user["id"]) &&
-    isString(user["userName"]) &&
-    isString(user["displayName"]) &&
-    Array.isArray(memberships) &&
-    memberships.every(isMembership)
-  );
-};
+export const isString: Guard<string> = (value) => typeof value === "string";
+
+/** For a member that the document allows to be null. */
+export function nullable<T>(guard: Guard<T>): Guard<T | null> & AllowsNull {
+  const check = (value: unknown): value is T | null => value === null || guard(value);
+  return Object.assign(check, { allowsNull: true } as const);
+}
+
+export const isCount: Guard<number> = (value): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+export function isListOf<T>(guard: Guard<T>): Guard<readonly T[]> {
+  return (value): value is readonly T[] => Array.isArray(value) && value.every(guard);
+}
+
+/** One of the values of an enum of the document. As a record, so that a new value is a type error. */
+export function isOneOf<T extends string>(values: Readonly<Record<T, true>>): Guard<T> {
+  return (value): value is T => isString(value) && Object.hasOwn(values, value);
+}
+
+export function isPageOf<T>(guard: Guard<T>): Guard<Page<T>> {
+  return isObjectOf<Page<T>>({
+    items: isListOf(guard),
+    page: isCount,
+    pageSize: isCount,
+    totalCount: isCount,
+  });
+}
+
+export const isMeResponse = isObjectOf<MeResponse>({
+  user: isObjectOf<MeUser>({ id: isString, userName: isString, displayName: isString }),
+  memberships: isListOf(
+    isObjectOf<Membership>({
+      companyId: isString,
+      companyName: isString,
+      roles: isListOf(isString),
+      permissions: isListOf(isString),
+    }),
+  ),
+});
 
 // Header names: RFC 9110 token characters only (the value comes from the server, it is sent back as a header).
 const headerNamePattern = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
+const isHeaderName: Guard<string> = (value): value is string =>
+  isString(value) && headerNamePattern.test(value);
+const isFilledString: Guard<string> = (value): value is string =>
+  isString(value) && value.length > 0;
 
-export const isAntiforgeryResponse: Guard<AntiforgeryResponse> = (
-  value,
-): value is AntiforgeryResponse =>
-  isRecord(value) &&
-  isString(value["requestToken"]) &&
-  value["requestToken"].length > 0 &&
-  (value["headerName"] === undefined ||
-    (isString(value["headerName"]) && headerNamePattern.test(value["headerName"])));
+export const isAntiforgeryResponse = isObjectOf<AntiforgeryResponse>({
+  headerName: isHeaderName,
+  requestToken: isFilledString,
+});
 
-export const isAccount: Guard<Account> = (value): value is Account =>
-  isRecord(value) &&
-  isString(value["id"]) &&
-  isString(value["name"]) &&
-  isNullableString(value["code"] ?? null) &&
-  isNullableString(value["ice"] ?? null) &&
-  isNullableString(value["email"] ?? null) &&
-  isNullableString(value["phone"] ?? null) &&
-  isNullableString(value["city"] ?? null) &&
-  isString(value["countryCode"]) &&
-  (value["source"] === "manual" || value["source"] === "erp") &&
-  isString(value["createdAt"]) &&
-  isString(value["updatedAt"]);
-
-export function isPageOf<T>(guard: Guard<T>): Guard<Page<T>> {
-  return (value): value is Page<T> =>
-    isRecord(value) &&
-    Array.isArray(value["items"]) &&
-    value["items"].every(guard) &&
-    isCount(value["page"]) &&
-    isCount(value["pageSize"]) &&
-    isCount(value["totalCount"]);
-}
-
-/** Fills optional account members the server may omit (`null` when absent). */
-export function normaliseAccount(account: Account): Account {
-  return {
-    ...account,
-    code: account.code ?? null,
-    ice: account.ice ?? null,
-    email: account.email ?? null,
-    phone: account.phone ?? null,
-    city: account.city ?? null,
-  };
-}
+export const isAccount = isObjectOf<Account>({
+  id: isString,
+  name: isString,
+  code: nullable(isString),
+  ice: nullable(isString),
+  email: nullable(isString),
+  phone: nullable(isString),
+  city: nullable(isString),
+  countryCode: isString,
+  source: isOneOf<AccountSource>({ manual: true, erp: true }),
+  createdAt: isString,
+  updatedAt: isString,
+});
