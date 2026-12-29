@@ -6,7 +6,9 @@
 /products/
 .claude/
 /src/
-/tests/
+# Everything in tests/ except the end-to-end tests, which belong to the web workspace.
+/tests/*
+!/tests/e2e/
 /tools/
 /artifacts/
 *.md

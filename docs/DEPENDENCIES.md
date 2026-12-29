@@ -98,7 +98,7 @@ None of the packages below ships to customers yet: the CRM host currently uses o
 | Package | Version | Published | License | Purpose |
 |---|---|---|---|---|
 | xunit.v3 | 4.0.3 | 2026-11-09 | Apache-2.0 | test framework (Microsoft Testing Platform v2 runner; `global.json` `test.runner`) |
-| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | 2026-11-10 | MIT | `WebApplicationFactory` host tests; aligned with runtime 10.0.15 (Dependabot PR #4, 2026-11-29) |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.16 | 2026-12-08 | MIT | `WebApplicationFactory` host tests; aligned with runtime 10.0.16 (Dependabot PR #4, 2026-11-29) |
 
 Transitive (from the lock files, 46 packages, test projects only): `xunit.v3.*` 4.0.3 and `xunit.analyzers` 2.3.0 (Apache-2.0); `Microsoft.Testing.Platform*` / `Microsoft.Testing.Extensions.*` 2.5.2 (MIT); `Microsoft.Extensions.*`, `Microsoft.AspNetCore.TestHost`, `System.Diagnostics.EventLog` 10.0.12 (MIT); `Microsoft.ApplicationInsights` 2.23.0 (MIT, pulled by the testing-platform telemetry extension — telemetry is disabled with `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` in the CI scripts); `Microsoft.Bcl.AsyncInterfaces` 6.0.0, `Microsoft.Win32.Registry` 5.0.0, `System.Security.AccessControl` 6.0.1 (MIT). Trivy licence scan: 48/48 licences resolved, all MIT or Apache-2.0. No package from the avoid list (§5).
 
@@ -157,13 +157,13 @@ Added by the `database` agent. Versions published on or before 2026-11-14; licen
 
 | Package / tool | Version | Published | License | Used by | Purpose |
 |---|---|---|---|---|---|
-| Microsoft.EntityFrameworkCore.Relational (+ EF Core, Abstractions, Analyzers transitive) | 10.0.15 | 2026-11-10 | MIT | Core.Companies/Identity/Audit/AspNetCore, Connect.Runtime, Crm | ORM, migrations |
+| Microsoft.EntityFrameworkCore.Relational (+ EF Core, Abstractions, Analyzers transitive) | 10.0.16 | 2026-12-08 | MIT | Core.Companies/Identity/Audit/AspNetCore, Connect.Runtime, Crm | ORM, migrations |
 | Npgsql.EntityFrameworkCore.PostgreSQL (+ Npgsql 10.0.3) | 10.0.3 | 2026-07-10 (Npgsql 2026-05-27) | PostgreSQL | Core.AspNetCore, Connect.Runtime, Crm | PostgreSQL provider |
 | EFCore.NamingConventions | 10.0.1 | 2026-01-22 | Apache-2.0 | same | snake_case tables/columns/constraints |
-| Microsoft.AspNetCore.Identity.EntityFrameworkCore (+ Microsoft.Extensions.Identity.Core/Stores) | 10.0.15 | 2026-11-10 | MIT | Core.AspNetCore | Identity user tables (ADR-0005) |
-| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore (+ DataProtection, Cryptography.*) | 10.0.15 | 2026-11-10 | MIT | Core.AspNetCore | `core.data_protection_keys` (ADR-0005) |
-| Microsoft.EntityFrameworkCore.Design (PrivateAssets=all) | 10.0.15 | 2026-11-10 | MIT | tools/Alias.Seed only (design-time startup project; not in the host) | `dotnet ef migrations add` |
-| dotnet-ef (local tool, `dotnet-tools.json`) | 10.0.15 | 2026-11-10 | MIT | developers | migration scaffolding |
+| Microsoft.AspNetCore.Identity.EntityFrameworkCore (+ Microsoft.Extensions.Identity.Core/Stores) | 10.0.16 | 2026-12-08 | MIT | Core.AspNetCore | Identity user tables (ADR-0005) |
+| Microsoft.AspNetCore.DataProtection.EntityFrameworkCore (+ DataProtection, Cryptography.*) | 10.0.16 | 2026-12-08 | MIT | Core.AspNetCore | `core.data_protection_keys` (ADR-0005) |
+| Microsoft.EntityFrameworkCore.Design (PrivateAssets=all) | 10.0.16 | 2026-12-08 | MIT | tools/Alias.Seed only (design-time startup project; not in the host) | `dotnet ef migrations add` |
+| dotnet-ef (local tool, `dotnet-tools.json`) | 10.0.16 | 2026-12-08 | MIT | developers | migration scaffolding |
 | Testcontainers.PostgreSql (+ Testcontainers 4.16.0) | 4.16.0 | 2026-10-08 | MIT | tests/Alias.Crm.IntegrationTests | disposable PostgreSQL |
 | Docker image `postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b` | 18.6 | 2026-11-05 (image build) | PostgreSQL License (image: various OSS) | tests only (pinned in `PostgresFixture.Image`) | real PostgreSQL 18 |
 
@@ -280,3 +280,16 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 - **Known vulnerabilities:** none HIGH or CRITICAL in the shipped image on 2026-12-29 (27 MEDIUM). The 9 HIGH of the first version (8 in the .NET runtime 10.0.15, 1 in glibc) were closed by `10.0.16-noble-chiseled-extra`.
 - **Licences (open):** the Ubuntu packages of the runtime image (glibc, GCC runtime libraries and others) carry GPL and LGPL licences, which the policy in `trivy.yaml` refuses. That policy was written for application dependencies. The owner decides before an image is given to a customer.
 - When the SDK or Node.js pin changes, change these images too. Dependabot does not cover them.
+
+### 7.15 T09c — end-to-end tests (2026-12-27, branch `m1/09c-e2e`)
+
+Test tools only (`tests/e2e`), never part of the product or its image. Licences read from the npm registry and from the installed packages.
+
+| Package | Version | Published | License | Purpose |
+|---|---|---|---|---|
+| `@playwright/test` | 1.65.2 | 2026-12-01 | Apache-2.0 | end-to-end tests; brings `playwright` and `playwright-core` 1.65.2 (Apache-2.0, same day). 1.66.1 is from 2026-12-17, too young |
+| `@axe-core/playwright` | 4.14.0 | 2026-10-15 | MPL-2.0 (development only) | accessibility checks with the `axe-core` 4.14.0 of the unit tests. 4.14.1 would add a second `axe-core` |
+
+- The lock file gains these four packages and nothing else. None runs an install script.
+- **Browsers:** Playwright 1.65.2 fixes the builds: Chromium 159.0.8154.6 (headless shell), Firefox 159.0, WebKit 27.2. `run.mjs` downloads them from Playwright's server. They are not in the lock file, and no gate scans them. Playwright does not check a hash of the download: the only protection is HTTPS. A known risk, accepted in the review of T09c (L-4).
+- When Playwright is updated, the browsers change with it. Update `@axe-core/playwright` and `axe-core` together.

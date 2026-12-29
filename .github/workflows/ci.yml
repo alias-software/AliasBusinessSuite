@@ -20,7 +20,9 @@ jobs:
     name: deterministic gates
     # Pinned runner image (no "latest" label). Single job, no matrix: GitHub Free minutes.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Longest expected run: about 10 minutes for the other gates, 10 to install the browsers and build the image, and the
+    # limit of 15 minutes for the end-to-end tests (tests/e2e/playwright.config.ts).
+    timeout-minutes: 40
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -64,6 +66,7 @@ jobs:
             Directory.Build.props Directory.Packages.props nuget.config global.json .node-version
             .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
             ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
+            ':(glob)tests/e2e/**' ':(glob)deploy/**' .dockerignore
             docs/exceptions.json docs/REVIEW-GATES.md tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
           )
           list="$RUNNER_TEMP/gate-files.bin"
@@ -92,6 +95,16 @@ jobs:
           key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-key.outputs.day }}
           restore-keys: |
             trivy-db-${{ runner.os }}-
+
+      # The browser builds belong to the locked version of @playwright/test. Only this step may install system packages
+      # (libraries of the browsers, from Ubuntu). Not cached: restoring takes about as long as downloading.
+      # Preparation, not a gate: a failure here must not hide the results of the other gates. The gate "e2e" starts every
+      # browser itself and is FAIL (NOT RUN), so the job is red, when one is missing.
+      - name: Install the browsers of the end-to-end tests
+        continue-on-error: true
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @alias/e2e exec playwright install --with-deps --only-shell chromium firefox webkit
 
       - name: Run all gates
         env:
@@ -133,3 +146,17 @@ jobs:
             artifacts/semgrep-rules.json
           if-no-files-found: warn
           retention-days: 14
+
+      # PUBLIC while the repository is public. Screenshots, page structure, traces and error texts of failed tests, and the
+      # log of the test host (of all containers if it did not start): synthetic data of a stack that no longer exists. Uploaded only if tests/e2e/run.mjs searched
+      # everything for the secrets of the stack and the sessions and found none (scan-passed); a killed run uploads nothing.
+      - name: Upload the evidence of failed end-to-end tests
+        if: ${{ failure() && hashFiles('tests/e2e/test-results/scan-passed') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failures
+          path: |
+            tests/e2e/test-results/failures
+            tests/e2e/test-results/host.log
+          if-no-files-found: ignore
+          retention-days: 3

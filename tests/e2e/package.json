@@ -1,0 +1,19 @@
+{
+  "name": "@alias/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "node run.mjs",
+    "e2e:screens": "node run.mjs --screens",
+    "e2e:clean": "node run.mjs --clean",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@playwright/test": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:"
+  }
+}
