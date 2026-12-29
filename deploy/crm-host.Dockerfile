@@ -2,10 +2,11 @@
 #   host        (default) the product: no shell, no package manager, no SDK, no demo tool
 #   demo-tools  secrets generator and synthetic data seeder of the local demo, never shipped
 # Base images are pinned by digest (docs/DEPENDENCIES.md §7.14): change the tag and the digest together.
-ARG DOTNET_SDK=mcr.microsoft.com/dotnet/sdk:10.0.404-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff
+# The SDK image only builds, and the output is portable (no native host), so its Linux distribution does not matter.
+ARG DOTNET_SDK=mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24@sha256:044eb0d119adb0b9f8a2a9ad039742d61aa70ff17a8e9d67648464250da0193e
 # "extra" adds ICU and time zones. The plain chiseled and the Alpine images have no ICU and switch on
 # InvariantGlobalization, which would store account codes un-normalised without an error (D-40).
-ARG DOTNET_ASPNET=mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra@sha256:34effe1dcde0312696c4d45bcb8782f8b3f8dbc7b05510e4c80b3d7ba23252b6
+ARG DOTNET_ASPNET=mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra@sha256:d423e62cc92855b5bfcd0ddde7d03d11731d5e689ec82f7e93a1756302a400a8
 ARG NODE=node:24.14.0-alpine3.23@sha256:7fddd9ddeae8196abf4a3ef2de34e11f7b1a722119f91f28ddf1e99dcafdf114
 
 FROM ${NODE} AS web

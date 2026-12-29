@@ -6,7 +6,7 @@ Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation,
 
 | Tool | Version found | License | Shipped to customers? | Notes |
 |---|---|---|---|---|
-| .NET SDK | 10.0.404 (runtime 10.0.15; released 2026-11-10; pinned in `global.json`, D-20 2026-11-29) | MIT | runtime only | Old SDKs 10.0.400/10.0.401 and runtimes 10.0.11/10.0.12 removed 2026-11-30 (D-22, winget); only 10.0.404 / 10.0.15 installed |
+| .NET SDK | 10.0.405 (runtime 10.0.16; released 2026-12-08; pinned in `global.json` since 2026-12-29, before that 10.0.404, D-20) | MIT | runtime only | Old SDKs 10.0.400/10.0.401 and runtimes 10.0.11/10.0.12 removed 2026-11-30 (D-22, winget); 10.0.404 / 10.0.15 is still installed on the PC next to it |
 | Node.js | 24.14.0 | MIT | no | |
 | pnpm | 12.8.1 (published 2026-09-28; pinned in `packageManager`) | MIT | no | |
 | PostgreSQL | 18 | PostgreSQL License (permissive) | yes (on-prem installs) | |
@@ -272,8 +272,8 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 
 | Image (pinned in `deploy/crm-host.Dockerfile`) | Digest | Image built | License | Ships? | Purpose |
 |---|---|---|---|---|---|
-| `mcr.microsoft.com/dotnet/aspnet:10.0.15-noble-chiseled-extra` | `sha256:34effe1d…3252b6` | 2026-12-02 | .NET: MIT; Ubuntu packages: see below | **yes** | runtime with ICU and time zones; no shell, no package manager, non-root |
-| `mcr.microsoft.com/dotnet/sdk:10.0.404-noble` | `sha256:cf3f65c8…32eff` | 2026-12-03 | MIT; Ubuntu packages | build only | same SDK as `global.json` |
+| `mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra` | `sha256:d423e62c…a400a8` | 2026-12-15 | .NET: MIT; Ubuntu packages: see below | **yes** | runtime with ICU and time zones; no shell, no package manager, non-root |
+| `mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24` | `sha256:044eb0d1…a0193e` | 2026-12-08 | MIT; Alpine packages | build only | same SDK as `global.json`. Not `-noble`: that image was rebuilt on 2026-12-24, inside the 14 days |
 | `node:24.14.0-alpine3.23` | `sha256:7fddd9dd…df114` | 2026-02-24 | MIT; Alpine packages | build only | same Node.js as `.node-version`; pnpm 12.8.1 from npm |
 
 - The demo's database is the `postgres` image of §7.6, same digest. Trivy 0.76.2 on 2026-12-26: 1 CRITICAL and 70 HIGH (open, no exception). The CRITICAL and 29 HIGH are in `gosu`, which the demo does not run; the others are in system libraries. A new digest also changes the integration tests.
