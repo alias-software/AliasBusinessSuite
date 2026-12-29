@@ -1,3 +1,4 @@
+using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
 using Alias.Core.Audit;
@@ -19,6 +20,7 @@ public static class UserSessionEndpoints
         ArgumentNullException.ThrowIfNull(api);
         api.MapPost("/core/users/{id:guid}/revoke-sessions", RevokeSessionsAsync)
             .RequireAuthorization(CorePermissions.UsersManage)
+            .WithAuditAction(AuditActions.SessionsRevoked)
             .WithName("revokeUserSessions")
             .WithTags("Users")
             .Produces(StatusCodes.Status204NoContent)

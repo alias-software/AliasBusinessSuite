@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
+using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Persistence;
 using Alias.Core.AspNetCore.Security;
@@ -69,6 +70,7 @@ public static class AuthEndpoints
             .AllowAnonymous()
             .DisableAntiforgery()
             .RequireRateLimiting(AliasSession.LoginRateLimitPolicy)
+            .WithAuditAction(AuditActions.Login)
             .WithName("login")
             .WithTags("Auth")
             .WithMetadata(new JsonBodyMetadata(typeof(LoginRequest)))
@@ -77,6 +79,7 @@ public static class AuthEndpoints
 
         auth.MapPost("/logout", LogoutAsync)
             .RequireAuthorization(AliasSession.AuthenticatedPolicy)
+            .WithAuditAction(AuditActions.Logout)
             .WithName("logout")
             .WithTags("Auth")
             .Produces(StatusCodes.Status204NoContent);

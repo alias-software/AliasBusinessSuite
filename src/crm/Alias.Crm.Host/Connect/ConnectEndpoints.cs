@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Alias.Connect.Abstractions;
 using Alias.Connect.Runtime;
 using Alias.Connect.Runtime.Persistence;
+using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Idempotency;
 using Alias.Core.AspNetCore.Security;
@@ -73,6 +74,7 @@ public static class ConnectEndpoints
             .WithJsonBody<StartSyncRunRequest>()
             .AddEndpointFilter(SyncRunSlots.FilterAsync)
             .WithIdempotentWrite(StartOperation)
+            .WithAuditAction(StartedAction)
             .WithName("startSyncRun")
             .WithTags("Connect")
             .Produces<SyncRunResponse>(StatusCodes.Status201Created)

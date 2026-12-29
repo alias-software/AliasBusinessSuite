@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Alias.Core.AspNetCore.Audit;
 using Alias.Core.AspNetCore.Http;
 using Alias.Core.AspNetCore.Idempotency;
 using Alias.Core.AspNetCore.Security;
@@ -76,6 +77,7 @@ public static class AccountEndpoints
             .RequireAuthorization(CrmPermissions.AccountsCreate)
             .WithJsonBody<CreateAccountRequest>()
             .WithIdempotentWrite(CreateOperation)
+            .WithAuditAction(AccountAudit.CreatedAction)
             .WithName("createAccount")
             .WithTags("Accounts")
             .Produces<AccountResponse>(StatusCodes.Status201Created);

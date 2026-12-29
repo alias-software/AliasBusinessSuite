@@ -31,6 +31,17 @@ public sealed class CompanyQueryFilterTests
         "Alias.Crm.Accounts.Account",
     };
 
+    /// <summary>
+    /// Entities with a company id that are not company-owned, each with its reason. Adding one needs a security review.
+    /// <list type="bullet">
+    /// <item><c>AuditEvent</c>: the company is null for tenant-level events and may name a company that does not exist (a denied
+    /// request); the runtime role reads it only through the company-filtered view (ADR-0006).</item>
+    /// </list>
+    /// </summary>
+    private static readonly string[] NotOwnedAllowList = { "Alias.Core.Audit.AuditEvent" };
+
+    private static readonly string[] ExpectedProbes = { nameof(FilterProbe), nameof(OwnerlessProbe), nameof(RenamedProbe) };
+
     /// <summary>Only used to build the models: no connection is opened, so no credentials are needed.</summary>
     private const string ModelOnlyConnectionString = "Host=model-only.invalid;Database=model_only;Username=model_only";
 
@@ -56,6 +67,47 @@ public sealed class CompanyQueryFilterTests
         Assert.Equal(2, AllowList.Length);
         Assert.All(AllowList, name => Assert.Contains(owned, e => e.Name == name));
     }
+
+    [Fact(DisplayName = "G2-07 architecture every mapped entity with a company id is ICompanyOwned or is on the reasoned allow-list")]
+    public void EveryEntityWithACompanyIdIsCompanyOwned()
+    {
+        var found = new List<string>();
+        foreach (var module in CrmDatabase.Modules)
+        {
+            using var context = module.CreateContext(ModelOnlyConnectionString);
+            found.AddRange(NotCompanyOwned(context.Model));
+        }
+
+        // Equal, not "no more than": an entry that is no longer needed fails too.
+        Assert.Equal(NotOwnedAllowList, found.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+    }
+
+    [Fact(DisplayName = "G2-07 architecture the check finds a company id that is a property, a shadow property or only a column name")]
+    public void CompanyIdCheckDetectsEveryForm()
+    {
+        var builder = new ModelBuilder();
+        builder.Entity<OwnerlessProbe>().Property(e => e.CompanyId);
+        builder.Entity<FilterProbe>().Property<Guid?>("CompanyId");
+        builder.Entity<RenamedProbe>().Property(e => e.Owner).HasColumnName("company_id");
+        builder.Entity<UnrelatedProbe>().Property(e => e.Owner);
+
+        var found = NotCompanyOwned(builder.Model).Select(name => name[(name.LastIndexOf('+') + 1)..]);
+
+        Assert.Equal(ExpectedProbes, found.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Mapped entities with a company id (CLR or shadow property <c>CompanyId</c>, or column <c>company_id</c>) that the company
+    /// filter and the write guard do not know, because they are not <see cref="ICompanyOwned"/>.
+    /// </summary>
+    private static List<string> NotCompanyOwned(IReadOnlyModel model) =>
+        model.GetEntityTypes()
+            .Where(entity => !typeof(ICompanyOwned).IsAssignableFrom(entity.ClrType))
+            .Where(entity => entity.GetProperties().Any(static property =>
+                property.Name == nameof(ICompanyOwned.CompanyId)
+                || property.FindAnnotation(RelationalAnnotationNames.ColumnName)?.Value is "company_id"))
+            .Select(entity => entity.ClrType.FullName!)
+            .ToList();
 
     private static List<(string Module, string Name, bool HasFilter)> CompanyOwnedEntities()
     {
@@ -107,6 +159,22 @@ public sealed class CompanyQueryFilterTests
     private sealed class FilterProbe
     {
         public string? Name { get; set; }
+    }
+
+    /// <summary>The mistake the check is for: a company id without the interface.</summary>
+    private sealed class OwnerlessProbe
+    {
+        public Guid CompanyId { get; set; }
+    }
+
+    private sealed class RenamedProbe
+    {
+        public Guid Owner { get; set; }
+    }
+
+    private sealed class UnrelatedProbe
+    {
+        public Guid Owner { get; set; }
     }
 
     private sealed class MemberCollector : ExpressionVisitor
