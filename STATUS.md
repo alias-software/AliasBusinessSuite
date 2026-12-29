@@ -427,11 +427,15 @@
           - gitleaks, Trivy (2) and SBOM do not work in a linked worktree. Run at f4d1c25 in a fresh clone: both Trivy gates and SBOM pass; gitleaks is clean for the branch. With all local refs it reports the two known commits of `backup/m1-04-pre-rewrite`, which is not on GitHub.
           - .NET: 1502 passed, 0 failed, 4 skipped; web: 963 passed.
         - Not proven yet: the workflow on GitHub, and round 1 of the suite on Linux.
-        - **2026-12-29:** rebased on the updated demo package (906261f, with the document fixes CR-29 and CR-30). `pnpm e2e` on .NET 10.0.16: 64 of 64, exit 0. Not pushed; the PR opens after #36.
-      - **Demo package, 2026-12-29: PR #36 open** (7cf9f41). All .NET pins moved together: SDK 10.0.405, runtime 10.0.16, runtime image `10.0.16-noble-chiseled-extra`.
+        - **2026-12-29:** rebased on the updated demo package (906261f, with the document fixes CR-29 and CR-30). `pnpm e2e` on .NET 10.0.16: 64 of 64, exit 0. Rebased on `main` after #36 (a84e021, same content), **PR #37 open, auto-merge enabled by the owner**.
+      - **PAUSED by the owner, 2026-12-29 17:45 UTC.** No agent running, no uncommitted work, demo stopped. To resume:
+        1. Read the result of PR #37 (run 52573874610, first run of the `e2e` gate on GitHub). The browser installation step took 14 min 40 s (17:22:48 to 17:37:28 UTC); check whether it succeeded. If the gate failed, fix it on `m1/09c-e2e`; check the uploaded evidence by hand. If it passed, record the times and shorten the installation.
+        2. After the merge: T10, review gate #2, with the owner's approval of the screens (asked in the Control Room, no answer yet).
+        3. Keep `.claude/worktrees/m1-09c/tests/e2e/test-results/screens/` until the owner has approved the screens.
+      - **Demo package, 2026-12-29: PR #36 MERGED** (ccd1cd6, identical to the reviewed 7cf9f41; GitHub 19 of 19 gates, .NET 1506 of 1506, 0 skipped). All .NET pins moved together: SDK 10.0.405, runtime 10.0.16, runtime image `10.0.16-noble-chiseled-extra`.
         - **Decision (lead):** the SDK image is the Alpine variant, because `-noble` was rebuilt on 2026-12-24, inside the 14 days. It only builds; the shipped image stays Ubuntu with ICU.
         - Trivy on both ALIAS images: 0 CRITICAL, 0 HIGH (was 9), 27 MEDIUM. Full .NET suite: 1502 passed, 0 failed, 4 skipped. Format, Semgrep and gitleaks clean. Demo run complete, then reset.
-        - Code review of the update: APPROVE WITH NITS. GitHub checks were still running when this was written.
+        - Code review of the update: APPROVE WITH NITS.
         - Still open: PostgreSQL image (1 CRITICAL, 70 HIGH on 2026-12-26; not changed), GPL/LGPL decision before an image goes to a customer.
         - **Lead decision (REVIEW-GATES):** `continue-on-error` is allowed on the browser installation step only, because the `e2e` gate itself fails when a browser is missing.
         - GitHub already requires approval for the workflow runs of all external contributors (read with the API on 2026-12-27).
