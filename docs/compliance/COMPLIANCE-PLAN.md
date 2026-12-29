@@ -38,6 +38,6 @@ The owner supplied Moroccan accounting and data protection requirements. They ar
 | Calculation and rounding | VAT rounded once per VAT code | accountant (C11) |
 | Quote numbering | `DEV-2027-00001`, given at issue | accountant (C11) |
 
-The detailed questions are in section 11 of both design files. They are the agenda for the two consultations.
+The detailed questions are in section 11 of both design files. They are the agenda for the two consultations. Ready to send, in French: [accountant](QUESTIONS-COMPTABLE.md) and [legal adviser](QUESTIONS-JURIDIQUE.md).
 
 DEPENDENCIES.md is maintained continuously (direct dependencies by hand; transitive via the generated SBOM). Paid or restrictive dependencies require owner approval.

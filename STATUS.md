@@ -45,7 +45,7 @@ Open PR: #38 (Dependabot, 24 npm packages). Not merged; split it after M1.
 |---|---|---|---|
 | D-47 other products | Owner | Answered: "Decide around 1 February, with a measured pace". Until then CRM only, no other product starts, ROADMAP unchanged | about 1 Feb 2027 |
 | A-05 Sage sandboxes | Owner | "i ll provide sage x3 access and for sage 100 i ll install it later basically if sage x3 work through api then sage 100 will work so we need only one test which is sage x3". X3 first, access still to come; Sage 100 later. Lead's note to the owner: an X3 test does not prove Sage 100 (web services against Objets Métiers), so Sage 100 needs its own test before that connector is sold. The owner then agreed (2026-12-29): both will be tested. No password in the Control Room or chat | 15 Jan 2027 |
-| A-06 accountant and legal adviser | Owner appoints; **lead prepares the question list for each** | "i ll do it myself do not worry". D-42 gates stay closed until written validation | 31 Jan 2027 |
+| A-06 accountant and legal adviser | Owner appoints; question lists ready | "i ll do it myself do not worry". D-42 gates stay closed until written validation | 31 Jan 2027 |
 | Native review of the Arabic texts (includes `accounts.empty.text`) | Owner | open | before a customer uses them |
 | GPL/LGPL packages in the container image (for example glibc); the licence policy refuses them | Owner | open | before an image goes to a customer |
 | ADR-0006 amendment on deleting expired audit periods (O-19) | Lead drafts, owner approves | not written | before it applies |
@@ -88,7 +88,7 @@ Older backlog items and gates stay valid. They are in [HISTORY.md](docs/status/H
 1. Finish gate #2: fix the findings, re-review, record the results here.
 2. Close M1 (target 8 Jan).
 3. CRM steps F1 and F2 (started), then the modules. Dependabot #38 is split after M1.
-4. Lead: prepare the question lists for the accountant and the legal adviser.
+4. The question lists are ready for the owner to send: [accountant](docs/compliance/QUESTIONS-COMPTABLE.md), [legal adviser](docs/compliance/QUESTIONS-JURIDIQUE.md).
 
 CRM V1 estimate by the lead (2026-12-29), not a commitment: customer editing and custom fields 11 Jan to 1 Feb; contacts, leads, opportunities, tasks 2 to 11 Feb; quotations, conversion, CSV 12 Feb to 9 Mar; dashboard and search 10 to 15 Mar; review and complete demo on synthetic data 26 Mar; first real customer late April at the earliest. Launch 30 June 2027 unchanged. Basis: longest chain of the delivery plan (about 6.25 to 6.75 times the accounts module), 4 to 6 working days measured for the accounts module, planned at 8. Correct it around 1 February with the measured pace.
 
