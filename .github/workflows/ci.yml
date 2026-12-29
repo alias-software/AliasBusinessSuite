@@ -67,6 +67,7 @@ jobs:
             .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
             ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
             ':(glob)tests/e2e/**' ':(glob)deploy/**' .dockerignore
+            pnpm-lock.yaml ':(glob)**/packages.lock.json'
             docs/exceptions.json docs/REVIEW-GATES.md tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
           )
           list="$RUNNER_TEMP/gate-files.bin"

@@ -249,6 +249,12 @@ else
   done
 fi
 
+# The shipped image: built from this tree and scanned, no exceptions. The self-test proves that the evaluation can fail.
+container_scan() { node scripts/container-scan.test.mjs && node scripts/container-scan.mjs; }
+if ! have node; then not_run "container scan (host image)" "node not on PATH"
+elif ! have docker || ! docker info >/dev/null 2>&1; then not_run "container scan (host image)" "Docker engine unavailable"
+else gate "container scan (host image)" container_scan; fi
+
 # End to end: Playwright against the delivered image, in a disposable stack (tests/e2e/run.mjs). Last, because it is the
 # longest. The script exits with 69 when Docker or a browser is missing. No retries.
 if ! passed "pnpm install --frozen-lockfile"; then not_run "e2e (Playwright, axe)" "pnpm install failed or not run"

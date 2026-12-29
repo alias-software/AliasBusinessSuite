@@ -261,6 +261,11 @@ foreach ($g in $securityGates.GetEnumerator()) {
     else { Skip-Gate $g.Key 'Docker engine unavailable' }
 }
 
+# The shipped image: built from this tree and scanned, no exceptions. The self-test proves that the evaluation can fail.
+if (-not (Test-Command 'node')) { Skip-Gate 'container scan (host image)' 'node not on PATH' }
+elseif (-not (Test-Docker)) { Skip-Gate 'container scan (host image)' 'Docker engine unavailable' }
+else { Invoke-Gate 'container scan (host image)' { node scripts/container-scan.test.mjs; node scripts/container-scan.mjs } }
+
 # End to end: Playwright against the delivered image, in a disposable stack (tests/e2e/run.mjs). Last, because it is the
 # longest. The script exits with 69 when Docker or a browser is missing. No retries.
 if (-not (Test-GatePassed 'pnpm install --frozen-lockfile')) { Skip-Gate 'e2e (Playwright, axe)' 'pnpm install failed or not run' }
