@@ -39,6 +39,9 @@ const PROJECT_URL = "https://github.com/alias-software/AliasBusinessSuite.git", 
 const pushRepo = (name, ...configs) => {
   const d = path.join(pushRoot, name);
   spawnSync("git", ["init", "-q", d]);
+  spawnSync("git", ["-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "x"]);
+  for (const b of ["feat/x", "m1/x", "m1/06-connect", "both"]) spawnSync("git", ["-C", d, "branch", b]);
+  for (const x of ["v1.0.0", "both"]) spawnSync("git", ["-C", d, "tag", x]);
   for (const [k, v] of configs) spawnSync("git", ["-C", d, "config", "--add", k, v]);
 };
 pushRepo("ok", ["remote.origin.url", PROJECT_URL]);
@@ -46,6 +49,8 @@ pushRepo("wt", ["remote.origin.url", PROJECT_URL]);
 pushRepo("other", ["remote.origin.url", OTHER_URL]);
 pushRepo("pushurl", ["remote.origin.url", PROJECT_URL], ["remote.origin.pushurl", OTHER_URL]);
 pushRepo("two", ["remote.origin.url", PROJECT_URL], ["remote.origin.pushurl", PROJECT_URL], ["remote.origin.pushurl", OTHER_URL]);
+pushRepo("mapped", ["remote.origin.url", PROJECT_URL], ["remote.origin.push", "refs/heads/m1/x:refs/heads/other"]);
+pushRepo("tags", ["remote.origin.url", PROJECT_URL], ["push.followTags", "true"]);
 pushRepo("instead", ["remote.origin.url", PROJECT_URL], ["url.https://x.example.com/.pushInsteadOf", "https://github.com/"]);
 const G = (command, name = "ok") => ({ tool_name: "Bash", cwd: path.join(pushRoot, name), tool_input: { command } });
 // A scoped agent's project with a junction that leads out of its scope
@@ -54,7 +59,26 @@ mkDir(path.join(scopeRoot, "src"), { recursive: true });
 mkDir(path.join(scopeRoot, "docs"), { recursive: true });
 mkLink(path.join(scopeRoot, "src"), path.join(scopeRoot, "docs", "link"), "junction");
 
+// Links to a file need extra rights on Windows: the case is added only where the link could be made.
+let fileLink = true;
+try {
+  mkLink(path.join(scopeRoot, "src", "a.md"), path.join(scopeRoot, "docs", "file.md"), "file");
+} catch { fileLink = false; console.log("SKIP  file link cases: links cannot be created here"); }
+const pushDirSlash = pushRoot.replace(/\\/g, "/");
+
 const cases = [
+  ...(fileLink ? [["scope architect: file link denied", "path-scope.mjs architect", { ...W("docs/file.md", "x"), cwd: scopeRoot }, { out: '"deny"' }, { CLAUDE_PROJECT_DIR: scopeRoot }]] : []),
+  ["write .git/config blocked", "guard-files.mjs", W("d:/x/.git/config", "x"), { code: 2 }],
+  ["write .git/worktrees/x/config.worktree blocked", "guard-files.mjs", W("d:/x/.git/worktrees/x/config.worktree", "x"), { code: 2 }],
+  ["write .git/hooks/pre-push blocked", "guard-files.mjs", W("d:/x/.git/hooks/pre-push", "x"), { code: 2 }],
+  ["write .github/config allowed", "guard-files.mjs", W("d:/x/.github/config", "x"), { code: 0 }],
+  ["write .gitignore allowed", "guard-files.mjs", W("d:/x/.gitignore", "x"), { code: 0 }],
+  ["push with a mapped refspec asks", "guard-commands.mjs", G("git push -q origin m1/x", "mapped"), { out: '"ask"' }],
+  ["push with followTags asks", "guard-commands.mjs", G("git push -q origin m1/x", "tags"), { out: '"ask"' }],
+  ["push -C /tmp/x asks", "guard-commands.mjs", G("git -C /tmp/x push -q origin m1/x"), { out: '"ask"' }],
+  ["push -C C:x asks", "guard-commands.mjs", G("git -C C:x push -q origin m1/x"), { out: '"ask"' }],
+  ["PowerShell push -C /d/x asks", "guard-commands.mjs", { ...G("git -C /d/x push -q origin m1/x"), tool_name: "PowerShell" }, { out: '"ask"' }],
+  ["push -C with an absolute path allowed", "guard-commands.mjs", G(`git -C ${pushDirSlash}/wt push -q origin m1/x`), { out: /[^\w.\/:-]/.test(pushDirSlash) ? '"ask"' : "" }],
   ["write .env blocked", "guard-files.mjs", W("d:/x/.env", "A=1"), { code: 2 }],
   ["write .env.local blocked", "guard-files.mjs", W("d:/x/.env.local", "A=1"), { code: 2 }],
   ["write .env.example allowed", "guard-files.mjs", W("d:/x/.env.example", "A="), { code: 0 }],
@@ -138,6 +162,27 @@ const cases = [
   ["pushurl elsewhere asks", "guard-commands.mjs", G("git push -q origin m1/x", "pushurl"), { out: '"ask"' }],
   ["one of two push URLs elsewhere asks", "guard-commands.mjs", G("git push -q origin m1/x", "two"), { out: '"ask"' }],
   ["pushInsteadOf elsewhere asks", "guard-commands.mjs", G("git push -q origin m1/x", "instead"), { out: '"ask"' }],
+  ["push of a tag asks", "guard-commands.mjs", G("git push origin v1.0.0"), { out: '"ask"' }],
+  ["push of tags/x asks", "guard-commands.mjs", G("git push origin tags/v1.0.0"), { out: '"ask"' }],
+  ["push of a name that is a branch and a tag asks", "guard-commands.mjs", G("git push origin both"), { out: '"ask"' }],
+  ["push of an unknown branch asks", "guard-commands.mjs", G("git push origin feat/missing"), { out: '"ask"' }],
+  ["escaped push asks", "guard-commands.mjs", G("git pu\\sh origin main"), { out: '"ask"' }],
+  ["push through a variable asks", "guard-commands.mjs", G("p=push; git $p origin main"), { out: '"ask"' }],
+  ["quoted subcommand asks", "guard-commands.mjs", G('git -C x "pu"sh origin main'), { out: '"ask"' }],
+  ["quoted -C with a plain subcommand allowed", "guard-commands.mjs", G('git -C "$D" status --short'), { out: "" }],
+  ["commit with a quoted message allowed", "guard-commands.mjs", G('git -C ../wt commit -q -m "docs: x"'), { out: "" }],
+  ["git log with a quoted format allowed", "guard-commands.mjs", G('git log --format="%h %s" -3'), { out: "" }],
+  ["config http.proxy asks", "guard-commands.mjs", G("git config http.proxy http://x.example.com"), { out: '"ask"' }],
+  ["config alias asks", "guard-commands.mjs", G("git config alias.x !sh"), { out: '"ask"' }],
+  ["gh pr -R merge denied", "guard-commands.mjs", B("gh pr -R alias-software/AliasBusinessSuite merge 38"), { out: '"deny"' }],
+  ["gh pr --repo= merge denied", "guard-commands.mjs", B("gh pr --repo=a/b merge 38 --auto"), { out: '"deny"' }],
+  ["gh -R pr merge denied", "guard-commands.mjs", B("gh -R a/b pr merge 38"), { out: '"deny"' }],
+  ["graphql merge denied", "guard-commands.mjs", B("gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'"), { out: '"deny"' }],
+  ["graphql auto-merge denied", "guard-commands.mjs", B("gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'"), { out: '"deny"' }],
+  ["graphql from a file asks", "guard-commands.mjs", B("gh api graphql --input q.json"), { out: '"ask"' }],
+  ["gh api with a field asks", "guard-commands.mjs", B("gh api repos/a/b/issues -f title=x"), { out: '"ask"' }],
+  ["gh pr view mergeable allowed", "guard-commands.mjs", B("gh pr view 38 --json mergeable,mergeStateStatus"), { out: "" }],
+  ["gh pr create about a merge allowed", "guard-commands.mjs", B('gh pr create --title "after the merge of 37" --body-file b.md'), { out: "" }],
   ["directory without a repository asks", "guard-commands.mjs", G("git -C ../missing push -q origin m1/x"), { out: '"ask"' }],
   ["push to https URL asks", "guard-commands.mjs", B("git push https://x.example.com/r.git HEAD"), { out: '"ask"' }],
   ["push to scp-style URL asks", "guard-commands.mjs", B("git push git@x.example.com:r.git"), { out: '"ask"' }],

@@ -10,7 +10,7 @@ Applies from M1 T01 (scaffold). Windows 11 (PowerShell 7 or Git Bash) and Linux 
 | .NET shared runtimes (`Microsoft.NETCore.App`, `Microsoft.AspNetCore.App`) | `DOTNET_RUNTIME_MIN` in `scripts/ci.sh` / `$DotnetRuntimeMin` in `scripts/ci.ps1` | highest installed 10.0.x patch >= 10.0.16 |
 | Node.js | `.node-version`, `package.json` `engines` | 24.14.0 |
 | pnpm | `package.json` `packageManager` | 12.8.1 |
-| Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the security gates |
+| Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the integration tests, the security gates and e2e |
 | gitleaks / Semgrep CE / Trivy | `scripts/tool-images.env` (tag + digest) | v8.30.1 / 1.185.0 / 0.76.2 |
 
 If pnpm 12.8.1 is not installed, run it without a global install through the npm cache, e.g. `npx pnpm@12.8.1 install --frozen-lockfile` (not verified with Corepack on this machine).
@@ -127,7 +127,7 @@ pwsh scripts/ci.ps1        # PowerShell
 bash scripts/ci.sh         # Git Bash or Linux; this is what .github/workflows/ci.yml runs
 ```
 
-Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL (NOT RUN)` per gate and a summary table, and exit non-zero if any gate did not pass. A gate is never skipped silently: if Docker is not running, every security gate is reported as `FAIL (NOT RUN)`.
+Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL (NOT RUN)` per gate and a summary table, and exit non-zero if any gate did not pass. A gate is never skipped silently: if Docker is not running, the integration tests fail and every security gate is reported as `FAIL (NOT RUN)`.
 
 | Gate | Command (inside the scripts) |
 |---|---|
@@ -136,7 +136,7 @@ Both scripts run the same gates in the same order, print `PASS` / `FAIL` / `FAIL
 | dotnet restore --locked-mode | `dotnet restore AliasBusinessSuite.slnx --locked-mode` (NuGet lock files committed; NuGet audit warnings are errors) |
 | dotnet format --verify-no-changes | `dotnet format AliasBusinessSuite.slnx --verify-no-changes --no-restore` |
 | dotnet build -c Release | analyzers `latest-recommended`, warnings as errors, code style enforced in build |
-| dotnet test -c Release | unit, architecture (ADR-0002 dependency rules) and in-process host integration tests |
+| dotnet test -c Release | unit, architecture (ADR-0002 dependency rules) and host integration tests (Testcontainers, needs Docker) |
 | pnpm install --frozen-lockfile | `minimumReleaseAge` (14 days) applies when the lockfile is re-resolved; `strictDepBuilds: true` fails on any dependency build script (allow-list empty) |
 | web format:check / lint / typecheck / test / build | `prettier --check .`, `pnpm -r lint` (ESLint, `--max-warnings 0`), `pnpm -r typecheck` (TS strict), `pnpm -r test` (Vitest), `pnpm -r build` |
 | gitleaks (history + working tree) | `scripts/gitleaks-scan.sh` in the gitleaks container: `git log --all` history, then all tracked and untracked non-ignored files. Suppressions are disabled: `--ignore-gitleaks-allow`, no `.gitleaksignore` loaded, and the gate fails if any `.gitleaks.toml` / `.gitleaks.yml` / `.gitleaksignore` exists |

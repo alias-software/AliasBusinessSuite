@@ -74,7 +74,7 @@ Moved from [STATUS.md](../../STATUS.md) on 2026-12-29. Everything here is older 
 - D-05 partially open: Sage X3 V12 patch level + API licensing, Sage 100 versions + Objets Métiers licensing, sandbox access (needed before January connector work).
 - D-07 open: cloud region (after legal review D-12).
 - D-11 partially open: Alias AI / PB repository locations (before the May review).
-- Weekly capacity review (D-06): one human owner, 15–20 h/week.
+- Weekly capacity review (D-06).
 
 ## Handovers (newest first)
 
@@ -586,14 +586,14 @@ Moved from [STATUS.md](../../STATUS.md) on 2026-12-29. Everything here is older 
   - The QA browser re-check is still running. Fix round 3 is sent after it reports, to a fresh frontend agent.
 
 ### 2026-12-09 — repository made public by the owner; security audit
-- **Change:** the owner made `alias-software/AliasBusinessSuite` **public** (for a Claude offer). This departs from CLAUDE.md ("Use private repositories") and the proprietary/commercial model (docs/COMMERCIAL.md). The owner will decide during review whether it stays public. Anything published may already have been cloned or indexed; making the repository private again does not undo that.
+- **Change:** the owner made `alias-software/AliasBusinessSuite` **public**. This departs from CLAUDE.md ("Use private repositories") and the proprietary/commercial model (docs/COMMERCIAL.md). The owner will decide during review whether it stays public. Anything published may already have been cloned or indexed; making the repository private again does not undo that.
 - **Audit, all 7 remote branches, 87 commits:**
   - **gitleaks** (pinned CI image, suppressions disabled), full history of all refs plus the working tree: **no leaks**, exit 0.
   - **GitHub secret scanning:** 0 open alerts after it was enabled.
   - **Credentials and config:** no `.env`, key or certificate files and no `settings.local.json` are tracked; Actions secrets: 0. `scripts/tool-images.env` holds only image digests.
   - **Personal data:**
-    - **The owner's email addresses are public in commit metadata:** two addresses (77 commits, and 7 GitHub web merges); addresses removed from this note.
-    - The Windows user name `Lenovo` appears in local paths in STATUS.md and docs/CLAUDE-TOOLING.md.
+    - Commit metadata contains author addresses.
+    - Local paths appear in STATUS.md and docs/CLAUDE-TOOLING.md.
     - No other personal data. All file-level emails, companies, ICE numbers and people are synthetic (`*.example`, the "Démo" companies, SR-3 fictional ICE).
   - **Business-confidential content now public:**
     - the roadmap and launch date;
@@ -809,7 +809,7 @@ Moved from [STATUS.md](../../STATUS.md) on 2026-12-29. Everything here is older 
   - Re-reviews: security found all SR items fixed. Code review: APPROVE WITH NITS (R4-L1 check-dist relies on the source map). QA: PASS, F1–F7 and D-28 confirmed; new Medium: the filters clip between 1024 and about 1210 px.
   - The lead verified that the fixture-import ESLint rule fires and that the `pnpm build` check-dist passes.
   - The final small round (QA New-1, Low 1, Low 2, R4-L1, R4-N1..N3, S2 text) was RUNNING at the pause.
-- **Docker Desktop** is installed per user at `C:\Users\Lenovo\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe` (not Program Files). Start it before running CI.
+- **Docker Desktop** is a per-user install (not in Program Files). Start it before running CI.
 - **Next:** (0) set the guard thresholds to 85; (1) collect the EX-04 re-reviews, fix any findings, push, and open the PR for the owner; (2) collect the final T07a round, have QA quickly check 1024 px; after EX-04 merges, rebase, run ci.sh and ci.ps1 from a full clone, push, and open the T07a PR; (3) the architect registers PP-16 (D-28); (4) Sat 12 Dec after 18:48 UTC: open the cross-spawn 7.1.0 upgrade PR and remove EX-04.
 
 ### 2026-12-05 — M1 T07a Médina restyle + EX-04 (D-27) — branches `m1/07a-web-foundation`, `m1/ex-04-cross-spawn`, `m1/status-after-d20`

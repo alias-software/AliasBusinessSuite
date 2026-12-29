@@ -3,7 +3,7 @@
 Every implementer and reviewer reads this before starting a task (D-35, 2026-12-26). Each item caused at least one extra review round in M1. Check them before handing over; reviewers check them first.
 
 ## Company isolation (multi-tenant)
-- Company-owned entities implement `ICompanyOwned` and are configured with `IsCompanyOwned()`, which sets the composite key, the query filter and `CompanyId` as a concurrency token. Never bypass it.
+- Company-owned entities implement `ICompanyOwned` and are configured with `IsCompanyOwned()` (composite key, foreign key to the company, `CompanyId` as a concurrency token) **and** `HasCompanyQueryFilter()` (read filter). Both calls are needed. Never bypass them.
 - Resolve DbContexts from DI (host-built options). Never `new XxxDbContext(...)` in a request or sync path: such contexts are unfiltered and unguarded. The allow-list is the seeder, the migration bundle, design-time factories and `CoreAuditWriter`.
 - Set `CompanyId` only from the validated `ICompanyContext`, never from the request body or headers.
 - Never `Attach`/`Update`/`Remove` a stub built from route values; load through a filtered query first.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse hook (Edit|Write|MultiEdit|NotebookEdit) attached to agents whose write scope is limited.
 // Usage: node path-scope.mjs <profile>   profiles: docs | architect | performance | qa
-import { existsSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 // Usage: node path-scope.mjs <profile> | auto
@@ -48,12 +48,14 @@ if (/^\.claude(?:\/|$)/.test(norm(rel))) deny(`'${rel}' is Claude configuration`
 // A link inside the scope must not lead out of it: the real parent directory must be the one that was named.
 {
   let dir = path.dirname(abs);
-  while (!existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  // lstat, not exists: a link whose target is missing must be found too
+  while (!lstatSync(dir, { throwIfNoEntry: false }) && path.dirname(dir) !== dir) dir = path.dirname(dir);
   let same = false;
   try {
     const real = path.relative(realpathSync.native(root), realpathSync.native(dir)).replace(/\\/g, "/");
     same = norm(real) === norm(path.relative(root, dir).replace(/\\/g, "/"));
   } catch { /* unreadable: denied below */ }
+  try { if (lstatSync(abs, { throwIfNoEntry: false })?.isSymbolicLink()) same = false; } catch { same = false; }
   if (!same) deny(`'${target}' goes through a link`);
 }
 

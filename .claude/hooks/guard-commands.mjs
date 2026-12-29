@@ -5,6 +5,7 @@
 // protected server-side by the `protect-main` ruleset. See the push allow-list below: anything else still asks.
 // Pattern-based defence in depth only — permissions, reviews and CI scanners remain the primary controls.
 import { execFileSync } from "node:child_process";
+import { statSync } from "node:fs";
 import path from "node:path";
 
 const raw = await new Promise((resolve) => {
@@ -49,8 +50,10 @@ const deny = [
   [/\b(?:curl|wget)\b[^|\n]*\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i, "piping a downloaded script into a shell is not allowed"],
   [/\b(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|\n]*\|\s*(?:iex|Invoke-Expression)\b/i, "piping a downloaded script into Invoke-Expression is not allowed"],
   [/\b(?:Format-Volume|Clear-Disk|Initialize-Disk|diskpart)\b|\bformat\s+[A-Za-z]:/i, "disk formatting is not allowed"],
-  // D-08: the product owner keeps final merge approval (GitHub Free cannot enforce branch protection on private repos)
-  [/\bgh(?:\.exe)?["']?\s+pr\s+merge\b|\bgh(?:\.exe)?["']?\s+api\b[^\n]*\/(?:pulls\/\d+\/merge|merges)\b/i, "merging pull requests is reserved for the product owner"],
+  // D-08: the product owner keeps final merge approval. The ruleset on main requires no approval, so this is the control.
+  // Global options may stand between gh, pr and merge (gh pr -R owner/repo merge 1).
+  [/\bgh(?:\.exe)?["']?(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+["']?pr["']?(?:\s+-\S+(?:\s+[^\s-]\S*)?)*\s+["']?merge\b/i, "merging pull requests is reserved for the product owner"],
+  [/\bgh(?:\.exe)?["']?\s+api\b[\s\S]*(?:\/(?:pulls\/[^\s\/]+\/merge|merges)\b|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch)/i, "merging pull requests is reserved for the product owner"],
 ];
 
 function out(decision, reason) {
@@ -78,13 +81,17 @@ const ask = [
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
   // Broad detection (any git spelling or global options before the subcommand); false positives only prompt.
   [/git[\s\S]*\bremote\b[\s\S]*\b(?:add|set-url|rename|set-branches)\b/i, "changes git remotes"],
-  [/git[\s\S]*\bconfig\b[\s\S]*\b(?:(?:remote|url|branch|push|include|includeIf|credential)\.\S|core\.(?:sshCommand|hooksPath|askPass|gitProxy)\b)/i, "git config write that can change push destination, credentials or hooks"],
+  [/git[\s\S]*\bconfig\b[\s\S]*\b(?:(?:remote|url|branch|push|include|includeIf|credential|http|alias)\.\S|core\.(?:sshCommand|hooksPath|askPass|gitProxy)\b)/i, "git config write that can change push destination, credentials or hooks"],
   [/\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\b/i, "destructive SQL"],
   [/\bdotnet\s+ef\s+database\s+drop\b/i, "drops a database"],
   [/\b(?:npm|pnpm|yarn)\s+(?:publish|login|adduser)\b|\bdotnet\s+nuget\s+push\b/i, "publishing a package (outward-facing)"],
   [/\b(?:npm|pnpm)\s+(?:i|install|add)\s+(?:-g|--global)\b|\bdotnet\s+tool\s+install\s+(?:-g|--global)\b|\b(?:winget|choco|scoop)\s+install\b|\bInstall-Module\b/i, "global tool install changes the machine environment"],
   [/\bdocker\s+(?:push|login|system\s+prune|volume\s+(?:rm|prune))\b/i, "outward-facing or destructive docker command"],
   [/\bgh(?:\.exe)?["']?\s+(?:repo\s+(?:delete|archive|rename|edit)|release\s+(?:create|delete)|secret\s+(?:set|delete)|auth\s+(?:logout|refresh|token))\b|\bgh(?:\.exe)?["']?\s+api\b[^\n]*(?:-X|--method)\s*(?:DELETE|PUT|PATCH|POST)\b/i, "GitHub repository/settings change, release or secret operation"],
+  // Fields or a body turn `gh api` into a POST, and GraphQL can change anything
+  [/\bgh(?:\.exe)?["']?\s+api\b[\s\S]*(?:\sgraphql\b|\s-[a-zA-Z]*[fF]|\s--(?:raw-)?field\b|\s--input\b)/, "gh api call that can write"],
+  // The word after git (and its options) must be a plain subcommand: pu\sh, "push" or $p would hide a push
+  [/(?:^|[\s;&|(])git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|(?!-[Cc]\s)--?[A-Za-z][\w-]*(?:=\S+)?))*\s+(?=\S*[\\$`"'])[^\s-]\S*/, "git subcommand is quoted, escaped or a variable"],
   [/\b(?:prod|production)\b[^\n]*(?:Host=|Server=|postgres(?:ql)?:\/\/)|(?:Host=|Server=|postgres(?:ql)?:\/\/)[^\n]*\b(?:prod|production)\b/i, "command references a production-looking database"],
   [SECRET_PATH, "command touches a protected secret file or credential store"],
   [/\b(?:setx|\[Environment\]::SetEnvironmentVariable)\b|\bSet-ItemProperty\b[^\n]*HK(?:LM|CU):/i, "changes machine/user environment or registry"],
@@ -100,6 +107,7 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 //     Nothing may run before it (cd, clone, config, environment assignments): this hook reads the state of the
 //     repository before the command runs, so an earlier segment could change the destination after the check;
 //   - <branch> is a plain name, not main/master/HEAD, not refs/... or heads/..., no "..";
+//   - <branch> exists as a local branch and no tag has the same name;
 //   - every push URL that git resolves for origin in that directory (pushurl, insteadOf and pushInsteadOf included)
 //     is exactly this project's repository;
 //   - a force push has BOTH --force-with-lease and --force-if-includes (a bare lease is no protection after a fetch,
@@ -107,6 +115,16 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 //     in the local branch's reflog) and goes to an agent branch prefix (m1/, ci/, chore/, ...). Owner 2026-12-22:
 //     rebasing working branches onto main needs it. --force, -f, --force-with-lease=<ref>, +refspec still ask.
 // False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
+// git from an absolute PATH entry outside the project: a git.exe placed in a repository must never run
+function trustedGit(excluded) {
+  const names = process.platform === "win32" ? ["git.exe"] : ["git"];
+  const inside = (d, root) => { const r = path.relative(root, d); return !r || (!r.startsWith("..") && !path.isAbsolute(r)); };
+  for (const d of String(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter)) {
+    if (!path.isAbsolute(d) || excluded.some((x) => inside(d, x))) continue;
+    for (const n of names) if (statSync(path.join(d, n), { throwIfNoEntry: false })?.isFile()) return path.join(d, n);
+  }
+  throw new Error("git not found");
+}
 const PROJECT_REMOTE = "https://github.com/alias-software/AliasBusinessSuite.git";
 const AGENT_BRANCH = /^(?:m\d+|ci|chore|fix|feat|docs|test)\/[A-Za-z0-9][\w.\/-]*$/;
 const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
@@ -127,15 +145,31 @@ if (MENTIONS_PUSH.test(cmd)) {
     if (!(lease && includes)) out("ask", "force push needs both --force-with-lease and --force-if-includes to be silent — human confirmation required");
     if (!AGENT_BRANCH.test(branch)) out("ask", "force push to a branch outside the agent prefixes (m1/, m2/, ci/, chore/, fix/, feat/, docs/, test/) — human confirmation required");
   }
-  let urls = [];
+  // The shell and this hook must read the directory in the same way: "/tmp" differs between Git Bash and node, and
+  // "C:x" is relative to a hidden current directory. Only relative paths, X:/... and (Git Bash) /x/... are accepted.
+  const bash = input.tool_name === "Bash";
+  if ((/^\//.test(pushDir) && !(bash && /^\/[A-Za-z]\//.test(pushDir))) || /^[A-Za-z]:(?!\/)/.test(pushDir) || pushDir.startsWith("//"))
+    out("ask", "push with a directory this check cannot read safely — human confirmation required");
+  let urls = [], isBranch = false, mapped = true;
   try {
     const base = path.resolve(String(input.cwd || process.cwd()));
     const target = path.resolve(base, pushDir.replace(/^\/([A-Za-z])\//, "$1:/"));
-    urls = execFileSync("git", ["-C", target, "remote", "get-url", "--push", "--all", "origin"], {
+    const project = path.resolve(process.env.CLAUDE_PROJECT_DIR || base);
+    const gitExe = trustedGit([project, base, target]);
+    const git = (...a) => execFileSync(gitExe, ["-C", target, ...a], {
       encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"],
-    }).trim().split(/\r?\n/);
+    }).trim().split(/\r?\n/).filter(Boolean);
+    urls = git("remote", "get-url", "--push", "--all", "origin");
+    // The name must be a local branch and nothing else: git would publish a tag of that name
+    const refs = git("for-each-ref", "--format=%(refname)", `refs/heads/${branch}`, `refs/tags/${branch}`);
+    // Settings that send the branch to another name, or push more than the branch
+    const names = git("config", "--list", "--name-only").map((n) => n.toLowerCase());
+    mapped = names.some((n) => /^(?:remote\.origin\.(?:push|mirror)|push\.(?:default|followtags|pushoption|recursesubmodules)|submodule\.recurse)$/.test(n));
+    isBranch = refs.length === 1 && refs[0] === `refs/heads/${branch}`;
   } catch { /* unreadable destination: asks below */ }
   if (!urls.length || urls.some((u) => u !== PROJECT_REMOTE)) out("ask", "push destination is not this project's repository, or could not be read — human confirmation required");
+  if (mapped) out("ask", "git settings change what this push sends or where — human confirmation required");
+  if (!isBranch) out("ask", "the pushed name is not a local branch, or a tag has the same name — human confirmation required");
 }
 
 if (UPLOAD_TOOL.test(cmd)) out("ask", "file transfer tool (outward-facing) — human confirmation required");

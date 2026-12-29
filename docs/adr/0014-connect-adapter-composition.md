@@ -65,6 +65,8 @@ Option 1, with these rules.
 - Pre-production gate (when registered): an artefact-content check on the published host.
 
 ## Open questions
+Answered: the owner accepted this ADR and the gate on 2026-12-08 (D-30). The gate still has to be written in the register (proposed as PP-17). The original questions were:
+
 - Owner: approve this ADR (it amends an accepted ADR-0007 sentence and the ADR-0002 rules).
 - Owner: approve registering the artefact-exclusion pre-production gate (rule 7) in docs/REVIEW-GATES.md §7.
 - If this ADR is not approved before T06b's host step, T06b still delivers the HTTP endpoints, tested with the mock registered from the test project. The live demo sync (§8) then waits for approval.

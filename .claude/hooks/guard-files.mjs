@@ -41,6 +41,11 @@ if (protectedPatterns.some((re) => re.test(base)) || /\/(secrets|private-keys|si
   block(`'${filePath}' is a protected secret/key path. Secrets live outside Git (user-secrets, env vars, secret store). Ask the human if this is really needed.`);
 }
 
+// Git's own settings and hooks decide where a push goes and what runs with it
+if (/(?:^|\/)\.git[. ]*\/(?:.*\/)?(?:config(?:\.worktree)?|hooks\/.*|info\/.*)$/i.test(norm) || base === ".gitconfig") {
+  block(`'${filePath}' is Git configuration. Use git commands, or ask the human.`);
+}
+
 // 2. Secret-looking content
 const contents = [];
 if (typeof ti.content === "string") contents.push(ti.content);
