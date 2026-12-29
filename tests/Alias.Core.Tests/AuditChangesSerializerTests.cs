@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Alias.Core.AspNetCore.Audit;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 
 namespace Alias.Core.Tests;
 
@@ -29,13 +30,13 @@ public sealed class AuditChangesSerializerTests
         var at = new DateTimeOffset(2026, 12, 1, 9, 30, 0, TimeSpan.Zero);
         var json = Parse(AuditChangesSerializer.Serialize(new[]
         {
-            new AuditFieldChange("name", "Atlas Démo", "Atlas Démo SARL"),
-            new AuditFieldChange("code", null, "ATL-001"),
-            new AuditFieldChange("credit_limit", 10.5m, 20m),
-            new AuditFieldChange("is_active", true, false),
-            new AuditFieldChange("owner_id", null, id),
-            new AuditFieldChange("updated_at", null, at),
-            new AuditFieldChange("source", AuditFieldClassification.Plain, AuditFieldClassification.Personal),
+            new AuditFieldChange("name", "Atlas Démo", "Atlas Démo SARL", AuditFieldClassification.Plain),
+            new AuditFieldChange("code", null, "ATL-001", AuditFieldClassification.Plain),
+            new AuditFieldChange("credit_limit", 10.5m, 20m, AuditFieldClassification.Plain),
+            new AuditFieldChange("is_active", true, false, AuditFieldClassification.Plain),
+            new AuditFieldChange("owner_id", null, id, AuditFieldClassification.Plain),
+            new AuditFieldChange("updated_at", null, at, AuditFieldClassification.Plain),
+            new AuditFieldChange("source", AuditFieldClassification.Plain, AuditFieldClassification.Personal, AuditFieldClassification.Plain),
         }));
 
         Assert.Equal("Atlas Démo", json.GetProperty("name").GetProperty("before").GetString());
@@ -119,8 +120,8 @@ public sealed class AuditChangesSerializerTests
     {
         var text = AuditChangesSerializer.Serialize(new[]
         {
-            new AuditFieldChange("name", "Court-avant", "Court-apres"),
-            new AuditFieldChange("notes", null, new string('n', 10_000)),
+            new AuditFieldChange("name", "Court-avant", "Court-apres", AuditFieldClassification.Plain),
+            new AuditFieldChange("notes", null, new string('n', 10_000), AuditFieldClassification.Plain),
         });
 
         Assert.NotNull(text);
@@ -138,7 +139,7 @@ public sealed class AuditChangesSerializerTests
     {
         // 2,000 Arabic letters = 4,000 UTF-8 bytes stored (12,000 bytes if escaped as \uXXXX): kept in full.
         var arabic = new string('\u0628', 2_000);
-        var kept = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, arabic) });
+        var kept = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, arabic, AuditFieldClassification.Plain) });
         Assert.Equal(arabic, Parse(kept).GetProperty("notes").GetProperty("after").GetString());
 
         // jsonb prints ": " and ", ": {"a": 1, "b": [1, 2]} is 21 bytes.
@@ -150,9 +151,9 @@ public sealed class AuditChangesSerializerTests
     public void CapBoundary()
     {
         // {"notes": {"after": "<v>", "before": null}} — overhead measured, then the value sized to hit the cap exactly.
-        var overhead = AuditChangesSerializer.StoredSize(AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, string.Empty) })!);
-        var atCap = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, new string('x', AuditChangesSerializer.MaxBytes - overhead)) })!;
-        var overCap = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, new string('x', AuditChangesSerializer.MaxBytes - overhead + 1)) })!;
+        var overhead = AuditChangesSerializer.StoredSize(AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, string.Empty, AuditFieldClassification.Plain) })!);
+        var atCap = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, new string('x', AuditChangesSerializer.MaxBytes - overhead), AuditFieldClassification.Plain) })!;
+        var overCap = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("notes", null, new string('x', AuditChangesSerializer.MaxBytes - overhead + 1), AuditFieldClassification.Plain) })!;
 
         Assert.Equal(AuditChangesSerializer.MaxBytes, AuditChangesSerializer.StoredSize(atCap));
         Assert.False(Parse(atCap).TryGetProperty("truncated", out _));
@@ -163,7 +164,7 @@ public sealed class AuditChangesSerializerTests
     public void TooManyNamesAreCounted()
     {
         var changes = Enumerable.Range(0, 1_000)
-            .Select(i => new AuditFieldChange("field_with_a_long_name_" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), null, "v"))
+            .Select(i => new AuditFieldChange("field_with_a_long_name_" + i.ToString("D4", System.Globalization.CultureInfo.InvariantCulture), null, "v", AuditFieldClassification.Plain))
             .ToArray();
 
         var text = AuditChangesSerializer.Serialize(changes)!;
@@ -178,14 +179,14 @@ public sealed class AuditChangesSerializerTests
     [Fact(DisplayName = "AT-M1-08 unit: duplicate or blank field names are refused")]
     public void InvalidNamesAreRefused()
     {
-        Assert.Throws<ArgumentException>(() => AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("name", "a", "b"), new AuditFieldChange("name", "b", "c") }));
-        Assert.Throws<ArgumentException>(() => AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(" ", "a", "b") }));
+        Assert.Throws<ArgumentException>(() => AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("name", "a", "b", AuditFieldClassification.Plain), new AuditFieldChange("name", "b", "c", AuditFieldClassification.Plain) }));
+        Assert.Throws<ArgumentException>(() => AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(" ", "a", "b", AuditFieldClassification.Plain) }));
     }
 
     [Fact(DisplayName = "AT-M1-08 unit: U+0000 and unpaired surrogates are replaced so jsonb accepts the document")]
     public void UnstorableCharactersAreReplaced()
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("name", "a\0b", "c\uD800d") })!;
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("name", "a\0b", "c\uD800d", AuditFieldClassification.Plain) })!;
 
         var json = Parse(text);
         Assert.Equal("a\uFFFDb", json.GetProperty("name").GetProperty("before").GetString());
@@ -203,7 +204,7 @@ public sealed class AuditChangesSerializerTests
             new Dictionary<string, string> { { "k", "v" } },
             new Uri("https://demo.alias.example/"),
             TimeSpan.FromMinutes(5),
-            new AuditFieldChange("nested", "a", "b"),
+            new AuditFieldChange("nested", "a", "b", AuditFieldClassification.Plain),
         };
 
         foreach (var value in values)
@@ -227,7 +228,7 @@ public sealed class AuditChangesSerializerTests
             1u, 1ul,
         };
 
-        var changes = values.Select((value, i) => new AuditFieldChange("f" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), null, value)).ToArray();
+        var changes = values.Select((value, i) => new AuditFieldChange("f" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), null, value, AuditFieldClassification.Plain)).ToArray();
 
         Assert.Equal(values.Length, Parse(AuditChangesSerializer.Serialize(changes)).EnumerateObject().Count());
     }
@@ -250,7 +251,7 @@ public sealed class AuditChangesSerializerTests
     public void HugeAndTinyDoublesAreCapped()
     {
         var changes = Enumerable.Range(0, 20)
-            .Select(i => new AuditFieldChange("d" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300))
+            .Select(i => new AuditFieldChange("d" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300, AuditFieldClassification.Plain))
             .ToArray();
 
         var text = AuditChangesSerializer.Serialize(changes)!;
@@ -259,7 +260,7 @@ public sealed class AuditChangesSerializerTests
         Assert.True(Parse(text).GetProperty("truncated").GetBoolean());
 
         // A float is measured the same way: 3e38 prints 39 digits, 1e-38 prints 40 characters.
-        var single = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("f", 3e38f, 1e-38f) })!;
+        var single = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("f", 3e38f, 1e-38f, AuditFieldClassification.Plain) })!;
         Assert.Equal(
             AuditChangesSerializer.StoredSize("""{"f":{"before":null,"after":null}}""") - 8 + 39 + 40,
             AuditChangesSerializer.StoredSize(single));
@@ -295,7 +296,7 @@ public sealed class AuditChangesSerializerTests
     [InlineData("SECRET")]
     public void NormalisedSafetyNet(string field)
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b", AuditFieldClassification.Plain) });
 
         Assert.True(AuditChangesSerializer.IsSecretName(field));
         Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
@@ -324,7 +325,7 @@ public sealed class AuditChangesSerializerTests
     [InlineData("téléphone")]
     public void PersonalNameSafetyNet(string field)
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b", AuditFieldClassification.Plain) });
 
         var property = Assert.Single(Parse(text).GetProperty(field).EnumerateObject());
         Assert.Equal("changed", property.Name);
@@ -360,7 +361,7 @@ public sealed class AuditChangesSerializerTests
     [InlineData("OTPCode")]
     public void SecretNetFrenchAndDecomposedNames(string field)
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b", AuditFieldClassification.Plain) });
 
         Assert.True(AuditChangesSerializer.IsSecretName(field));
         Assert.DoesNotContain(Hidden, text, StringComparison.Ordinal);
@@ -401,7 +402,7 @@ public sealed class AuditChangesSerializerTests
     [InlineData("CINNumber")]
     public void PersonalNetFrenchAndAccentedNames(string field)
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b") });
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange(field, Hidden + "-a", Hidden + "-b", AuditFieldClassification.Plain) });
 
         var property = Assert.Single(Parse(text).GetProperty(field).EnumerateObject());
         Assert.Equal("changed", property.Name);
@@ -442,7 +443,7 @@ public sealed class AuditChangesSerializerTests
     [Fact(DisplayName = "AT-M1-08 unit F-06: the secret safety net wins over the personal one")]
     public void SecretWinsOverPersonalName()
     {
-        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("email_token", Hidden + "-a", Hidden + "-b") });
+        var text = AuditChangesSerializer.Serialize(new[] { new AuditFieldChange("email_token", Hidden + "-a", Hidden + "-b", AuditFieldClassification.Plain) });
 
         AssertRedacted(Parse(text), "email_token");
     }

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
 using Microsoft.Extensions.DependencyInjection;
@@ -134,7 +135,7 @@ public sealed class AuditChangesRedactionTests
     {
         var objectId = "t04-doubles-" + Guid.CreateVersion7().ToString("N");
         var fields = Enumerable.Range(0, 20)
-            .Select(i => new AuditFieldChange("ratio_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300))
+            .Select(i => new AuditFieldChange("ratio_" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), 1e300, 1e-300, AuditFieldClassification.Plain))
             .ToArray();
 
         await AppendAsync(objectId, fields);

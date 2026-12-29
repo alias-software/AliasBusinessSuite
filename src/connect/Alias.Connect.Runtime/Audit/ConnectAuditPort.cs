@@ -6,8 +6,8 @@ namespace Alias.Connect.Runtime.Audit;
 
 /// <summary>
 /// <see cref="IConnectAuditPort"/> over the Core audit writer (ADR-0006, T04 item 7): one row per change, on the page
-/// transaction, with actor <see cref="ConnectAudit.Actor"/>, no actor id and the sync run id as correlation id. E-mail and
-/// phone are personal data: the row says that they changed, never their values.
+/// transaction, with actor <see cref="ConnectAudit.Actor"/>, no actor id and the sync run id as correlation id. Each
+/// change carries its classification, given by the port that made it; a personal field is stored as changed, without values.
 /// </summary>
 public sealed class ConnectAuditPort : IConnectAuditPort
 {
@@ -33,13 +33,9 @@ public sealed class ConnectAuditPort : IConnectAuditPort
             record.ObjectId.ToString("D"),
             record.CorrelationId,
             record.Changes
-                .Select(static change => new Alias.Core.Audit.AuditFieldChange(
-                    change.Key, change.Value.Before, change.Value.After, Classify(change.Key)))
+                .Select(static change => new AuditFieldChange(
+                    change.Key, change.Value.Before, change.Value.After, change.Value.Classification))
                 .ToList());
         return _writer.AppendAsync(entry, transaction, cancellationToken);
     }
-
-    /// <summary>Same classification as the accounts API (<c>AccountEndpoints</c>).</summary>
-    private static AuditFieldClassification Classify(string field) =>
-        field is "email" or "phone" ? AuditFieldClassification.Personal : AuditFieldClassification.Plain;
 }

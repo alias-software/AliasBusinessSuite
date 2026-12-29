@@ -1,25 +1,11 @@
 using System.Text;
+using Alias.Core.Domain;
 
 namespace Alias.Core.Audit;
 
 /// <summary>
-/// How an audited field is stored in <c>changes</c> (ADR-0006, T04 brief items 3 and 8). T04 type added test-first by
-/// QA (no behaviour): the audit service applies the rules.
-/// </summary>
-public enum AuditFieldClassification
-{
-    /// <summary>Stored in clear (before and after).</summary>
-    Plain,
-
-    /// <summary>Personal data: stored as <c>{ "changed": true }</c> without values (interim rule, T04 item 8).</summary>
-    Personal,
-
-    /// <summary>Secret: always <c>"[redacted]"</c>; the value never reaches the row.</summary>
-    Secret,
-}
-
-/// <summary>
-/// One field change passed by the caller; the audit service redacts and serialises it (T04 brief item 3). Its
+/// One field change passed by the caller; the audit service redacts and serialises it (T04 brief item 3). The
+/// classification has no default (review gate #2, G2-04): a caller that forgets it does not compile. Its
 /// <see cref="object.ToString"/> prints the field name and classification only, never <c>Before</c> or <c>After</c>, so a
 /// log line or an exception message cannot leak a secret or personal value (security review round 2 F-05).
 /// </summary>
@@ -31,7 +17,7 @@ public sealed record AuditFieldChange(
     string Field,
     object? Before,
     object? After,
-    AuditFieldClassification Classification = AuditFieldClassification.Plain)
+    AuditFieldClassification Classification)
 {
     private bool PrintMembers(StringBuilder builder)
     {

@@ -21,12 +21,6 @@ namespace Alias.Crm.Connect;
 /// </summary>
 public sealed class CrmAccountUpsertPort : IAccountUpsertPort
 {
-    public const string AuditObjectType = "crm.account";
-
-    public const string CreatedAction = "crm.account.created";
-
-    public const string UpdatedAction = "crm.account.updated";
-
     private readonly ICompanyScopedDbContextFactory<CrmDbContext> _contexts;
     private readonly IConnectAuditPort _audit;
     private readonly TimeProvider _time;
@@ -71,13 +65,13 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         CancellationToken cancellationToken)
     {
         var account = new Account { CompanyId = request.CompanyId, Name = string.Empty, Source = AccountSource.Erp };
-        var changes = new Dictionary<string, AuditFieldChange>(StringComparer.Ordinal);
+        var changes = new Dictionary<string, ConnectFieldChange>(StringComparer.Ordinal);
         foreach (var (field, value) in values)
         {
             Set(account, field, value.Value);
             if (value.Value is not null)
             {
-                changes[AuditName(field)] = new AuditFieldChange(null, value.Value);
+                changes[AuditName(field)] = Change(field, null, value.Value);
             }
         }
 
@@ -101,7 +95,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         account.UpdatedAt = now;
         db.Accounts.Add(account);
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await _audit.RecordAsync(Audit(request, CreatedAction, account.Id, changes), transaction, cancellationToken).ConfigureAwait(false);
+        await _audit.RecordAsync(Audit(request, AccountAudit.CreatedAction, account.Id, changes), transaction, cancellationToken).ConfigureAwait(false);
         return AccountUpsertResult.Created(account.Id);
     }
 
@@ -122,7 +116,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         }
 
         var codeBefore = account.Code;
-        var changes = new Dictionary<string, AuditFieldChange>(StringComparer.Ordinal);
+        var changes = new Dictionary<string, ConnectFieldChange>(StringComparer.Ordinal);
         foreach (var (field, value) in values)
         {
             if (value.Owner != FieldOwner.Erp)
@@ -135,7 +129,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
             if (!string.Equals(before, after, StringComparison.Ordinal))
             {
                 Set(account, field, after);
-                changes[AuditName(field)] = new AuditFieldChange(before, after);
+                changes[AuditName(field)] = Change(field, before, after);
             }
         }
 
@@ -158,7 +152,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         account.UpdatedAt = _time.GetUtcNow();
         account.UpdatedBy = null;
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await _audit.RecordAsync(Audit(request, UpdatedAction, account.Id, changes), transaction, cancellationToken).ConfigureAwait(false);
+        await _audit.RecordAsync(Audit(request, AccountAudit.UpdatedAction, account.Id, changes), transaction, cancellationToken).ConfigureAwait(false);
         return AccountUpsertResult.Updated(account.Id);
     }
 
@@ -167,8 +161,12 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         await db.FindIdByCodeAsync(account.CompanyId, account.Code!, cancellationToken).ConfigureAwait(false) is { } id
             && id != account.Id;
 
-    private static ConnectAuditRecord Audit(AccountUpsertRequest request, string action, Guid accountId, Dictionary<string, AuditFieldChange> changes) =>
-        new(request.CompanyId, action, AuditObjectType, accountId, request.SyncRunId.ToString(), changes);
+    private static ConnectAuditRecord Audit(AccountUpsertRequest request, string action, Guid accountId, Dictionary<string, ConnectFieldChange> changes) =>
+        new(request.CompanyId, action, AccountAudit.ObjectType, accountId, request.SyncRunId.ToString(), changes);
+
+    /// <summary>A change with the classification declared for the field, the same as in the accounts API.</summary>
+    private static ConnectFieldChange Change(AccountField field, string? before, string? after) =>
+        new(before, after, AccountAudit.Fields.ClassificationOf(AuditName(field)));
 
     /// <summary>Normalises every value with <see cref="AccountRules"/>; the last value of a field wins.</summary>
     private static Dictionary<AccountField, AccountFieldValue> Normalize(IReadOnlyList<AccountFieldValue> fields)
@@ -263,7 +261,7 @@ public sealed class CrmAccountUpsertPort : IAccountUpsertPort
         }
     }
 
-    /// <summary>Audit <c>changes</c> keys: the account column names.</summary>
+    /// <summary>Audit <c>changes</c> keys: the names declared in <see cref="AccountAudit.Fields"/>.</summary>
     private static string AuditName(AccountField field) => field switch
     {
         AccountField.Name => "name",

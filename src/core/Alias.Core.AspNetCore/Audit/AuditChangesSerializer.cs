@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Alias.Core.Audit;
+using Alias.Core.Domain;
 
 namespace Alias.Core.AspNetCore.Audit;
 

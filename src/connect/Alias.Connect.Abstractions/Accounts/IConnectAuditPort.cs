@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Text;
+using Alias.Core.Domain;
 
 namespace Alias.Connect.Abstractions.Accounts;
 
@@ -21,8 +23,19 @@ public static class ConnectAudit
     public const string Success = "success";
 }
 
-/// <summary>Field-level before/after of one change.</summary>
-public sealed record AuditFieldChange(string? Before, string? After);
+/// <summary>
+/// Field-level before/after of one change, with the storage rule of its values. The writer of the change gives the
+/// classification, because it knows the field (review gate #2, G2-04): the port never guesses it from the name.
+/// <see cref="object.ToString"/> prints no value.
+/// </summary>
+public sealed record ConnectFieldChange(string? Before, string? After, AuditFieldClassification Classification)
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Classification = ").Append(Classification);
+        return true;
+    }
+}
 
 /// <summary>
 /// One audit event of a sync change. <see cref="CorrelationId"/> is the sync run id; <see cref="Changes"/> holds the
@@ -34,4 +47,4 @@ public sealed record ConnectAuditRecord(
     string ObjectType,
     Guid ObjectId,
     string CorrelationId,
-    IReadOnlyDictionary<string, AuditFieldChange> Changes);
+    IReadOnlyDictionary<string, ConnectFieldChange> Changes);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Alias.Connect.Abstractions.Accounts;
+using Alias.Core.Domain;
 using Alias.Crm.IntegrationTests.Audit;
 using Alias.Crm.IntegrationTests.Auth;
 using Alias.Crm.IntegrationTests.Database;
@@ -73,10 +74,10 @@ public sealed class ConnectAuditPortTests
 
     private static ConnectAuditRecord Record(Guid company)
     {
-        var changes = new Dictionary<string, AuditFieldChange>(StringComparer.Ordinal);
-        changes.Add("name", new AuditFieldChange("Avant", "Après"));
-        changes.Add("email", new AuditFieldChange(null, "t06b-mail@mock-erp.example"));
-        changes.Add("phone", new AuditFieldChange("t06b-tel-1", "t06b-tel-2"));
+        var changes = new Dictionary<string, ConnectFieldChange>(StringComparer.Ordinal);
+        changes.Add("name", new ConnectFieldChange("Avant", "Après", AuditFieldClassification.Plain));
+        changes.Add("email", new ConnectFieldChange(null, "t06b-mail@mock-erp.example", AuditFieldClassification.Personal));
+        changes.Add("phone", new ConnectFieldChange("t06b-tel-1", "t06b-tel-2", AuditFieldClassification.Personal));
         return new ConnectAuditRecord(
             company, "crm.account.updated", "crm.account", Guid.CreateVersion7(), Guid.CreateVersion7().ToString("D"), changes);
     }

@@ -364,11 +364,11 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
                     record.ObjectType,
                     record.ObjectId.ToString("D"),
                     record.CorrelationId,
-                    record.Changes.Select(c => new Alias.Core.Audit.AuditFieldChange(
+                    record.Changes.Select(c => new AuditFieldChange(
                         c.Key,
                         c.Value.Before,
                         c.Value.After,
-                        c.Key is "email" or "phone" ? AuditFieldClassification.Personal : AuditFieldClassification.Plain)).ToList()),
+                        c.Value.Classification)).ToList()),
                 transaction,
                 cancellationToken);
     }

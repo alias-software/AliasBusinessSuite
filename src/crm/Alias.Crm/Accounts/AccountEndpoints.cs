@@ -58,10 +58,6 @@ public static class AccountEndpoints
     /// <summary>Idempotency operation of the create endpoint.</summary>
     public const string CreateOperation = "crm.accounts.create";
 
-    public const string CreatedAction = "crm.account.created";
-
-    public const string AuditObjectType = "crm.account";
-
     public const int DefaultPageSize = 25;
 
     public const int MaxPageSize = 100;
@@ -168,14 +164,14 @@ public static class AccountEndpoints
 
         await audit.AppendAsync(
                 new AuditEntry(
-                    CreatedAction,
+                    AccountAudit.CreatedAction,
                     AuditOutcomes.Success,
                     userId,
                     http.User.Identity?.Name ?? userId.ToString("D"),
                     companyId,
-                    AuditObjectType,
+                    AccountAudit.ObjectType,
                     account.Id.ToString("D"),
-                    Changes: CreatedChanges(account)),
+                    Changes: AccountAudit.Fields.Created(account)),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -289,23 +285,6 @@ public static class AccountEndpoints
             account.Source,
             account.CreatedAt.ToUniversalTime(),
             account.UpdatedAt.ToUniversalTime());
-
-    /// <summary>The set fields, named after their columns as in the Connect port; e-mail and phone are personal data.</summary>
-    private static List<AuditFieldChange> CreatedChanges(Account account)
-    {
-        var changes = new List<AuditFieldChange>
-        {
-            new("name", null, account.Name),
-            new("code", null, account.Code),
-            new("ice", null, account.Ice),
-            new("email", null, account.Email, AuditFieldClassification.Personal),
-            new("phone", null, account.Phone, AuditFieldClassification.Personal),
-            new("city", null, account.City),
-            new("country_code", null, account.CountryCode)
-        };
-        changes.RemoveAll(static change => change.After is null);
-        return changes;
-    }
 
     private static ProblemFieldError ToFieldError(AccountRuleViolation violation) => violation.Rule switch
     {
