@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse hook (Edit|Write|MultiEdit|NotebookEdit) attached to agents whose write scope is limited.
 // Usage: node path-scope.mjs <profile>   profiles: docs | architect | performance | qa
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 // Usage: node path-scope.mjs <profile> | auto
@@ -37,8 +38,24 @@ let rel = path.relative(root, abs).replace(/\\/g, "/");
 if (rel.startsWith("..") || path.isAbsolute(rel)) deny(`'${target}' is outside the project`);
 // Git worktrees for parallel tasks live in .claude/worktrees/<name>/ (CLAUDE.md): judge the path inside the
 // worktree, so a scoped agent gets the same scope there as in the main checkout.
-const wt = /^\.claude\/worktrees\/[^/]+\/(.+)$/.exec(rel);
-if (wt) rel = wt[1];
+// Windows ignores letter case and trailing dots or spaces in names, so `.Claude` and `.claude.` are `.claude`:
+// compare the normalised form. ":" (alternate data streams) and "~<digit>" (8.3 short names) are refused.
+if (/:|~\d/.test(rel)) deny(`'${target}' uses a name form that cannot be checked`);
+const norm = (p) => p.split("/").map((s) => s.replace(/[. ]+$/, "").toLowerCase()).join("/");
+const wt = /^\.claude\/worktrees\/[^/]+\/(.+)$/.exec(norm(rel));
+if (wt) rel = rel.split("/").slice(3).join("/");
+if (/^\.claude(?:\/|$)/.test(norm(rel))) deny(`'${rel}' is Claude configuration`);
+// A link inside the scope must not lead out of it: the real parent directory must be the one that was named.
+{
+  let dir = path.dirname(abs);
+  while (!existsSync(dir) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  let same = false;
+  try {
+    const real = path.relative(realpathSync.native(root), realpathSync.native(dir)).replace(/\\/g, "/");
+    same = norm(real) === norm(path.relative(root, dir).replace(/\\/g, "/"));
+  } catch { /* unreadable: denied below */ }
+  if (!same) deny(`'${target}' goes through a link`);
+}
 
 const RULES = {
   // Markdown documentation anywhere except Claude configuration

@@ -4,6 +4,9 @@
 // Plain (non-force) `git push` is not asked: the owner authorized pushes on 2026-12-06 / 2026-12-22, and `main` is
 // protected server-side by the `protect-main` ruleset. See the push allow-list below: anything else still asks.
 // Pattern-based defence in depth only — permissions, reviews and CI scanners remain the primary controls.
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+
 const raw = await new Promise((resolve) => {
   let d = "";
   process.stdin.on("data", (c) => (d += c));
@@ -92,42 +95,47 @@ for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — huma
 // quoted) and the word push or send-pack anywhere, it asks unless ALL of these hold:
 //   - no quotes, backticks, backslashes, $ expansion, parentheses or newlines anywhere in the command
 //     (no quote-aware parsing is attempted: any of these simply asks);
-//   - no GIT_* environment assignment;
-//   - after removing redirections (targets stop at shell metacharacters), every ;/&/|-separated segment that
-//     contains push or send-pack is exactly: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
-//     origin <branch>, with <branch> a plain name, not main/master/HEAD, not refs/... or heads/..., no "..".
-//     A force push is silent only with BOTH --force-with-lease and --force-if-includes (a bare lease is no protection
-//     after a fetch, which moves the remote-tracking ref it compares against; --force-if-includes also requires the
-//     remote tip to be in the local branch's reflog) and only to an agent branch prefix (m1/, ci/, chore/, ...).
-//     Owner 2026-12-22: rebasing working branches onto main needs it. --force, -f, --force-with-lease=<ref>,
-//     +refspec, a lease alone and any force to main/master still ask.
+//   - the push is the ONLY command of the call: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
+//     origin <branch>, optionally with 2>&1 or a redirection to /dev/null, and one pipe to grep, head or tail.
+//     Nothing may run before it (cd, clone, config, environment assignments): this hook reads the state of the
+//     repository before the command runs, so an earlier segment could change the destination after the check;
+//   - <branch> is a plain name, not main/master/HEAD, not refs/... or heads/..., no "..";
+//   - every push URL that git resolves for origin in that directory (pushurl, insteadOf and pushInsteadOf included)
+//     is exactly this project's repository;
+//   - a force push has BOTH --force-with-lease and --force-if-includes (a bare lease is no protection after a fetch,
+//     which moves the remote-tracking ref it compares against; --force-if-includes also requires the remote tip to be
+//     in the local branch's reflog) and goes to an agent branch prefix (m1/, ci/, chore/, ...). Owner 2026-12-22:
+//     rebasing working branches onto main needs it. --force, -f, --force-with-lease=<ref>, +refspec still ask.
 // False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
+const PROJECT_REMOTE = "https://github.com/alias-software/AliasBusinessSuite.git";
 const AGENT_BRANCH = /^(?:m\d+|ci|chore|fix|feat|docs|test)\/[A-Za-z0-9][\w.\/-]*$/;
 const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
 if (MENTIONS_PUSH.test(cmd)) {
-  const ASK_PUSH = "push outside the allow-list; only an unquoted `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required";
+  const ASK_PUSH = "push outside the allow-list; only an unquoted `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch, alone in its call, is silent — human confirmation required";
   if (/["'`\\$()\r\n]/.test(cmd)) out("ask", ASK_PUSH + " (quoting, expansion or line breaks present)");
-  if (/\bGIT_[A-Z0-9_]+\s*=/i.test(cmd)) out("ask", "push with a GIT_* environment variable — human confirmation required");
-  const T = String.raw`[^\s;&|<>()]+`;
-  const stripped = cmd
-    .replace(/\d*>&\d+/g, " ")
-    .replace(new RegExp(String.raw`&>>?\s*` + T, "g"), " ")
-    .replace(new RegExp(String.raw`\d*>>?\s*` + T, "g"), " ")
-    .replace(new RegExp(String.raw`\d*<\s*` + T, "g"), " ");
-  const SAFE_PUSH =
-    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s*$/;
-  for (const seg of stripped.split(/[;&|]/)) {
-    if (!/\b(?:push|send-pack)\b/i.test(seg)) continue;
-    const m = SAFE_PUSH.exec(seg);
-    const branch = m?.[1] ?? "";
-    if (!m || /^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes(".."))
-      out("ask", ASK_PUSH);
-    const lease = /\s--force-with-lease\b/.test(seg), includes = /\s--force-if-includes\b/.test(seg);
-    if (lease || includes) {
-      if (!(lease && includes)) out("ask", "force push needs both --force-with-lease and --force-if-includes to be silent — human confirmation required");
-      if (!AGENT_BRANCH.test(branch)) out("ask", "force push to a branch outside the agent prefixes (m1/, m2/, ci/, chore/, fix/, feat/, docs/, test/) — human confirmation required");
-    }
+  const FLAGS = String.raw`(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*`;
+  const SAFE_PUSH = new RegExp(
+    String.raw`^\s*git(?:\s+-C\s+([A-Za-z0-9_.\/:-]+))?\s+push${FLAGS}\s+origin\s+([A-Za-z0-9][\w.\/-]*)${FLAGS}` +
+      String.raw`(?:\s+(?:2>&1|[12]?>\s?\/dev\/null))*(?:\s*\|\s*(?:grep|head|tail)(?:\s+[\w.-]+)*)?\s*$`,
+  );
+  const m = SAFE_PUSH.exec(cmd);
+  if (!m) out("ask", ASK_PUSH);
+  const [, pushDir = ".", branch] = m;
+  if (/^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes("..")) out("ask", ASK_PUSH);
+  const lease = /\s--force-with-lease\b/.test(cmd), includes = /\s--force-if-includes\b/.test(cmd);
+  if (lease || includes) {
+    if (!(lease && includes)) out("ask", "force push needs both --force-with-lease and --force-if-includes to be silent — human confirmation required");
+    if (!AGENT_BRANCH.test(branch)) out("ask", "force push to a branch outside the agent prefixes (m1/, m2/, ci/, chore/, fix/, feat/, docs/, test/) — human confirmation required");
   }
+  let urls = [];
+  try {
+    const base = path.resolve(String(input.cwd || process.cwd()));
+    const target = path.resolve(base, pushDir.replace(/^\/([A-Za-z])\//, "$1:/"));
+    urls = execFileSync("git", ["-C", target, "remote", "get-url", "--push", "--all", "origin"], {
+      encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"],
+    }).trim().split(/\r?\n/);
+  } catch { /* unreadable destination: asks below */ }
+  if (!urls.length || urls.some((u) => u !== PROJECT_REMOTE)) out("ask", "push destination is not this project's repository, or could not be read — human confirmation required");
 }
 
 if (UPLOAD_TOOL.test(cmd)) out("ask", "file transfer tool (outward-facing) — human confirmation required");
