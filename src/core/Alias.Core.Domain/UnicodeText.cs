@@ -87,10 +87,31 @@ public static class UnicodeText
     public static string ToNfc(string value, int maxCodePoints)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return CountCodePoints(value) > (long)MaxDecomposition * maxCodePoints || HasUnpairedSurrogate(value)
-            ? value
-            : string.Join('\uFFFE', value.Split('\uFFFE').Select(static part => part.Normalize(NormalizationForm.FormC)));
+        return CountCodePoints(value) > (long)MaxDecomposition * maxCodePoints ? value : Normalize(value, NormalizationForm.FormC);
     }
+
+    /// <summary>
+    /// The rules of <see cref="ToNfc"/> for any form, without its bound on the length: the caller limits runs of combining marks.
+    /// </summary>
+    internal static string Normalize(string value, NormalizationForm form) =>
+        HasUnpairedSurrogate(value)
+            ? value
+            : string.Join('\uFFFE', value.Split('\uFFFE').Select(part => part.Normalize(form)));
+
+    /// <summary>
+    /// True when <paramref name="value"/> holds a character that an identifier (code, e-mail, phone) does not accept: control,
+    /// format, line and paragraph separator characters (Cc, Cf, U+2028, U+2029) and unpaired surrogates. Other invisible
+    /// characters, such as U+3164 or a combining grapheme joiner, are accepted.
+    /// </summary>
+    public static bool HasInvalidIdentifierCharacter(string value) =>
+        HasControlOrInvalidCharacter(value) || HasFormatCharacter(value, allowJoinersAndMarks: false);
+
+    /// <summary>
+    /// True when <paramref name="value"/> holds a character that a single line of text (a name, a city, a search) does not
+    /// accept: as an identifier, but joiners and direction marks are allowed.
+    /// </summary>
+    public static bool HasInvalidLineCharacter(string value) =>
+        HasControlOrInvalidCharacter(value) || HasFormatCharacter(value, allowJoinersAndMarks: true);
 
     /// <summary>Removes the bidirectional controls (U+200E, U+200F, U+061C, U+202A to U+202E, U+2066 to U+2069).</summary>
     public static string RemoveBidiControls(string value)
