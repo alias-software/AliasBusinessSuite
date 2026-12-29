@@ -35,7 +35,11 @@ public sealed record LoginRequest(string? UserName, string? Password)
 /// <summary>Response of <c>GET /auth/me</c>.</summary>
 public sealed record MeResponse(MeUser User, IReadOnlyList<MeMembership> Memberships);
 
-public sealed record MeUser(Guid Id, string? UserName, string DisplayName);
+/// <summary>
+/// The signed-in user. <c>UserName</c> is never null (review gate #2, G2-05): the Identity column accepts null, but sign-in is by
+/// user name. The id, used in its place as in the session and the audit trail, is only a safeguard.
+/// </summary>
+public sealed record MeUser(Guid Id, string UserName, string DisplayName);
 
 /// <summary>One company the user is a member of, with the roles and the resulting permissions there.</summary>
 public sealed record MeMembership(Guid CompanyId, string CompanyName, IReadOnlyList<string> Roles, IReadOnlyList<string> Permissions);
@@ -284,7 +288,7 @@ public static class AuthEndpoints
 
         var user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId)
-            .Select(u => new MeUser(u.Id, u.UserName, u.DisplayName))
+            .Select(u => new { u.Id, u.UserName, u.DisplayName })
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
         if (user is null)
@@ -332,7 +336,7 @@ public static class AuthEndpoints
                         .ToList());
             })
             .ToList();
-        return TypedResults.Ok(new MeResponse(user, result));
+        return TypedResults.Ok(new MeResponse(new MeUser(user.Id, user.UserName ?? user.Id.ToString("D"), user.DisplayName), result));
     }
 
     /// <summary>Issues the antiforgery cookie token and returns the paired request token (bound to the signed-in user).</summary>

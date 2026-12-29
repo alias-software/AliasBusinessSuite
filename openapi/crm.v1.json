@@ -543,10 +543,7 @@
             "type": "string"
           },
           "userName": {
-            "type": [
-              "null",
-              "string"
-            ]
+            "type": "string"
           }
         },
         "required": [
