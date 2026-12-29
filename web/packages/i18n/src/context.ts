@@ -40,7 +40,8 @@ export function useFormatters() {
         formatNumber(value, locale, options),
       currency: (amount: number, currency?: string, options?: FormatOptions) =>
         formatCurrency(amount, locale, currency, options),
-      amount: (amount: number, currency?: string) => formatAmount(amount, currency, locale),
+      amount: (amount: number | string, currency?: string) =>
+        formatAmount(amount, currency, locale),
       date: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>
         formatDate(value, locale, options),
       dateTime: (value: DateInput, options?: Intl.DateTimeFormatOptions & FormatOptions) =>

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
 import { renderWithI18n } from "../test/render";
+import { Amount } from "./Amount";
 import { DataTable, type DataTableColumn } from "./DataTable";
 import { EmptyState } from "./EmptyState";
 import { Pagination } from "./Pagination";
@@ -150,5 +151,16 @@ describe("Pagination", () => {
     expect(
       icons.every((icon) => (icon.getAttribute("class") ?? "").includes("rtl:-scale-x-100")),
     ).toBe(true);
+  });
+});
+
+describe("Amount with the decimal string of the API (TD-06)", () => {
+  it.each([
+    ["fr", "999.999.999.999.999,99 MAD"],
+    ["en", "999,999,999,999,999.99 MAD"],
+    ["ar", "999.999.999.999.999,99 MAD"],
+  ] as const)("shows every digit, left-to-right (%s)", (locale, text) => {
+    renderWithI18n(<Amount value="999999999999999.9900" />, { locale });
+    expect(screen.getByText(text).getAttribute("dir")).toBe("ltr");
   });
 });

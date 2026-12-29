@@ -2,7 +2,8 @@ import { useFormatters } from "@alias/i18n";
 import { cn } from "../cn";
 
 export interface AmountProps {
-  readonly value: number;
+  /** The decimal string of the API ("4862300.50"), as it is: never convert an amount to a number (TD-06). */
+  readonly value: number | string;
   /** ISO 4217 code (default MAD). */
   readonly currency?: string;
   readonly className?: string;

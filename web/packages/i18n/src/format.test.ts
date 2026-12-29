@@ -166,3 +166,63 @@ describe("formatAmount (owner decisions D-26, D-28: 4.862.300 MAD; en 4,862,300 
     expect(() => formatAmount(-Number.MAX_VALUE)).toThrow(RangeError);
   });
 });
+
+describe("formatAmount with a decimal string of the API (TD-06)", () => {
+  it.each([
+    ["4862300.5000", "4.862.300,50 MAD", "4,862,300.50 MAD"],
+    ["4862300", "4.862.300 MAD", "4,862,300 MAD"],
+    ["1234.0500", "1.234,05 MAD", "1,234.05 MAD"],
+    ["999", "999 MAD", "999 MAD"],
+    ["0", "0 MAD", "0 MAD"],
+    ["0.29", "0,29 MAD", "0.29 MAD"],
+    ["-1500.5", "-1.500,50 MAD", "-1,500.50 MAD"],
+    ["0012.50", "12,50 MAD", "12.50 MAD"],
+  ])("formats %s", (amount, french, english) => {
+    expect(formatAmount(amount)).toBe(french);
+    expect(formatAmount(amount, "MAD", "ar")).toBe(french);
+    expect(formatAmount(amount, "MAD", "en")).toBe(english);
+  });
+
+  it("keeps every digit of the largest numeric(19,4), which a JavaScript number cannot hold", () => {
+    expect(formatAmount("999999999999999.9900")).toBe("999.999.999.999.999,99 MAD");
+    expect(formatAmount("900719925474099.33")).toBe("900.719.925.474.099,33 MAD");
+    expect(formatAmount("123456789012345678901234567890.12")).toBe(
+      "123.456.789.012.345.678.901.234.567.890,12 MAD",
+    );
+  });
+
+  it("rounds half a hundredth away from zero, exactly", () => {
+    // As a number, 1.005 is slightly less than 1.005 and gives "1 MAD" (see the number test above).
+    expect(formatAmount("1.005")).toBe("1,01 MAD");
+    expect(formatAmount("-1.005")).toBe("-1,01 MAD");
+    expect(formatAmount("1.0049")).toBe("1 MAD");
+    expect(formatAmount("999.9950")).toBe("1.000 MAD");
+    expect(formatAmount("-0.0049")).toBe("0 MAD");
+    expect(formatAmount("-0")).toBe("0 MAD");
+  });
+
+  it.each([
+    "",
+    " ",
+    "1,5",
+    "1e5",
+    "+5",
+    "--5",
+    ".5",
+    "5.",
+    " 5",
+    "5 ",
+    "0x10",
+    "1.2.3",
+    "NaN",
+    "٥",
+  ])("rejects %j", (amount) => {
+    expect(() => formatAmount(amount)).toThrow(RangeError);
+  });
+
+  it("checks the currency and the locale as for a number", () => {
+    expect(() => formatAmount("10", "mad")).toThrow(RangeError);
+    expect(() => formatAmount("1", "MAD", "de" as Locale)).toThrow(RangeError);
+    expect(formatAmount("1250", "EUR")).toBe("1.250 EUR");
+  });
+});
