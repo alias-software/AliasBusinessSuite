@@ -9,6 +9,7 @@
     "./fixtures": "./src/fixtures/index.ts"
   },
   "scripts": {
+    "generate": "node scripts/openapi-types.mjs",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",

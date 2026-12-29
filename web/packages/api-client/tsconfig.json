@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "compilerOptions": {
+    // The type generator (scripts/*.mjs) is plain JavaScript checked through its JSDoc, as in the i18n package.
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src", "scripts"]
 }

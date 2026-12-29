@@ -47,7 +47,7 @@ Status 2026-11-27 (M1 T01 scaffold), updated 2026-11-29 (M1 T07a web foundation,
 | react-hook-form, zod, @hookform/resolvers | forms/validation | MIT |
 | lucide-react | icons | ISC |
 | clsx, tailwind-merge, class-variance-authority | class utilities | MIT |
-| openapi-typescript, openapi-fetch | typed API client | MIT |
+| openapi-typescript, openapi-fetch | typed API client. **Not used** (2026-12-29, lead decision, M2 F2): openapi-typescript 7.13.0 declares the peer `typescript: ^5.x` and we use 6.0.3. The types come from our own generator, `web/packages/api-client/scripts/openapi-types.mjs`, without a new package. Revisit when upstream supports TypeScript 6 | MIT |
 | vitest, @testing-library/react, jsdom | unit tests | MIT |
 | @playwright/test | e2e | Apache-2.0 |
 | @axe-core/playwright | accessibility checks | MPL-2.0 (dev only, not shipped — acceptable) |

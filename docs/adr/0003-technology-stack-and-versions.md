@@ -25,6 +25,8 @@ ARCHITECTURE.md baseline: React + TypeScript + Tailwind; ASP.NET Core supported 
 
 Rejected / avoided for licensing reasons (re-verify at selection time): MediatR ≥13, AutoMapper ≥15, FluentAssertions ≥8, MassTransit ≥9, Duende IdentityServer (all commercial licences now), plus AGPL/non-commercial libraries.
 
+**Amendment 2026-12-29 (lead decision, M2 F2), API types:** the TypeScript types are generated from `openapi/<product>.v1.json` by a small generator of our own (`web/packages/api-client/scripts/openapi-types.mjs`), not by openapi-typescript. Reason: openapi-typescript 7.13.0 declares the peer `typescript: ^5.x` and we use 6.0.3. The generator refuses every part of OpenAPI it does not know, and a test fails when the committed types are out of date. Revisit when upstream supports TypeScript 6.
+
 ## Consequences
 - One language per tier; agents and reviewers share conventions.
 - Built-in framework features are preferred over third-party packages to keep the license surface small.
