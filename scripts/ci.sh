@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # ALIAS local CI — the deterministic gates of docs/REVIEW-GATES.md §1, identical to scripts/ci.ps1 and
 # to .github/workflows/ci.yml (which runs this script).
-# Usage: bash scripts/ci.sh        Exit code 0 only if every gate PASSes.
+# Usage: bash scripts/ci.sh        every gate. Exit code 0 only if every gate PASSes.
+#        bash scripts/ci.sh checks | image     one group of scripts/gates.txt (the two parallel jobs of ci.yml)
 # A gate that cannot run (missing tool, Docker unavailable, failed prerequisite) is FAIL (NOT RUN).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
+GROUP="${1:-all}"
+case "$#:$GROUP" in 0:all | 1:all | 1:checks | 1:image) ;; *) echo "usage: bash scripts/ci.sh [all|checks|image]" >&2; exit 2 ;; esac
 
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
 export TESTINGPLATFORM_TELEMETRY_OPTOUT=1
@@ -67,6 +70,18 @@ passed() {
     [ "${GATE_NAMES[$i]}" = "$1" ] && [ "${GATE_RESULTS[$i]}" = "PASS" ] && return 0
   done
   return 1
+}
+
+# Is this group part of the run?
+wants() { [ "$GROUP" = all ] || [ "$GROUP" = "$1" ]; }
+
+# The names of scripts/gates.txt for this run. Fails on a line without a known group: no job would run that gate.
+expected_gates() {
+  awk -F'|' -v group="$GROUP" '
+    { sub(/\r$/, "") } /^#/ { next }
+    NF != 2 || $2 == "" || $1 !~ /^(checks|image|both)$/ { bad = 1; next }
+    group == "all" || $1 == "both" || $1 == group { print $2; n++ }
+    END { exit (bad || !n) }' scripts/gates.txt
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -185,8 +200,9 @@ mkdir -p "$ARTIFACTS"
 ARTIFACTS_MOUNT="$(host_path "$ARTIFACTS")"
 : > "$ARTIFACTS/exceptions-warnings.txt"   # rewritten by the exception-expiry gate
 
-echo "ALIAS CI (bash) — $(date -u +%Y-%m-%dT%H:%M:%SZ) — $ROOT"
+echo "ALIAS CI (bash) — $(date -u +%Y-%m-%dT%H:%M:%SZ) — $ROOT — gates: $GROUP"
 
+if wants checks; then
 if have node && have pnpm && have dotnet; then gate "toolchain versions" toolchain
 else not_run "toolchain versions" "node, pnpm or dotnet not on PATH"; fi
 
@@ -214,6 +230,7 @@ if passed "dotnet build -c Release"; then
 else
   not_run "dotnet test -c Release" "build failed or not run"
 fi
+fi
 
 # Web
 if have pnpm; then
@@ -221,6 +238,7 @@ if have pnpm; then
 else
   not_run "pnpm install --frozen-lockfile" "pnpm not on PATH"
 fi
+if wants checks; then
 for step in "format:check|pnpm run format:check" "lint|pnpm -r lint" "typecheck|pnpm -r typecheck" \
             "test|pnpm -r test" "build|pnpm -r build"; do
   label="web ${step%%|*}"; cmd="${step#*|}"
@@ -248,12 +266,21 @@ else
     not_run "$g" "Docker engine unavailable"
   done
 fi
+fi
+
+if wants image; then
+# The shipped image: built from this tree and scanned, no exceptions. The self-test proves that the evaluation can fail.
+container_scan() { node scripts/container-scan.test.mjs && node scripts/container-scan.mjs; }
+if ! have node; then not_run "container scan (host image)" "node not on PATH"
+elif ! have docker || ! docker info >/dev/null 2>&1; then not_run "container scan (host image)" "Docker engine unavailable"
+else gate "container scan (host image)" container_scan; fi
 
 # End to end: Playwright against the delivered image, in a disposable stack (tests/e2e/run.mjs). Last, because it is the
 # longest. The script exits with 69 when Docker or a browser is missing. No retries.
 if ! passed "pnpm install --frozen-lockfile"; then not_run "e2e (Playwright, axe)" "pnpm install failed or not run"
 elif ! have docker || ! docker info >/dev/null 2>&1; then not_run "e2e (Playwright, axe)" "Docker engine unavailable"
 else gate "e2e (Playwright, axe)" node tests/e2e/run.mjs; fi
+fi
 
 # ----------------------------------------------------------------------------------------- summary
 failed=0
@@ -268,8 +295,14 @@ if [ -s "$ARTIFACTS/exceptions-warnings.txt" ]; then
   echo "WARNINGS (exception expiry):"
   cat "$ARTIFACTS/exceptions-warnings.txt"
 fi
+if ! expected="$(expected_gates)" || [ "$expected" != "$(printf '%s\n' "${GATE_NAMES[@]}")" ]; then
+  echo "CI RESULT: FAIL (the gates above are not those of scripts/gates.txt for '$GROUP')"
+  exit 1
+fi
 if [ "$failed" -eq 0 ]; then
   echo "CI RESULT: PASS (${#GATE_NAMES[@]} gates)"
+  # The last job of ci.yml wants this value from each job, so a job that ran another group does not count.
+  if [ -n "${GITHUB_OUTPUT:-}" ]; then echo "passed=$GROUP" >> "$GITHUB_OUTPUT"; fi
   exit 0
 fi
 echo "CI RESULT: FAIL ($failed of ${#GATE_NAMES[@]} gates not passed)"

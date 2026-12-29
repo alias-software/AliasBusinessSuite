@@ -1,0 +1,23 @@
+# Every mandatory gate in the order of the scripts: <group>|<name>. ci.sh and ci.ps1 fail if the gates that ran are not
+# exactly the gates of this list. CI runs the two groups as two parallel jobs; "both" is a prerequisite in each group.
+checks|toolchain versions
+checks|exception expiry
+checks|dotnet restore --locked-mode
+checks|dotnet format --verify-no-changes
+checks|dotnet build -c Release
+checks|dotnet test -c Release
+both|pnpm install --frozen-lockfile
+checks|web format:check
+checks|web lint
+checks|web typecheck
+checks|web test
+checks|web build
+checks|gitleaks (history + working tree)
+checks|semgrep rule tests
+checks|semgrep scan (registry packs)
+checks|semgrep scan (ALIAS rules, nosem off)
+checks|trivy vulnerabilities (HIGH,CRITICAL)
+checks|trivy licences
+checks|sbom (CycloneDX)
+image|container scan (host image)
+image|e2e (Playwright, axe)

@@ -358,6 +358,7 @@ const workflowDir = path.join(root, ".github/workflows");
 const ciFiles = [
   "scripts/ci.sh",
   "scripts/ci.ps1",
+  "scripts/container-scan.mjs",
   ...(fs.existsSync(workflowDir)
     ? fs
         .readdirSync(workflowDir)
@@ -384,7 +385,8 @@ for (const rel of ciFiles) {
     const after = text.slice(m.index + m[0].length);
     const quote = m[0].match(/^--ignorefile=(['"])/)?.[1];
     if (
-      !/^--ignorefile=['"]?\)?$/.test(m[0]) ||
+      // Empty, or empty and quoted as one element of an argument list ('--ignorefile=',).
+      !/^--ignorefile=(?:['"]?\)?|['"],)$/.test(m[0]) ||
       (quote && text[m.index - 1] !== quote) ||
       /^\s*\+/.test(after)
     )
@@ -429,7 +431,8 @@ for (const rel of ciFiles) {
     guardErrors.push(
       `${rel}: short Trivy option(s) not allowed: ${[...shortFound].join(", ")} (Trivy -c/-s; use the checked long forms --config / --severity)`,
     );
-  if (rel.startsWith("scripts/")) {
+  // The scan of the shipped image (container-scan.mjs) has no lock files and no trivy.yaml.
+  if (rel === "scripts/ci.sh" || rel === "scripts/ci.ps1") {
     // The vulnerability scan command = its line, with the common option array (ci.sh "${TRIVY_FS[@]}",
     // ci.ps1 @TrivyFs) expanded from its single definition.
     const arrayDefs = [...text.matchAll(/^(?:TRIVY_FS=\(|\$TrivyFs = @\()([^)]*)\)/gm)];

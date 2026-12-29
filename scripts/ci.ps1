@@ -4,11 +4,12 @@
   ALIAS local CI - the deterministic gates of docs/REVIEW-GATES.md section 1, identical to scripts/ci.sh
   (which .github/workflows/ci.yml runs).
 .DESCRIPTION
-  Usage: pwsh scripts/ci.ps1        Exit code 0 only if every gate PASSes.
+  Usage: pwsh scripts/ci.ps1        every gate. Exit code 0 only if every gate PASSes.
+         pwsh scripts/ci.ps1 checks | image     one group of scripts/gates.txt (the two parallel jobs of ci.yml)
   A gate that cannot run (missing tool, Docker unavailable, failed prerequisite) is FAIL (NOT RUN).
 #>
 [CmdletBinding()]
-param()
+param([ValidateSet('all', 'checks', 'image')][string]$Group = 'all')
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -80,6 +81,18 @@ function Skip-Gate([string]$Name, [string]$Reason) {
 
 function Test-GatePassed([string]$Name) {
     return [bool]($Gates | Where-Object { $_.Gate -eq $Name -and $_.Result -eq 'PASS' })
+}
+
+# Is this group part of the run?
+function Test-Group([string]$Name) { return $Group -in 'all', $Name }
+
+# The names of scripts/gates.txt for this run. Throws on a line without a known group: no job would run that gate.
+function Get-ExpectedGates {
+    foreach ($line in Get-Content (Join-Path $Root 'scripts/gates.txt')) {
+        if ($line.StartsWith('#')) { continue }
+        if ($line -cnotmatch '^(checks|image|both)\|([^|]+)$') { throw "scripts/gates.txt: unknown line '$line'" }
+        if ($Group -eq 'all' -or $Matches[1] -in 'both', $Group) { $Matches[2] }
+    }
 }
 
 function Test-Command([string]$Name) { return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue) }
@@ -207,8 +220,9 @@ function New-Sbom {
 New-Item -ItemType Directory -Force -Path $Artifacts | Out-Null
 $ExceptionWarnings = Join-Path $Artifacts 'exceptions-warnings.txt'
 Set-Content -Path $ExceptionWarnings -Value $null -NoNewline   # rewritten by the exception-expiry gate
-Write-Host "ALIAS CI (PowerShell) - $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) - $Root"
+Write-Host "ALIAS CI (PowerShell) - $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) - $Root - gates: $Group"
 
+if (Test-Group 'checks') {
 if ((Test-Command 'node') -and (Test-Command 'pnpm') -and (Test-Command 'dotnet')) { Invoke-Gate 'toolchain versions' { Test-Toolchain } }
 else { Skip-Gate 'toolchain versions' 'node, pnpm or dotnet not on PATH' }
 
@@ -229,10 +243,12 @@ else {
 }
 if (Test-GatePassed 'dotnet build -c Release') { Invoke-Gate 'dotnet test -c Release' { dotnet test --solution $Solution -c Release --no-build } }
 else { Skip-Gate 'dotnet test -c Release' 'build failed or not run' }
+}
 
 # Web
 if (Test-Command 'pnpm') { Invoke-Gate 'pnpm install --frozen-lockfile' { pnpm install --frozen-lockfile } }
 else { Skip-Gate 'pnpm install --frozen-lockfile' 'pnpm not on PATH' }
+if (Test-Group 'checks') {
 $webSteps = [ordered]@{
     'web format:check' = { pnpm run format:check }
     'web lint'         = { pnpm -r lint }
@@ -260,12 +276,20 @@ foreach ($g in $securityGates.GetEnumerator()) {
     if ($dockerOk) { Invoke-Gate $g.Key $g.Value }
     else { Skip-Gate $g.Key 'Docker engine unavailable' }
 }
+}
+
+if (Test-Group 'image') {
+# The shipped image: built from this tree and scanned, no exceptions. The self-test proves that the evaluation can fail.
+if (-not (Test-Command 'node')) { Skip-Gate 'container scan (host image)' 'node not on PATH' }
+elseif (-not (Test-Docker)) { Skip-Gate 'container scan (host image)' 'Docker engine unavailable' }
+else { Invoke-Gate 'container scan (host image)' { node scripts/container-scan.test.mjs; node scripts/container-scan.mjs } }
 
 # End to end: Playwright against the delivered image, in a disposable stack (tests/e2e/run.mjs). Last, because it is the
 # longest. The script exits with 69 when Docker or a browser is missing. No retries.
 if (-not (Test-GatePassed 'pnpm install --frozen-lockfile')) { Skip-Gate 'e2e (Playwright, axe)' 'pnpm install failed or not run' }
 elseif (-not (Test-Docker)) { Skip-Gate 'e2e (Playwright, axe)' 'Docker engine unavailable' }
 else { Invoke-Gate 'e2e (Playwright, axe)' { node tests/e2e/run.mjs } }
+}
 
 # ----------------------------------------------------------------------------------------- summary
 Write-Host ''
@@ -278,6 +302,11 @@ if ((Test-Path $ExceptionWarnings) -and (Get-Item $ExceptionWarnings).Length -gt
     Get-Content $ExceptionWarnings | ForEach-Object { Write-Host $_ }
 }
 $failed = @($Gates | Where-Object { $_.Result -ne 'PASS' }).Count
+$expected = try { @(Get-ExpectedGates) -join "`n" } catch { Write-Host $_.Exception.Message; '' }
+if ($expected -cne (@($Gates.Gate) -join "`n")) {
+    Write-Host "CI RESULT: FAIL (the gates above are not those of scripts/gates.txt for '$Group')"
+    exit 1
+}
 if ($failed -eq 0) {
     Write-Host "CI RESULT: PASS ($($Gates.Count) gates)"
     exit 0

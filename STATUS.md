@@ -8,7 +8,8 @@
 - Code review: CHANGES REQUIRED, for documentation only. The documents are being updated on branch `m1/10-docs`.
 - Security review: APPROVE WITH NITS. No Critical or High finding, and no way found to reach another company's data. Two Medium findings: SEC-G2-1 and SEC-G2-2 below.
 - QA: running, no result yet.
-- Last recorded CI: PR #37, 20 of 20 gates on GitHub and 64 of 64 browser tests. PR #36, .NET 1506 of 1506 on GitHub.
+- **The CI run on `main` after #37 (58b6c22) was cancelled at the 40-minute limit** while installing the browsers, so no gate ran there. The same tree passed on the PR. The gates now run in two parallel jobs with separate limits; the first run is the PR of `m1/10-docs`.
+- Last complete CI: PR #37, 20 of 20 gates on GitHub and 64 of 64 browser tests. PR #36, .NET 1506 of 1506 on GitHub.
 - Screens approved by the owner on 2026-12-29 (D-14). Each new module is shown to the owner before its look is final.
 - The repository is **public** for now (owner's decision). Write no secrets and no personal data.
 
@@ -58,7 +59,7 @@ Reported by the gate reviews; not re-checked for this summary. **Steps F1 (serve
 
 | ID | Severity | Issue | When |
 |---|---|---|---|
-| SEC-G2-1 | Medium | The container image scan is not a CI gate | before M1 closes (branch `m1/10-gate2`) |
+| SEC-G2-1 | Medium | The container image scan was not a CI gate | gate 21 built, in review (`m1/10-docs`). Result on this PC: 0 CRITICAL, 0 HIGH, 27 MEDIUM |
 | SEC-G2-2 | Medium | Accepted risks with deployment conditions are missing from the gate register. Wording proposed as PP-16, 17, 21, 22 | owner's approval |
 | G2-04 | Medium | Classification of audit fields must be mandatory, also in the Connect port | F1 |
 | G2-05 | Medium | The web contract test covers a small part of the contract. Generated types come before the first module. `MeUser.UserName` must be non-null | F2 (web), F1 (server) |
@@ -71,7 +72,7 @@ Reported by the gate reviews; not re-checked for this summary. **Steps F1 (serve
 | G2-10 | Low | `SyncRunResponse.status` and `AuditEventItem.outcome` are plain strings in the OpenAPI document; make them enums | F1, before types are generated |
 | G2-11 | Nit | Stale comments in `IUnitOfWork.cs` and `AuditFieldChange.cs`; `ToDatabasePrecision` is private and not used by the ERP port; the actor fallback differs in denial paths | backlog |
 | SEC-G2-6, SEC-G2-7 | Low | Documents did not match the code (search text in the address, sync limits) | corrected on `m1/10-docs` |
-| SEC-G2-8 | Info | A refused company access shows a non-member's user name to that company's auditors (include in PP-06); `AppErrorBoundary` logs the error object to the console; lockfiles are missing from the "gate files changed" list | backlog; the list is with `m1/10-gate2` |
+| SEC-G2-8 | Info | A refused company access shows a non-member's user name to that company's auditors (include in PP-06); `AppErrorBoundary` logs the error object to the console; lockfiles are missing from the "gate files changed" list | backlog; the list is corrected on `m1/10-docs` |
 
 Five foundations for V1:
 

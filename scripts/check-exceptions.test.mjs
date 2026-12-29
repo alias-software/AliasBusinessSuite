@@ -62,6 +62,7 @@ function build(f) {
   copy("scripts/check-exceptions.mjs");
   copy("scripts/ci.sh");
   copy("scripts/ci.ps1");
+  copy("scripts/container-scan.mjs");
   copy("trivy.yaml");
   for (const w of fs.readdirSync(path.join(repo, ".github/workflows")))
     copy(`.github/workflows/${w}`);
@@ -311,6 +312,41 @@ const cases = [
     "main",
     1,
     "--ignore-unfixed",
+  ],
+  [
+    "ignore flag in container-scan.mjs fails",
+    {
+      edit: {
+        "scripts/container-scan.mjs": (t) =>
+          t.replace('"--quiet",', '"--quiet", "--ignore-unfixed",'),
+      },
+    },
+    "main",
+    1,
+    "scripts/container-scan.mjs: forbidden Trivy option(s): --ignore-unfixed",
+  ],
+  [
+    "ignore file in container-scan.mjs fails",
+    {
+      edit: {
+        "scripts/container-scan.mjs": (t) => t.replace('"--ignorefile="', '"--ignorefile=/scan/x"'),
+      },
+    },
+    "main",
+    1,
+    "only an empty --ignorefile=",
+  ],
+  [
+    "lower severity list in container-scan.mjs fails",
+    {
+      edit: {
+        "scripts/container-scan.mjs": (t) =>
+          t.replace('"UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"', '"CRITICAL"'),
+      },
+    },
+    "main",
+    1,
+    "--severity CRITICAL is not allowed",
   ],
   [
     "TRIVY_* setting in a workflow fails",
