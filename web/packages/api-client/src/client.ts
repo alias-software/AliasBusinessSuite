@@ -34,6 +34,11 @@ export interface ApiClientOptions {
    * ADR-0005). Not called for the sign-in request or for the initial `me({ probe: true })`.
    */
   readonly onUnauthenticated?: (error: ApiError) => void;
+  /**
+   * Called before a write when the session no longer belongs to the user on screen, or that user lost the active company
+   * (SEC G2-4: another person signed in from a second tab). The write is not sent and fails with `identity-changed`.
+   */
+  readonly onIdentityChanged?: (me: MeResponse) => void;
 }
 
 export interface RequestOptions {
@@ -49,6 +54,8 @@ export interface ApiClient {
   /** Active company sent as `X-Alias-Company` on company-scoped requests (kept in memory only). */
   readonly companyId: string | undefined;
   setCompany(companyId: string | undefined): void;
+  /** The user on screen (id of `/auth/me`): from then on, a write is sent only while the session is theirs (SEC G2-4). */
+  setUser(userId: string | undefined): void;
   /** Forgets the antiforgery token (it is bound to the signed-in user); done on sign-in and sign-out. */
   resetAntiforgery(): void;
   login(request: LoginRequest, options?: RequestOptions): Promise<void>;
@@ -75,6 +82,13 @@ interface SendOptions<T> {
   readonly signal?: AbortSignal | undefined;
   /** Validates a 2xx JSON body; omitted: the body is ignored. */
   readonly guard?: Guard<T>;
+}
+
+interface AntiforgeryToken {
+  readonly header: string;
+  readonly token: string;
+  /** The session the token belongs to; absent when no user is on screen (`setUser`). */
+  readonly me?: MeResponse;
 }
 
 const stateChanging = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -119,13 +133,15 @@ async function readJson(response: Response): Promise<unknown> {
 /**
  * Same-origin API client (ADR-0005, ADR-0008): cookie session (`credentials: "same-origin"`, nothing stored
  * in JavaScript storage), antiforgery token fetched from `/auth/antiforgery` and sent on every
- * state-changing request except sign-in, `X-Alias-Company` from the active company, `Idempotency-Key` on
+ * state-changing request except sign-in, a check that the session still belongs to the user on screen each time a token is
+ * fetched, `X-Alias-Company` from the active company, `Idempotency-Key` on
  * create, problem details mapped to {@link ApiError}.
  */
 export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const transport: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   let companyId: string | undefined;
-  let antiforgery: Promise<{ header: string; token: string }> | undefined;
+  let userId: string | undefined;
+  let antiforgery: Promise<AntiforgeryToken> | undefined;
 
   async function send<T>(request: SendOptions<T>, antiforgeryRetry = true): Promise<T> {
     const headers = new Headers({ Accept: "application/json" });
@@ -138,7 +154,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       headers.set(idempotencyHeader, request.idempotencyKey);
     }
     if (sendsAntiforgery(request)) {
-      const { header, token } = await antiforgeryToken(request.signal);
+      const { header, token, me } = await antiforgeryToken(request.signal);
+      const member = me?.memberships.some((membership) => membership.companyId === companyId);
+      if (me && request.companyScoped && !member) throw identityChanged(me);
       headers.set(header, token);
     }
     const query = request.query?.toString();
@@ -183,7 +201,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (kind === "antiforgery") {
       antiforgery = undefined;
       // The token may have expired (new key ring, other tab signed in again): fetch a new one, once —
-      // only for a request that sent one (state-changing, not sign-in; review round 4 N-1).
+      // only for a request that sent one (state-changing, not sign-in; review round 4 N-1). When another user signed in
+      // meanwhile, the check of the new token stops the request here (SEC G2-4).
       if (antiforgeryRetry && sendsAntiforgery(request)) return send(request, false);
     }
     if (kind === "unauthenticated") {
@@ -193,21 +212,39 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     throw error;
   }
 
-  function antiforgeryToken(signal: AbortSignal | undefined) {
-    antiforgery ??= send({
+  function identityChanged(me: MeResponse): ApiError {
+    options.onIdentityChanged?.(me);
+    return new ApiError("identity-changed");
+  }
+
+  /**
+   * Fetches a token, then asks whose session it belongs to. In this order: the server binds a token to its user, so one
+   * that was fetched before the check cannot be used by somebody who signs in after it. The check runs for every new
+   * token, not only after a rejection: the first write of a tab has no token yet, so nothing would be rejected.
+   */
+  async function fetchToken(): Promise<AntiforgeryToken> {
+    const body = await send({
       method: "GET",
       path: apiRoutes.antiforgery,
       guard: isAntiforgeryResponse,
-      // Not tied to the caller's signal: other requests may share this token request.
-    })
-      .then((body) => ({
-        header: antiforgeryHeaderName(body.headerName),
-        token: body.requestToken,
-      }))
-      .catch((error: unknown) => {
-        antiforgery = undefined;
+    });
+    const token = { header: antiforgeryHeaderName(body.headerName), token: body.requestToken };
+    if (userId === undefined) return token;
+    const me = await send({ method: "GET", path: apiRoutes.me, guard: isMeResponse });
+    if (me.user.id !== userId) throw identityChanged(me);
+    return { ...token, me };
+  }
+
+  // Not tied to the caller's signal: other requests may share this token request.
+  function antiforgeryToken(signal: AbortSignal | undefined): Promise<AntiforgeryToken> {
+    if (!antiforgery) {
+      const request = fetchToken().catch((error: unknown) => {
+        // Not the token of a later request (sign-in, another user on screen).
+        if (antiforgery === request) antiforgery = undefined;
         throw error;
       });
+      antiforgery = request;
+    }
     signal?.throwIfAborted();
     return antiforgery;
   }
@@ -218,6 +255,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     },
     setCompany(id) {
       companyId = id;
+    },
+    setUser(id) {
+      if (id === userId) return;
+      userId = id;
+      antiforgery = undefined;
     },
     resetAntiforgery() {
       antiforgery = undefined;

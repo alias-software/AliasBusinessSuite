@@ -271,6 +271,140 @@ describe("antiforgery (ADR-0005)", () => {
   });
 });
 
+describe("the session belongs to the user on screen (SEC G2-4)", () => {
+  const userA = "0190f3a0-0000-7000-8000-000000000001";
+  const userB = "0190f3a0-0000-7000-8000-000000000002";
+  const meOf = (id: string, companies: readonly string[] = [companyA]) =>
+    json(200, {
+      user: { id, userName: "a@b.ma", displayName: "A" },
+      memberships: companies.map((companyId) => ({
+        companyId,
+        companyName: "A",
+        roles: [],
+        permissions: [],
+      })),
+    });
+  const rejected = () => problem(400, { type: "/problems/antiforgery-invalid", status: 400 });
+  const create = "/api/v1/crm/accounts";
+
+  function onScreen(...answers: Parameters<typeof scripted>) {
+    const onIdentityChanged = vi.fn();
+    const { fetch, calls } = scripted(...answers);
+    const client = createApiClient({ fetch, onIdentityChanged });
+    client.setUser(userA);
+    client.setCompany(companyA);
+    const write = () => client.createAccount(body, { idempotencyKey: "k1" });
+    const urls = () => calls.map((call) => call.url);
+    return { client, write, calls, urls, onIdentityChanged };
+  }
+
+  it("asks /auth/me after a rejected token, and repeats the request for the same user", async () => {
+    const { write, urls, calls, onIdentityChanged } = onScreen(
+      json(200, token),
+      meOf(userA),
+      rejected,
+      json(200, { ...token, requestToken: "af-2" }),
+      meOf(userA),
+      json(201, account),
+    );
+    await write();
+    expect(urls()).toEqual([
+      "/api/v1/auth/antiforgery",
+      "/api/v1/auth/me",
+      create,
+      "/api/v1/auth/antiforgery",
+      "/api/v1/auth/me",
+      create,
+    ]);
+    expect(calls[5]?.headers.get("X-XSRF-TOKEN")).toBe("af-2");
+    expect(calls[5]?.headers.get("Idempotency-Key")).toBe("k1");
+    expect(onIdentityChanged).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat a rejected request once another user is signed in", async () => {
+    const { write, urls, onIdentityChanged } = onScreen(
+      json(200, token),
+      meOf(userA),
+      rejected,
+      json(200, { ...token, requestToken: "af-b" }),
+      meOf(userB),
+    );
+    expect((await caught(write())).kind).toBe("identity-changed");
+    expect(urls().filter((url) => url === create)).toHaveLength(1);
+    expect(onIdentityChanged).toHaveBeenCalledTimes(1);
+    expect(onIdentityChanged).toHaveBeenCalledWith(
+      expect.objectContaining({ user: expect.objectContaining({ id: userB }) as unknown }),
+    );
+  });
+
+  it("does not send the first write of a tab after another user signed in: no token was rejected yet", async () => {
+    const { write, urls, onIdentityChanged } = onScreen(json(200, token), meOf(userB));
+    expect((await caught(write())).kind).toBe("identity-changed");
+    expect(urls()).not.toContain(create);
+    expect(onIdentityChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sign another user out", async () => {
+    const { client, urls } = onScreen(json(200, token), meOf(userB));
+    expect((await caught(client.logout())).kind).toBe("identity-changed");
+    expect(urls()).not.toContain("/api/v1/auth/logout");
+  });
+
+  it("tells two writes at the same time once", async () => {
+    const { write, urls, onIdentityChanged } = onScreen(json(200, token), meOf(userB));
+    const errors = await Promise.all([caught(write()), caught(write())]);
+    expect(errors.map((error) => error.kind)).toEqual(["identity-changed", "identity-changed"]);
+    expect(urls()).toHaveLength(2);
+    expect(onIdentityChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not write when the user lost the active company, but still signs out", async () => {
+    const { client, write, urls, onIdentityChanged } = onScreen(
+      json(200, token),
+      meOf(userA, []),
+      noContent(),
+    );
+    expect((await caught(write())).kind).toBe("identity-changed");
+    expect(onIdentityChanged).toHaveBeenCalledTimes(1);
+    await client.logout();
+    expect(urls()).toEqual(["/api/v1/auth/antiforgery", "/api/v1/auth/me", "/api/v1/auth/logout"]);
+  });
+
+  it("asks once per token, not at every write, and again for another user on screen", async () => {
+    const { client, write, urls } = onScreen(
+      json(200, token),
+      meOf(userA),
+      json(201, account),
+      json(201, account),
+      json(200, token),
+      meOf(userB),
+      json(201, account),
+    );
+    await write();
+    await write();
+    client.setUser(userA);
+    expect(urls().filter((url) => url === "/api/v1/auth/me")).toHaveLength(1);
+    client.setUser(userB);
+    await write();
+    expect(urls().filter((url) => url === "/api/v1/auth/me")).toHaveLength(2);
+  });
+
+  it("does not write when the check itself fails, and tries again the next time", async () => {
+    const { write, urls, onIdentityChanged } = onScreen(
+      json(200, token),
+      new TypeError("Failed to fetch"),
+      json(200, token),
+      meOf(userA),
+      json(201, account),
+    );
+    expect((await caught(write())).kind).toBe("network");
+    expect(urls()).not.toContain(create);
+    await write();
+    expect(urls().at(-1)).toBe(create);
+    expect(onIdentityChanged).not.toHaveBeenCalled();
+  });
+});
+
 describe("antiforgery header name (review S4)", () => {
   it.each([
     "X-Alias-Company",

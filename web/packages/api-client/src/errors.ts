@@ -11,6 +11,8 @@ import { problemTypes, type ProblemDetails, type ProblemFieldError } from "./con
  *   `in-flight` (409 + Retry-After: the same idempotent request is still running),
  *   `idempotency-key-reused` (422: same key, different body);
  * - `antiforgery` (400 antiforgery-invalid, after the automatic retry), `rate-limited` (429),
+ * - `identity-changed` — the write was not sent: the session now belongs to another user, or the user on screen lost the
+ *   active company (the client also calls `onIdentityChanged`);
  * - `server` (5xx and anything else), `invalid-response` (2xx body that does not match the contract).
  */
 export type ApiErrorKind =
@@ -25,6 +27,7 @@ export type ApiErrorKind =
   | "idempotency-key-reused"
   | "antiforgery"
   | "rate-limited"
+  | "identity-changed"
   | "server"
   | "invalid-response";
 
