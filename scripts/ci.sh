@@ -22,9 +22,9 @@ TRIVY_CACHE_VOLUME="alias-trivy-cache"
 # Public registry packs float (approved exception EX-02): their rule inventory is recorded and checked against
 # .semgrep/registry-baseline.txt by scripts/semgrep-registry.py. The ALIAS rules are pinned in-repo and run separately.
 SEMGREP_REGISTRY_PACKS=(p/csharp p/typescript p/react p/secrets)
-# Minimum shared .NET runtime patch (Microsoft.NETCore.App and Microsoft.AspNetCore.App): 10.0.15 fixes the
-# System.Security.Cryptography.Xml/Pkcs advisories of 10.0.12 (docs/DEPENDENCIES.md §7.6). Same value in ci.ps1.
-DOTNET_RUNTIME_MIN="10.0.15"
+# Minimum shared .NET runtime patch (Microsoft.NETCore.App and Microsoft.AspNetCore.App): 10.0.16 fixes 8 HIGH
+# advisories of 10.0.15 (docs/DEPENDENCIES.md §7.14). Same value in ci.ps1.
+DOTNET_RUNTIME_MIN="10.0.16"
 
 image() { grep -E "^$1=" "$ROOT/scripts/tool-images.env" | head -n 1 | cut -d= -f2- | tr -d '\r'; }
 GITLEAKS_IMAGE="$(image GITLEAKS_IMAGE)"

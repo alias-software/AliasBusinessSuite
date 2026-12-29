@@ -6,8 +6,8 @@ Applies from M1 T01 (scaffold). Windows 11 (PowerShell 7 or Git Bash) and Linux 
 
 | Tool | Pinned in | Version |
 |---|---|---|
-| .NET SDK | `global.json` (`rollForward: disable` — exact version; bump the pin deliberately for SDK patches) | 10.0.404 (runtime 10.0.15) |
-| .NET shared runtimes (`Microsoft.NETCore.App`, `Microsoft.AspNetCore.App`) | `DOTNET_RUNTIME_MIN` in `scripts/ci.sh` / `$DotnetRuntimeMin` in `scripts/ci.ps1` | highest installed 10.0.x patch >= 10.0.15 |
+| .NET SDK | `global.json` (`rollForward: disable` — exact version; bump the pin deliberately for SDK patches) | 10.0.405 (runtime 10.0.16) |
+| .NET shared runtimes (`Microsoft.NETCore.App`, `Microsoft.AspNetCore.App`) | `DOTNET_RUNTIME_MIN` in `scripts/ci.sh` / `$DotnetRuntimeMin` in `scripts/ci.ps1` | highest installed 10.0.x patch >= 10.0.16 |
 | Node.js | `.node-version`, `package.json` `engines` | 24.14.0 |
 | pnpm | `package.json` `packageManager` | 12.8.1 |
 | Docker Engine (Docker Desktop on Windows, Linux containers) | — | 29.x; must be running for the security gates |
@@ -76,6 +76,8 @@ Do not use C# 12 primary constructors (`class Foo(IBar bar)`). The pinned Semgre
 - Every change: version published at least two weeks earlier, licence checked against docs/DEPENDENCIES.md §5, entry updated in docs/DEPENDENCIES.md.
 
 ## 5. ERP sync with the mock adapter (development and demo, synthetic data)
+
+**To show the product, use the ready-made demo: [DEMO.md](DEMO.md).** It sets up everything below by itself. The steps here are for running the host from source.
 
 The mock adapter is the only adapter in M1. It serves fictitious customers and accepts any credential, so it runs only in the environments `Development`, `Test` and `Demo` (exact spelling) and only with the flag below. With the flag in any other environment, the host refuses to start.
 

@@ -8,7 +8,7 @@ Inspected 2026-11-25 (read-only; no global settings changed). Machine: Windows 1
 |---|---|---|---|
 | Claude Code | 2.1.158 | all work | OK |
 | Git | 2.55.0.windows.5 (`core.autocrlf=true`) | VCS | OK — add `.gitattributes` to normalise line endings |
-| .NET SDK | 10.0.404 only (since 2026-11-30; 10.0.400/10.0.401 installed 2026-11-25, see updates below) | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
+| .NET SDK | 10.0.405 (pinned since 2026-12-29; 10.0.404 also installed; 10.0.400/10.0.401 installed 2026-11-25, see updates below) | ASP.NET Core backend | OK — .NET 10 is the current LTS; pin via `global.json` |
 | Node.js | 24.14.0 | frontend tooling | OK (Node 24 LTS line) |
 | npm / pnpm | 11.9.0 / 12.8.1 | packages | OK — pnpm proposed |
 | PostgreSQL | 18 (Windows service `postgresql-x64-18`, running) | local dev DB | OK for dev; `psql` not on PATH |
