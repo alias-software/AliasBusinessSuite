@@ -1,5 +1,7 @@
-# Deterministic gates (docs/REVIEW-GATES.md §1). The job runs scripts/ci.sh, the same script developers run
+# Deterministic gates (docs/REVIEW-GATES.md §1). The jobs run scripts/ci.sh, the same script developers run
 # locally (scripts/ci.ps1 is its PowerShell twin), so CI and local evidence are comparable.
+# Two jobs in parallel, to shorten the wait: "checks" and "image" (groups of scripts/gates.txt; the script fails if a gate
+# of its group did not run). The third job has the name that the ruleset of `main` requires, and is green only if both are.
 # Actions are pinned by full commit SHA (repository policy); Dependabot proposes updates.
 name: ci
 
@@ -16,13 +18,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  gates:
-    name: deterministic gates
-    # Pinned runner image (no "latest" label). Single job, no matrix: GitHub Free minutes.
+  checks:
+    name: checks
+    # Pinned runner image (no "latest" label).
     runs-on: ubuntu-24.04
-    # Longest expected run: about 10 minutes for the other gates, 10 to install the browsers and build the image, and the
-    # limit of 15 minutes for the end-to-end tests (tests/e2e/playwright.config.ts).
-    timeout-minutes: 40
+    # Measured: about 10 minutes.
+    timeout-minutes: 20
+    outputs:
+      passed: ${{ steps.gates.outputs.passed }}
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
@@ -97,20 +100,11 @@ jobs:
           restore-keys: |
             trivy-db-${{ runner.os }}-
 
-      # The browser builds belong to the locked version of @playwright/test. Only this step may install system packages
-      # (libraries of the browsers, from Ubuntu). Not cached: restoring takes about as long as downloading.
-      # Preparation, not a gate: a failure here must not hide the results of the other gates. The gate "e2e" starts every
-      # browser itself and is FAIL (NOT RUN), so the job is red, when one is missing.
-      - name: Install the browsers of the end-to-end tests
-        continue-on-error: true
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm --filter @alias/e2e exec playwright install --with-deps --only-shell chromium firefox webkit
-
-      - name: Run all gates
+      - name: Run the gates of the group "checks"
+        id: gates
         env:
           TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
-        run: bash scripts/ci.sh
+        run: bash scripts/ci.sh checks
 
       - name: Semgrep registry rule inventory (job summary, EX-02)
         if: ${{ !cancelled() }}
@@ -148,6 +142,59 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  image:
+    name: image
+    runs-on: ubuntu-24.04
+    # At most 20 minutes to install the browsers, 5 to build and scan the image, and the limit of 15 minutes for the
+    # end-to-end tests (tests/e2e/playwright.config.ts).
+    timeout-minutes: 45
+    outputs:
+      passed: ${{ steps.gates.outputs.passed }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .node-version)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Compute Trivy DB cache key (daily)
+        id: trivy-cache-key
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Trivy vulnerability database (DB directory only)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/trivy-cache/db
+          key: trivy-db-${{ runner.os }}-${{ steps.trivy-cache-key.outputs.day }}
+          restore-keys: |
+            trivy-db-${{ runner.os }}-
+
+      # The browser builds belong to the locked version of @playwright/test. Only this step may install system packages
+      # (libraries of the browsers, from Ubuntu). The browsers are not cached: they download in 7 seconds. The slow part is
+      # 222 MB of Ubuntu packages: 14 minutes on 2026-12-29, and once more than 39. Hence the limit of this step.
+      # Preparation, not a gate: a failure here must not hide the results of the other gates. The gate "e2e" starts every
+      # browser itself and is FAIL (NOT RUN), so the job is red, when one is missing.
+      - name: Install the browsers of the end-to-end tests
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @alias/e2e exec playwright install --with-deps --only-shell chromium firefox webkit
+
+      - name: Run the gates of the group "image"
+        id: gates
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
+        run: bash scripts/ci.sh image
+
       # PUBLIC while the repository is public. Screenshots, page structure, traces and error texts of failed tests, and the
       # log of the test host (of all containers if it did not start): synthetic data of a stack that no longer exists. Uploaded only if tests/e2e/run.mjs searched
       # everything for the secrets of the stack and the sessions and found none (scan-passed); a killed run uploads nothing.
@@ -161,3 +208,22 @@ jobs:
             tests/e2e/test-results/host.log
           if-no-files-found: ignore
           retention-days: 3
+
+  # The only check that the ruleset of `main` requires: keep the name. "always()" is essential: without it this job would be
+  # skipped when a job before it fails, and GitHub counts a skipped required check as passed.
+  result:
+    name: deterministic gates
+    if: ${{ always() }}
+    needs: [checks, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Both groups of gates must have passed
+        env:
+          CHECKS: ${{ needs.checks.result }} ${{ needs.checks.outputs.passed }}
+          IMAGE: ${{ needs.image.result }} ${{ needs.image.outputs.passed }}
+        run: |
+          echo "checks: $CHECKS"
+          echo "image: $IMAGE"
+          [ "$CHECKS" = "success checks" ] && [ "$IMAGE" = "success image" ]
