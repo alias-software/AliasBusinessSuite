@@ -326,6 +326,17 @@ const cases = [
     "scripts/container-scan.mjs: forbidden Trivy option(s): --ignore-unfixed",
   ],
   [
+    "container-scan.mjs without the secret scan fails",
+    {
+      edit: {
+        "scripts/container-scan.mjs": (t) => t.replace('"vuln,secret"', '"vuln"'),
+      },
+    },
+    "main",
+    1,
+    "the image scan must pass --scanners vuln,secret",
+  ],
+  [
     "ignore file in container-scan.mjs fails",
     {
       edit: {

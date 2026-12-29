@@ -431,7 +431,14 @@ for (const rel of ciFiles) {
     guardErrors.push(
       `${rel}: short Trivy option(s) not allowed: ${[...shortFound].join(", ")} (Trivy -c/-s; use the checked long forms --config / --severity)`,
     );
-  // The scan of the shipped image (container-scan.mjs) has no lock files and no trivy.yaml.
+  // The scan of the shipped image has no lock files and no trivy.yaml, but it must look for both kinds of finding:
+  // a report without the secret scan would look the same as a clean one.
+  if (rel === "scripts/container-scan.mjs") {
+    if (!text.includes('"--scanners", "vuln,secret"'))
+      guardErrors.push(`${rel}: the image scan must pass --scanners vuln,secret`);
+    if (!text.includes(`"--severity", "${FULL_SEVERITY}"`))
+      guardErrors.push(`${rel}: the image scan must pass --severity ${FULL_SEVERITY}`);
+  }
   if (rel === "scripts/ci.sh" || rel === "scripts/ci.ps1") {
     // The vulnerability scan command = its line, with the common option array (ci.sh "${TRIVY_FS[@]}",
     // ci.ps1 @TrivyFs) expanded from its single definition.

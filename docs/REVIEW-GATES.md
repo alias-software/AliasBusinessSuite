@@ -59,6 +59,7 @@ Format: id, gate, scope, reason, approver, expiry.
 ## 6. Branching and GitHub (D-08 approved 2026-11-25)
 - Host: **GitHub private repository `AliasBusinessSuite`**, preferably owned by the ALIAS GitHub organization; GitHub Actions for CI.
 - `main` protected: pull request required, all mandatory CI checks required, force pushes and branch deletion blocked, linear history; **final merge approval stays with the product owner** (the owner merges or enables auto-merge; Claude does neither).
+- **After the owner enables auto-merge on a pull request, no agent pushes to its branch**: the new commit would merge as soon as CI is green, without the owner seeing it. If a change is needed, the owner disables auto-merge first and enables it again after looking.
 - If the GitHub plan does not support branch protection on private repositories, keep manual merge control by the owner until an upgrade is approved (no paid plan without approval).
 - Actions pinned by full commit SHA; workflow `permissions:` least privilege (default `contents: read`); Dependabot for NuGet, npm and GitHub Actions; Actions minutes monitored to avoid unexpected cost.
 - Never push credentials, licence private keys or customer data. No push until the owner has authenticated and the repository exists.

@@ -47,3 +47,6 @@ Every implementer and reviewer reads this before starting a task (D-35, 2026-12-
 - Re-reviews check the must-fix items and run a regression check. They do not re-audit everything.
 - Automated scan (plugin) findings go to the lead for triage; implementers do not redesign on them.
 - Implementers never push or merge unless the lead says so. The owner merges, with auto-merge when green.
+
+## Pull requests
+- **After the owner enables auto-merge on a pull request, no agent pushes to its branch**: the new commit would merge as soon as CI is green, without the owner seeing it. If a change is needed, the owner disables auto-merge first and enables it again after looking.

@@ -4,7 +4,7 @@ Branch `m1/10-gate2`. The lead adds the other sections.
 
 ## Container scan gate
 
-Closes G2-1 and G2-8 of review gate 2.
+Closes SEC-G2-1 and SEC-G2-8 of review gate 2.
 
 **What.** Gate 21, `container scan (host image)`, in `ci.sh` and `ci.ps1`. It builds target `host` of `deploy/crm-host.Dockerfile` from the checked-out tree and scans it with the pinned Trivy 0.76.2 for vulnerabilities and secrets. Every HIGH or CRITICAL fails, also without a fix. There are no exceptions.
 
@@ -13,7 +13,7 @@ Closes G2-1 and G2-8 of review gate 2.
 - Trivy reads a file made by `docker save`. It gets neither the Docker socket nor the repository.
 - The report must have the same layers as the built image and must list the packages of Ubuntu, .NET, ASP.NET Core and the host. Otherwise the gate fails.
 - `scripts/check-exceptions.mjs` now also refuses ignore options in this script. To allow this, its check of `--ignorefile=` accepts the empty option as a quoted list element (`"--ignorefile=",`).
-- `ci.yml` lists changes of `pnpm-lock.yaml` and `packages.lock.json` for the reviewer (G2-8).
+- `ci.yml` lists changes of `pnpm-lock.yaml` and `packages.lock.json` for the reviewer (SEC-G2-8).
 
 **Results on 2026-12-29** (Windows, Docker 29.9.3):
 

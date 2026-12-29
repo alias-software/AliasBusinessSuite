@@ -15,14 +15,15 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces the run of a pull request. On main every merge keeps its own complete run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
     name: checks
     # Pinned runner image (no "latest" label).
     runs-on: ubuntu-24.04
-    # Measured: about 10 minutes.
+    # Estimated from the single-job run of PR #37: about 10 minutes.
     timeout-minutes: 20
     outputs:
       passed: ${{ steps.gates.outputs.passed }}
@@ -70,7 +71,9 @@ jobs:
             .editorconfig package.json pnpm-workspace.yaml eslint.config.js ':(glob).prettierrc*' .prettierignore
             ':(glob)web/**/package.json' ':(glob)web/tsconfig*.json' ':(glob)web/**/tsconfig*.json'
             ':(glob)tests/e2e/**' ':(glob)deploy/**' .dockerignore
-            pnpm-lock.yaml ':(glob)**/packages.lock.json'
+            pnpm-lock.yaml ':(glob)**/packages.lock.json' ':(glob)**/.npmrc' ':(glob)**/.pnpmfile.*'
+            ':(glob)**/Directory.*.props' ':(glob)**/Directory.*.targets' ':(glob)**/.globalconfig'
+            ':(glob)web/**/vite.config.*' ':(glob)web/**/vitest.config.*'
             docs/exceptions.json docs/REVIEW-GATES.md tests/Directory.Build.props ':(glob)tests/Alias.Architecture.Tests/**'
           )
           list="$RUNNER_TEMP/gate-files.bin"

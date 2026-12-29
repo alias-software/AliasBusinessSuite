@@ -4,7 +4,7 @@ Threat-model each product and integration; use OWASP ASVS as checklist. Server-s
 ## Personal data and document files (D-42, 2026-12-26)
 Design: docs/design/crm/20-privacy-and-retention.md and 16-quotes.md. Gates: PP-06, PP-08, PP-18, PP-19, PP-20.
 - **Erasure:** a person approves every permanent erasure; no automatic job erases business data by itself. Every field classified as personal belongs to a registered holder, checked by an architecture test. An active legal hold blocks erasure.
-- **Audit:** names, contact details, free text and search terms are never written to audit events, logs, URLs or error messages. **This rule applies from CRM V1.** M1 does not meet it yet: it stores the account name and user names in clear in audit events (D-31, D-36) puts the account list search in the page address, and stores the free-text `objectId` filter in the event that records an audit read.
+- **Audit:** names, contact details, free text and search terms are never written to audit events, logs, URLs or error messages. **This rule applies from CRM V1.** M1 does not meet it yet: it stores the account name and user names in clear in audit events (D-31, D-36), puts the account list search in the page address, and stores the free-text `objectId` filter in the event that records an audit read.
 - **Restore:** a restored database is not served before approved erasures have been applied again. The erasure journal contains no personal content and is stored outside the backup.
 - **Identity checks:** only the method is recorded; copies of identity documents are not stored.
 - **Synthetic or live:** `Alias:DataMode` defaults to `live`, where unconfirmed tax values and retention periods cannot be used. A technical guard never replaces a gate.
