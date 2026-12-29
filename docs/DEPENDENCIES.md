@@ -257,8 +257,8 @@ One new package (approved by the lead, 2026-12-07 and 2026-12-26), used by `Alia
 
 | Package | Version | Published | License | Used by | Purpose |
 |---|---|---|---|---|---|
-| Microsoft.AspNetCore.OpenApi | 10.0.16 (same patch as the other ASP.NET Core and EF packages) | 2026-12-08 | MIT | Crm.Host | generates `openapi/crm.v1.json` in process (ADR-0008); no `/openapi` endpoint is mapped |
-| Microsoft.OpenApi (transitive) | 2.13.0 (lowest version of the range `[2.13.0, 3.0.0)`) | 2026-10-19 | MIT | Crm.Host | OpenAPI document model and JSON writer |
+| Microsoft.AspNetCore.OpenApi | 10.0.16 (same patch as the other ASP.NET Core and EF packages) | 2026-12-08 | MIT | Crm.Host, Core.AspNetCore (M2 F1: shared OpenAPI conventions) | generates `openapi/crm.v1.json` in process (ADR-0008); no `/openapi` endpoint is mapped |
+| Microsoft.OpenApi (transitive) | 2.13.0 (lowest version of the range `[2.13.0, 3.0.0)`) | 2026-10-19 | MIT | Crm.Host, Core.AspNetCore | OpenAPI document model and JSON writer |
 
 `Alias.Crm` now references the ASP.NET Core shared framework and `Alias.Core.AspNetCore` (project reference, allowed by ADR-0002), because its endpoints live in the module. Its lock file and those of the projects above it change for that reason; no other package was added.
 

@@ -15,7 +15,7 @@ public sealed record CompanyActor(Guid CompanyId, Guid UserId, string Display)
     public override string ToString() => $"CompanyActor {{ CompanyId = {CompanyId}, UserId = {UserId} }}";
 
     /// <summary>A success row of the audit trail for this actor.</summary>
-    public AuditEntry Success(string action, string objectType, Guid objectId, IReadOnlyDictionary<string, AuditFieldChange>? changes = null) =>
+    public AuditEntry Success(string action, string objectType, Guid objectId, IReadOnlyList<AuditFieldChange>? changes = null) =>
         new(action, AuditOutcomes.Success, UserId, Display, CompanyId, objectType, objectId.ToString("D"), Changes: changes);
 }
 

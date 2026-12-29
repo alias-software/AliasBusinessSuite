@@ -41,4 +41,7 @@ public sealed record SearchTerm(string Typed, string Nfc)
 
         return new SearchTerm(typed, nfc);
     }
+
+    /// <summary>Prints no value: people search for names and phone numbers.</summary>
+    public override string ToString() => "SearchTerm { [redacted] }";
 }
