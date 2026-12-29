@@ -52,7 +52,7 @@ public sealed class LoginRateLimitTests
                 continue;
             }
 
-            using var problem = await Api.AssertProblemAsync(limited, T03Contract.Problems.RateLimited);
+            using var problem = await Api.AssertProblemAsync(limited, AuthContract.Problems.RateLimited);
             Assert.True(limited.Headers.RetryAfter is not null, "429 without Retry-After");
             break;
         }
@@ -80,7 +80,7 @@ public sealed class LoginRateLimitTests
         {
             // Same account, new IP, different letter case (the key is the normalised name).
             using var limited = await fresh.LoginAsync(account.ToUpperInvariant(), "Not-the-password-1");
-            using var problem = await Api.AssertProblemAsync(limited, T03Contract.Problems.RateLimited);
+            using var problem = await Api.AssertProblemAsync(limited, AuthContract.Problems.RateLimited);
             Assert.True(limited.Headers.RetryAfter is not null, "429 without Retry-After");
         }
 

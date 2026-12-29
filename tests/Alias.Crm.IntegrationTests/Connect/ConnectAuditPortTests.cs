@@ -30,8 +30,8 @@ public sealed class ConnectAuditPortTests
 
         await RecordAsync(record, commit: true);
 
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), companyId: company));
-        Assert.Equal(T04Contract.SystemConnectActor, row.ActorDisplay);
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), companyId: company));
+        Assert.Equal(AuditContract.SystemConnectActor, row.ActorDisplay);
         Assert.Null(row.ActorId);
         Assert.Null(row.ClientIp);
         Assert.Equal(record.Action, row.Action);
@@ -39,7 +39,7 @@ public sealed class ConnectAuditPortTests
         Assert.Equal(record.ObjectId.ToString("D"), row.ObjectId);
         Assert.Equal("success", row.Outcome);
         Assert.Equal(record.CorrelationId, row.CorrelationId);
-        var changes = T04Data.ParseObject(row.Changes);
+        var changes = AuditData.ParseObject(row.Changes);
         Assert.Equal("Avant", changes.GetProperty("name").GetProperty("before").GetString());
         Assert.Equal("Après", changes.GetProperty("name").GetProperty("after").GetString());
         foreach (var personal in new[] { "email", "phone" })
@@ -59,7 +59,7 @@ public sealed class ConnectAuditPortTests
 
         await RecordAsync(Record(company), commit: false);
 
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), companyId: company));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), companyId: company));
     }
 
     [Fact(DisplayName = "AT-M1-11 the T06a runtime tests write their audit rows through the production Connect audit port")]
@@ -67,7 +67,7 @@ public sealed class ConnectAuditPortTests
     {
         await using var h = await ConnectHarness.CreateAsync(_db);
 
-        Assert.True(h.Audit.UsesProductionPort, $"{T06bContract.AuditPortType}(IAuditWriter) does not exist: the harness uses its stand-in");
+        Assert.True(h.Audit.UsesProductionPort, $"{ConnectContract.AuditPortType}(IAuditWriter) does not exist: the harness uses its stand-in");
         await h.RunToEndAsync(await h.ConnectionAsync());
         Assert.Equal(h.Erp.Customers.Count, (await h.AuditEventsAsync()).Count);
     }
@@ -86,8 +86,8 @@ public sealed class ConnectAuditPortTests
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, record.CompanyId);
-        var port = T06b.Service<IConnectAuditPort>(scope);
+        using var scope = AuditData.Scope(host, record.CompanyId);
+        var port = ConnectApi.Service<IConnectAuditPort>(scope);
         await using var connection = new NpgsqlConnection(_db.App());
         await connection.OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);

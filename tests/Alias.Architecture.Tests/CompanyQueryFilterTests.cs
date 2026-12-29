@@ -14,7 +14,7 @@ namespace Alias.Architecture.Tests;
 /// </summary>
 public sealed class CompanyQueryFilterTests
 {
-    /// <summary>Same list as the integration tests' <c>T04Contract.QueryFilterAllowList</c>. Changing it needs a security review.</summary>
+    /// <summary>Same list as the integration tests' <c>AuditContract.QueryFilterAllowList</c>. Changing it needs a security review.</summary>
     private static readonly string[] AllowList = { "Alias.Core.Identity.Membership", "Alias.Core.Identity.MembershipRole" };
 
     /// <summary>Every company-owned entity mapped in M1 (guards against a vacuous pass if a model is not inspected).</summary>

@@ -32,7 +32,7 @@ public sealed class AuditClientIpTests
         using var response = await IpClient.LoginAsync(http, user.UserName, user.Password);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, objectId: user.Id.ToString("D"), outcome: AuditOutcomes.Success));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, objectId: user.Id.ToString("D"), outcome: AuditOutcomes.Success));
         Assert.Equal("10.97.3.0", row.ClientIp);
     }
 
@@ -50,7 +50,7 @@ public sealed class AuditClientIpTests
             new Dictionary<string, string> { ["X-Forwarded-For"] = "203.0.113.50", ["Forwarded"] = "for=203.0.113.51" });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, objectId: user.Id.ToString("D"), outcome: AuditOutcomes.Success));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, objectId: user.Id.ToString("D"), outcome: AuditOutcomes.Success));
         Assert.Equal("10.97.4.0", row.ClientIp);
     }
 
@@ -64,7 +64,7 @@ public sealed class AuditClientIpTests
     {
         var objectId = await AppendWithRemoteIpAsync(IPAddress.Parse(remote), "t04.ip@demo.alias.example", Guid.CreateVersion7());
 
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectId));
         Assert.Equal(stored, row.ClientIp);
     }
 
@@ -72,13 +72,13 @@ public sealed class AuditClientIpTests
     public async Task SystemConnectHasNoClientIp()
     {
         var remote = IPAddress.Parse("10.97.8.8");
-        var systemObject = await AppendWithRemoteIpAsync(remote, T04Contract.SystemConnectActor, actorId: null);
+        var systemObject = await AppendWithRemoteIpAsync(remote, AuditContract.SystemConnectActor, actorId: null);
         var userObject = await AppendWithRemoteIpAsync(remote, "t04.ip@demo.alias.example", Guid.CreateVersion7());
 
-        Assert.Null(Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: systemObject)).ClientIp);
+        Assert.Null(Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: systemObject)).ClientIp);
 
         // Control: the same remote address is recorded for a user actor, so the null above is the system-actor rule.
-        Assert.Equal("10.97.8.0", Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: userObject)).ClientIp);
+        Assert.Equal("10.97.8.0", Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: userObject)).ClientIp);
     }
 
     /// <summary>Appends one row while the scope's HTTP context (via <see cref="IHttpContextAccessor"/>) has the given remote address.</summary>
@@ -87,7 +87,7 @@ public sealed class AuditClientIpTests
         var company = await TestData.CompanyAsync(_db.App());
         var objectId = "t04-ip-" + Guid.CreateVersion7().ToString("N");
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
         http.Connection.RemoteIpAddress = remote;
         var accessor = scope.ServiceProvider.GetRequiredService<IHttpContextAccessor>();

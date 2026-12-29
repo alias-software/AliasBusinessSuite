@@ -69,7 +69,7 @@ public sealed class SeederTests
         var connections = await Sql.ColumnAsync(app, "SELECT id::text FROM connect.connections ORDER BY id");
         Assert.Equal(2, connections.Count);
         Assert.Equal(
-            connections.Select(id => T06bContract.CredentialReference(Guid.Parse(id)) + " mock"),
+            connections.Select(id => ConnectContract.CredentialReference(Guid.Parse(id)) + " mock"),
             await Sql.ColumnAsync(app, "SELECT secret_reference || ' ' || adapter_type FROM connect.connections ORDER BY id"));
 
         // T09a: the ids are fixed, so that a demo setup can name the credential variables without reading the database.

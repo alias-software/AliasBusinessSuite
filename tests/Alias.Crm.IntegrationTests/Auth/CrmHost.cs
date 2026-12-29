@@ -59,7 +59,7 @@ internal sealed class CrmHost : WebApplicationFactory<Program>
     {
         // Always set explicitly (empty = missing), so an ambient environment variable can never leak into a test.
         var all = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        all[T03Contract.AppConnectionStringKey] = _appConnectionString ?? string.Empty;
+        all[AuthContract.AppConnectionStringKey] = _appConnectionString ?? string.Empty;
         foreach (var (key, value) in _settings ?? new Dictionary<string, string>())
         {
             all[key] = value;

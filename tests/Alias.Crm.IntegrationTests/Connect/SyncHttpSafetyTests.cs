@@ -25,9 +25,9 @@ public sealed class SyncHttpSafetyTests
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 HTTP a start while a run holds the lease is 409 with its activeRunId, and that 409 is not stored under the key")]
     public async Task StartWhileRunningIs409()
     {
-        await using var s = await T06bSession.StartAsync(_db, T06b.HeldCalls);
+        await using var s = await ConnectSession.StartAsync(_db, ConnectApi.HeldCalls);
         var connection = await s.ConnectionAsync();
-        var key = T06b.NewKey();
+        var key = ConnectApi.NewKey();
         var hold = new TaskCompletionSource();
         s.Erp.Faults.HoldCalls[1] = hold.Task;
         using var second = s.CopyClient();
@@ -37,7 +37,7 @@ public sealed class SyncHttpSafetyTests
         {
             await s.WaitForErpCallAsync(1, running);
             using var refused = await s.StartRunAsync(connection, key, second);
-            activeRunId = await T06b.AssertAlreadyRunningAsync(refused);
+            activeRunId = await ConnectApi.AssertAlreadyRunningAsync(refused);
             Assert.Equal(Assert.Single(await s.RunsAsync(connection)).Id, activeRunId);
         }
         finally
@@ -46,21 +46,21 @@ public sealed class SyncHttpSafetyTests
         }
 
         using var response = await running.WaitAsync(TestContext.Current.CancellationToken);
-        var (run, _) = await T06b.AssertRunCreatedAsync(response);
-        Assert.Equal(activeRunId, T06b.Id(run));
-        Assert.Equal("succeeded", T06b.Status(run));
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+        Assert.Equal(activeRunId, ConnectApi.Id(run));
+        Assert.Equal("succeeded", ConnectApi.Status(run));
 
         // The key of the refused start is free: the retry starts a run of its own.
         var (retry, _) = await s.RunOkAsync(connection, key);
-        Assert.NotEqual(activeRunId, T06b.Id(retry));
-        Assert.Equal(2, (await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company)).Count);
+        Assert.NotEqual(activeRunId, ConnectApi.Id(retry));
+        Assert.Equal(2, (await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company)).Count);
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 HTTP concurrent starts on one connection give one 201 and 409 with the same activeRunId for the others")]
     public async Task ConcurrentStartsGiveOneRun()
     {
         const int N = 5;
-        await using var s = await T06bSession.StartAsync(_db, T06b.HeldCalls);
+        await using var s = await ConnectSession.StartAsync(_db, ConnectApi.HeldCalls);
         var connection = await s.ConnectionAsync();
         var hold = new TaskCompletionSource();
         s.Erp.Faults.HoldCalls[1] = hold.Task;
@@ -85,18 +85,18 @@ public sealed class SyncHttpSafetyTests
         try
         {
             var winner = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
-            var (run, _) = await T06b.AssertRunCreatedAsync(winner);
+            var (run, _) = await ConnectApi.AssertRunCreatedAsync(winner);
             foreach (var refused in responses.Where(r => r != winner))
             {
-                Assert.Equal(T06b.Id(run), await T06b.AssertAlreadyRunningAsync(refused));
+                Assert.Equal(ConnectApi.Id(run), await ConnectApi.AssertAlreadyRunningAsync(refused));
             }
 
             Assert.Single(await s.RunsAsync(connection));
             Assert.Equal(s.Erp.Customers.Count, await s.Data.AccountCountAsync());
 
             // The losers of the race left no start row (D-43: it commits with the run row or not at all).
-            var started = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
-            Assert.Equal(T06b.Id(run).ToString("D"), started.ObjectId);
+            var started = Assert.Single(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company));
+            Assert.Equal(ConnectApi.Id(run).ToString("D"), started.ObjectId);
         }
         finally
         {
@@ -115,77 +115,77 @@ public sealed class SyncHttpSafetyTests
     [Fact(DisplayName = "AT-M1-19 HTTP another company's connection is the same 404 as an unknown one and starts nothing")]
     public async Task ForeignConnectionIs404()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var companyB = await TestData.CompanyAsync(_db.App());
         var foreign = await s.ConnectionAsync(companyId: companyB);
 
         using var foreignResponse = await s.StartRunAsync(foreign);
         using var unknownResponse = await s.StartRunAsync(Guid.CreateVersion7());
 
-        using var a = await Api.AssertProblemAsync(foreignResponse, T03Contract.Problems.NotFound);
-        using var b = await Api.AssertProblemAsync(unknownResponse, T03Contract.Problems.NotFound);
-        Assert.Equal(await T06b.ComparableProblemAsync(unknownResponse), await T06b.ComparableProblemAsync(foreignResponse));
+        using var a = await Api.AssertProblemAsync(foreignResponse, AuthContract.Problems.NotFound);
+        using var b = await Api.AssertProblemAsync(unknownResponse, AuthContract.Problems.NotFound);
+        Assert.Equal(await ConnectApi.ComparableProblemAsync(unknownResponse), await ConnectApi.ComparableProblemAsync(foreignResponse));
         Assert.Empty(await s.RunsAsync(foreign));
         Assert.Equal(0, s.Erp.CallCount);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, s.User.Id));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, s.User.Id));
     }
 
     [Fact(DisplayName = "AT-M1-19 HTTP companyId in the body is ignored: the run belongs to the active company, B's connection stays 404")]
     public async Task CompanyInBodyIsIgnored()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var companyB = await TestData.CompanyAsync(_db.App());
         var own = await s.ConnectionAsync();
         var foreign = await s.ConnectionAsync(companyId: companyB);
-        var ownBody = T06b.Body(own);
+        var ownBody = ConnectApi.Body(own);
         ownBody.Add("companyId", companyB);
-        var foreignBody = T06b.Body(foreign);
+        var foreignBody = ConnectApi.Body(foreign);
         foreignBody.Add("companyId", companyB);
 
-        using var accepted = await T06b.PostAsync(s.Client, s.Company, ownBody);
-        using var refused = await T06b.PostAsync(s.Client, s.Company, foreignBody);
+        using var accepted = await ConnectApi.PostAsync(s.Client, s.Company, ownBody);
+        using var refused = await ConnectApi.PostAsync(s.Client, s.Company, foreignBody);
 
-        var (run, _) = await T06b.AssertRunCreatedAsync(accepted);
-        Assert.Equal("succeeded", T06b.Status(run));
-        using var problem = await Api.AssertProblemAsync(refused, T03Contract.Problems.NotFound);
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(accepted);
+        Assert.Equal("succeeded", ConnectApi.Status(run));
+        using var problem = await Api.AssertProblemAsync(refused, AuthContract.Problems.NotFound);
         Assert.Equal(s.Company, await Sql.ScalarAsync<Guid>(
-            _db.App(), "SELECT company_id FROM connect.sync_runs WHERE id = @id", ("id", T06b.Id(run))));
+            _db.App(), "SELECT company_id FROM connect.sync_runs WHERE id = @id", ("id", ConnectApi.Id(run))));
         Assert.Equal(0, await CountAccountsAsync(companyB));
     }
 
     [Fact(DisplayName = "AT-M1-19 HTTP another company's run is the same 404 as an unknown one")]
     public async Task ForeignRunIs404()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var (run, _) = await s.RunOkAsync(await s.ConnectionAsync());
         var companyB = await TestData.CompanyAsync(_db.App());
-        var role = await AuthData.RoleAsync(_db.App(), T06bContract.Permission);
+        var role = await AuthData.RoleAsync(_db.App(), ConnectContract.Permission);
         var userB = await AuthData.UserAsync(_db.App(), (companyB, role));
         using var clientB = s.Host.NewClient();
         await clientB.StartSessionAsync(userB);
 
-        using var foreignResponse = await T06b.GetRunAsync(clientB, companyB, T06b.Id(run));
-        using var unknownResponse = await T06b.GetRunAsync(clientB, companyB, Guid.CreateVersion7());
+        using var foreignResponse = await ConnectApi.GetRunAsync(clientB, companyB, ConnectApi.Id(run));
+        using var unknownResponse = await ConnectApi.GetRunAsync(clientB, companyB, Guid.CreateVersion7());
 
-        using var a = await Api.AssertProblemAsync(foreignResponse, T03Contract.Problems.NotFound);
-        using var b = await Api.AssertProblemAsync(unknownResponse, T03Contract.Problems.NotFound);
-        Assert.Equal(await T06b.ComparableProblemAsync(unknownResponse), await T06b.ComparableProblemAsync(foreignResponse));
+        using var a = await Api.AssertProblemAsync(foreignResponse, AuthContract.Problems.NotFound);
+        using var b = await Api.AssertProblemAsync(unknownResponse, AuthContract.Problems.NotFound);
+        Assert.Equal(await ConnectApi.ComparableProblemAsync(unknownResponse), await ConnectApi.ComparableProblemAsync(foreignResponse));
     }
 
     [Fact(DisplayName = "AT-M1-19 F-10 HTTP a sync for company A leaves every row of company B unchanged, with the same external ids and codes")]
     public async Task SyncForCompanyALeavesCompanyBUnchanged()
     {
-        await using var b = await T06bSession.StartAsync(_db);
+        await using var b = await ConnectSession.StartAsync(_db);
         var connectionB = await b.ConnectionAsync();
         await b.RunOkAsync(connectionB);
         var before = await b.Data.DumpCompanyRowsAsync();
-        await using var a = await T06bSession.StartAsync(_db);
+        await using var a = await ConnectSession.StartAsync(_db);
         var connectionA = await a.ConnectionAsync();
         a.Erp.Change("C0001", "city", "Ville de A", Alias.Connect.Adapters.Mock.MockErp.FixtureBase.AddMinutes(1));
 
         var (run, _) = await a.RunOkAsync(connectionA);
 
-        Assert.Equal(a.Erp.Customers.Count, T06b.Counter(run, "created"));
+        Assert.Equal(a.Erp.Customers.Count, ConnectApi.Counter(run, "created"));
         Assert.Equal(before, await b.Data.DumpCompanyRowsAsync());
         Assert.NotEqual(await a.Data.LinkedAccountAsync(connectionA, "C0001"), await b.Data.LinkedAccountAsync(connectionB, "C0001"));
     }
@@ -193,24 +193,24 @@ public sealed class SyncHttpSafetyTests
     [Fact(DisplayName = "AT-M1-19 HTTP a disabled connection is 409 connection-disabled, starts nothing and is not stored under the key")]
     public async Task DisabledConnectionIs409()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync(enabled: false);
-        var key = T06b.NewKey();
+        var key = ConnectApi.NewKey();
 
         using var response = await s.StartRunAsync(connection, key);
 
-        using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.ConnectionDisabled);
+        using var problem = await Api.AssertProblemAsync(response, ConnectContract.Problems.ConnectionDisabled);
         Assert.Empty(await s.RunsAsync(connection));
         Assert.Equal(0, s.Erp.CallCount);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company));
         await s.SetEnabledAsync(connection, true);
-        Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection, key)).Run));
+        Assert.Equal("succeeded", ConnectApi.Status((await s.RunOkAsync(connection, key)).Run));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 F8 a connection disabled mid-run stops before the next page: failed, connection-disabled, committed pages and watermark kept")]
     public async Task DisabledMidRunStopsBeforeTheNextPage()
     {
-        await using var s = await T06bSession.StartAsync(_db, T06b.HeldCalls);
+        await using var s = await ConnectSession.StartAsync(_db, ConnectApi.HeldCalls);
         var connection = await s.ConnectionAsync();
         var hold = new TaskCompletionSource();
         s.Erp.Faults.HoldCalls[2] = hold.Task;
@@ -226,18 +226,18 @@ public sealed class SyncHttpSafetyTests
         }
 
         using var response = await request.WaitAsync(TestContext.Current.CancellationToken);
-        var (run, _) = await T06b.AssertRunCreatedAsync(response);
-        Assert.Equal("failed", T06b.Status(run));
-        Assert.Equal(T06bContract.DisabledSummary, run.GetProperty("errorSummary").GetString());
-        Assert.Equal(5, T06b.Counter(run, "read"));
-        Assert.Equal(5, T06b.Counter(run, "created"));
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+        Assert.Equal("failed", ConnectApi.Status(run));
+        Assert.Equal(ConnectContract.DisabledSummary, run.GetProperty("errorSummary").GetString());
+        Assert.Equal(5, ConnectApi.Counter(run, "read"));
+        Assert.Equal(5, ConnectApi.Counter(run, "created"));
         Assert.Equal(2, s.Erp.CallCount);
         Assert.Equal(5, await s.Data.AccountCountAsync());
         Assert.Equal(AfterPage1, await s.Data.WatermarkAsync(connection));
 
         // Re-enabled: the next run completes from the watermark without duplicates.
         await s.SetEnabledAsync(connection, true);
-        Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection)).Run));
+        Assert.Equal("succeeded", ConnectApi.Status((await s.RunOkAsync(connection)).Run));
         Assert.Equal(s.Erp.Customers.Count, await s.Data.AccountCountAsync());
     }
 
@@ -246,10 +246,10 @@ public sealed class SyncHttpSafetyTests
     [InlineData("00:00:30", "00:00:02")]
     public async Task DatabaseTimeoutFailsThePage(string lockTimeout, string statementTimeout)
     {
-        await using var s = await T06bSession.StartAsync(
+        await using var s = await ConnectSession.StartAsync(
             _db,
-            (T06bContract.Settings.Runtime + ":LockTimeout", lockTimeout),
-            (T06bContract.Settings.Runtime + ":StatementTimeout", statementTimeout));
+            (ConnectContract.Settings.Runtime + ":LockTimeout", lockTimeout),
+            (ConnectContract.Settings.Runtime + ":StatementTimeout", statementTimeout));
         var connection = await s.ConnectionAsync();
         await s.RunOkAsync(connection);
         Assert.Equal(AfterAll, await s.Data.WatermarkAsync(connection));
@@ -270,16 +270,16 @@ public sealed class SyncHttpSafetyTests
             // Without a timeout the run would wait for as long as the lock is held.
             using var response = await s.StartRunAsync(connection).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
-            var (run, _) = await T06b.AssertRunCreatedAsync(response);
-            Assert.Equal("failed", T06b.Status(run));
-            Assert.Equal(0, T06b.Counter(run, "updated"));
+            var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+            Assert.Equal("failed", ConnectApi.Status(run));
+            Assert.Equal(0, ConnectApi.Counter(run, "updated"));
             Assert.Equal("Rabat", await s.Data.AccountFieldAsync(applied, "city"));
             Assert.Equal(AfterAll, await s.Data.WatermarkAsync(connection));
         }
 
         var (recovered, _) = await s.RunOkAsync(connection);
-        Assert.Equal("succeeded", T06b.Status(recovered));
-        Assert.Equal(2, T06b.Counter(recovered, "updated"));
+        Assert.Equal("succeeded", ConnectApi.Status(recovered));
+        Assert.Equal(2, ConnectApi.Counter(recovered, "updated"));
         Assert.Equal("Oujda", await s.Data.AccountFieldAsync(locked, "city"));
     }
 
@@ -288,12 +288,12 @@ public sealed class SyncHttpSafetyTests
     [InlineData("00:00:30", "00:00:02")]
     public async Task DatabaseTimeoutBeforeTheRunRowIs503(string lockTimeout, string statementTimeout)
     {
-        await using var s = await T06bSession.StartAsync(
+        await using var s = await ConnectSession.StartAsync(
             _db,
-            (T06bContract.Settings.Runtime + ":LockTimeout", lockTimeout),
-            (T06bContract.Settings.Runtime + ":StatementTimeout", statementTimeout));
+            (ConnectContract.Settings.Runtime + ":LockTimeout", lockTimeout),
+            (ConnectContract.Settings.Runtime + ":StatementTimeout", statementTimeout));
         var connection = await s.ConnectionAsync();
-        var key = T06b.NewKey();
+        var key = ConnectApi.NewKey();
         await using (var blocker = new Npgsql.NpgsqlConnection(_db.App()))
         {
             await blocker.OpenAsync(TestContext.Current.CancellationToken);
@@ -309,16 +309,16 @@ public sealed class SyncHttpSafetyTests
 
             using var response = await s.StartRunAsync(connection, key).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
-            using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.Unavailable);
+            using var problem = await Api.AssertProblemAsync(response, ConnectContract.Problems.Unavailable);
             Assert.True(response.Headers.RetryAfter?.Delta >= TimeSpan.FromSeconds(1), "503 without a Retry-After of at least 1 s");
         }
 
         Assert.Empty(await s.RunsAsync(connection));
         Assert.Equal(0, s.Erp.CallCount);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company));
 
         // The lock is gone: the same key starts the run.
-        Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(connection, key)).Run));
+        Assert.Equal("succeeded", ConnectApi.Status((await s.RunOkAsync(connection, key)).Run));
         Assert.Single(await s.RunsAsync(connection));
     }
 

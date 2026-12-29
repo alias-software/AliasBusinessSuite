@@ -27,20 +27,20 @@ public sealed partial class OpenApiContractTests
         var generated = OpenApiSupport.Normalise(await OpenApiSupport.GenerateAsync(host.Services));
         var path = OpenApiSupport.CommittedPath();
 
-        if (Environment.GetEnvironmentVariable(T05Contract.OpenApi.UpdateVariable) == "1")
+        if (Environment.GetEnvironmentVariable(AccountsContract.OpenApi.UpdateVariable) == "1")
         {
             Assert.True(
                 string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI")),
-                $"{T05Contract.OpenApi.UpdateVariable} is refused in CI: the committed document is updated locally only");
+                $"{AccountsContract.OpenApi.UpdateVariable} is refused in CI: the committed document is updated locally only");
             OpenApiSupport.Write(path, generated);
         }
 
-        Assert.True(File.Exists(path), $"{T05Contract.OpenApi.DocumentPath} is missing. Regenerate it with: {T05Contract.OpenApi.UpdateCommand}");
+        Assert.True(File.Exists(path), $"{AccountsContract.OpenApi.DocumentPath} is missing. Regenerate it with: {AccountsContract.OpenApi.UpdateCommand}");
         var committed = OpenApiSupport.Normalise(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         var difference = OpenApiSupport.FirstDifference(committed, generated);
         Assert.True(
             difference is null,
-            $"OpenAPI drift in {T05Contract.OpenApi.DocumentPath} ({difference}). Review the API change, then regenerate with: {T05Contract.OpenApi.UpdateCommand}");
+            $"OpenAPI drift in {AccountsContract.OpenApi.DocumentPath} ({difference}). Review the API change, then regenerate with: {AccountsContract.OpenApi.UpdateCommand}");
     }
 
     [Fact(DisplayName = "AT-M1-03 T05 drift check self-test: member order and line endings are ignored, any content change is reported")]
@@ -66,12 +66,12 @@ public sealed partial class OpenApiContractTests
     {
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
-        var schema = OpenApiSupport.At(root, "components", "schemas", T05Contract.OpenApi.ProblemTypeSchema);
-        Assert.True(schema is not null, "no schema " + T05Contract.OpenApi.ProblemTypeSchema);
+        var schema = OpenApiSupport.At(root, "components", "schemas", AccountsContract.OpenApi.ProblemTypeSchema);
+        Assert.True(schema is not null, "no schema " + AccountsContract.OpenApi.ProblemTypeSchema);
 
         var values = OpenApiSupport.EnumValues(root, schema!.Value);
 
-        Assert.Empty(T05Contract.AllProblemSlugs().Except(values, StringComparer.Ordinal));
+        Assert.Empty(AccountsContract.AllProblemSlugs().Except(values, StringComparer.Ordinal));
         Assert.Equal(values.Count, values.Distinct(StringComparer.Ordinal).Count());
     }
 
@@ -80,19 +80,19 @@ public sealed partial class OpenApiContractTests
     {
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
-        var schema = OpenApiSupport.At(root, "components", "schemas", T05Contract.OpenApi.MessageKeySchema);
-        Assert.True(schema is not null, "no schema " + T05Contract.OpenApi.MessageKeySchema);
+        var schema = OpenApiSupport.At(root, "components", "schemas", AccountsContract.OpenApi.MessageKeySchema);
+        Assert.True(schema is not null, "no schema " + AccountsContract.OpenApi.MessageKeySchema);
 
         var values = OpenApiSupport.EnumValues(root, schema!.Value);
 
-        Assert.Empty(T05Contract.AllMessageKeys().Except(values, StringComparer.Ordinal));
+        Assert.Empty(AccountsContract.AllMessageKeys().Except(values, StringComparer.Ordinal));
         Assert.All(values, key => Assert.Matches(SnakeCaseKey(), key));
     }
 
     [Fact(DisplayName = "T05 F3 every message key pinned by the .NET contracts is dotted snake_case (D-34)")]
     public void ContractKeysAreSnakeCase()
     {
-        Assert.All(T05Contract.AllMessageKeys(), key => Assert.Matches(SnakeCaseKey(), key));
+        Assert.All(AccountsContract.AllMessageKeys(), key => Assert.Matches(SnakeCaseKey(), key));
     }
 
     [Fact(DisplayName = "T05 F3 the OpenAPI document describes every api v1 operation of the host")]
@@ -127,7 +127,7 @@ public sealed partial class OpenApiContractTests
             {
                 var security = operation.Value.TryGetProperty("security", out var own) ? own : global;
                 var secured = security is { ValueKind: JsonValueKind.Array } s && s.GetArrayLength() > 0;
-                var isLogin = path.Name == T03Contract.Login && operation.Name == "post";
+                var isLogin = path.Name == AuthContract.Login && operation.Name == "post";
                 if (secured == isLogin)
                 {
                     violations.Add(operation.Name.ToUpperInvariant() + " " + path.Name + (isLogin ? " must declare security: []" : " has no security requirement"));
@@ -143,11 +143,11 @@ public sealed partial class OpenApiContractTests
     {
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
-        var account = OpenApiSupport.At(root, "components", "schemas", T05Contract.OpenApi.AccountSchema);
-        Assert.True(account is not null, "no schema " + T05Contract.OpenApi.AccountSchema);
+        var account = OpenApiSupport.At(root, "components", "schemas", AccountsContract.OpenApi.AccountSchema);
+        Assert.True(account is not null, "no schema " + AccountsContract.OpenApi.AccountSchema);
 
         Assert.Equal(
-            T05Contract.AccountFields.OrderBy(f => f, StringComparer.Ordinal).ToList(),
+            AccountsContract.AccountFields.OrderBy(f => f, StringComparer.Ordinal).ToList(),
             OpenApiSupport.PropertyNames(root, account!.Value));
         var source = OpenApiSupport.At(OpenApiSupport.Resolve(root, account.Value), "properties", "source");
         Assert.True(source is not null);
@@ -160,17 +160,17 @@ public sealed partial class OpenApiContractTests
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
 
-        AssertResponses(root, T05Contract.Accounts, "post", "201", "400", "401", "403", "409", "422");
-        AssertResponses(root, T05Contract.Accounts, "get", "200", "400", "401", "403");
-        AssertResponses(root, T05Contract.AccountTemplate, "get", "200", "401", "403", "404");
-        Assert.NotNull(OpenApiSupport.At(root, "paths", T05Contract.Accounts, "post", "responses", "201", "content", "application/json"));
+        AssertResponses(root, AccountsContract.Accounts, "post", "201", "400", "401", "403", "409", "422");
+        AssertResponses(root, AccountsContract.Accounts, "get", "200", "400", "401", "403");
+        AssertResponses(root, AccountsContract.AccountTemplate, "get", "200", "401", "403", "404");
+        Assert.NotNull(OpenApiSupport.At(root, "paths", AccountsContract.Accounts, "post", "responses", "201", "content", "application/json"));
 
-        var parameters = OpenApiSupport.At(root, "paths", T05Contract.Accounts, "post", "parameters");
+        var parameters = OpenApiSupport.At(root, "paths", AccountsContract.Accounts, "post", "parameters");
         Assert.True(parameters is not null, "POST accounts declares no parameters");
         Assert.Contains(
             parameters!.Value.EnumerateArray().Select(p => OpenApiSupport.Resolve(root, p)),
             p => p.GetProperty("in").GetString() == "header"
-                && string.Equals(p.GetProperty("name").GetString(), T05Contract.IdempotencyHeader, StringComparison.OrdinalIgnoreCase));
+                && string.Equals(p.GetProperty("name").GetString(), AccountsContract.IdempotencyHeader, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact(DisplayName = "AT-M1-03 the create response validates against the committed OpenAPI schema")]
@@ -178,20 +178,20 @@ public sealed partial class OpenApiContractTests
     {
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
-        var schema = OpenApiSupport.At(root, "paths", T05Contract.Accounts, "post", "responses", "201", "content", "application/json", "schema");
-        Assert.True(schema is not null, "no 201 application/json schema on POST " + T05Contract.Accounts);
-        await using var s = await T05.SalesRepAsync(_db);
+        var schema = OpenApiSupport.At(root, "paths", AccountsContract.Accounts, "post", "responses", "201", "content", "application/json", "schema");
+        Assert.True(schema is not null, "no 201 application/json schema on POST " + AccountsContract.Accounts);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var full = await T05.CreateAsync(
+        using var full = await AccountsApi.CreateAsync(
             s.Client,
             s.Company,
-            T05.Body("Atlas Schéma").With("code", "SCH-1").With("ice", "001234567000089").With("email", "schema@atlas.example")
+            AccountsApi.Body("Atlas Schéma").With("code", "SCH-1").With("ice", "001234567000089").With("email", "schema@atlas.example")
                 .With("phone", "0522000000").With("city", "Rabat").With("countryCode", "MA"));
-        using var minimal = await T05.CreateAsync(s.Client, s.Company, T05.Body("Atlas Minimal"));
+        using var minimal = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body("Atlas Minimal"));
 
         foreach (var response in new[] { full, minimal })
         {
-            var (json, _, text) = await T05.AssertCreatedAsync(response);
+            var (json, _, text) = await AccountsApi.AssertCreatedAsync(response);
             using (json)
             {
                 var errors = OpenApiSupport.Validate(root, schema!.Value, json.RootElement);
@@ -208,14 +208,14 @@ public sealed partial class OpenApiContractTests
     {
         using var document = OpenApiSupport.Committed();
         var root = document.RootElement;
-        var listSchema = OpenApiSupport.At(root, "paths", T05Contract.Accounts, "get", "responses", "200", "content", "application/json", "schema");
-        var getSchema = OpenApiSupport.At(root, "paths", T05Contract.AccountTemplate, "get", "responses", "200", "content", "application/json", "schema");
+        var listSchema = OpenApiSupport.At(root, "paths", AccountsContract.Accounts, "get", "responses", "200", "content", "application/json", "schema");
+        var getSchema = OpenApiSupport.At(root, "paths", AccountsContract.AccountTemplate, "get", "responses", "200", "content", "application/json", "schema");
         Assert.True(listSchema is not null && getSchema is not null, "no 200 application/json schema on the accounts GET operations");
-        await using var s = await T05.SalesRepAsync(_db);
-        var id = await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Lecture", "LEC-1");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        var id = await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Lecture", "LEC-1");
 
-        using var list = await T05.ListAsync(s.Client, s.Company);
-        using var get = await T05.GetAsync(s.Client, s.Company, id);
+        using var list = await AccountsApi.ListAsync(s.Client, s.Company);
+        using var get = await AccountsApi.GetAsync(s.Client, s.Company, id);
 
         using var listJson = await Api.AssertOkJsonAsync(list);
         using var getJson = await Api.AssertOkJsonAsync(get);
@@ -263,8 +263,8 @@ public sealed partial class OpenApiContractTests
             {
                 var resolved = OpenApiSupport.Resolve(root, response!.Value);
                 Assert.True(
-                    OpenApiSupport.At(resolved, "content", T03Contract.ProblemJson) is not null,
-                    $"{method.ToUpperInvariant()} {path} {status} is not documented as {T03Contract.ProblemJson}");
+                    OpenApiSupport.At(resolved, "content", AuthContract.ProblemJson) is not null,
+                    $"{method.ToUpperInvariant()} {path} {status} is not documented as {AuthContract.ProblemJson}");
             }
         }
     }

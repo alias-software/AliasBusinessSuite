@@ -44,20 +44,20 @@ internal sealed class LoopbackKestrel : IAsyncDisposable
     /// The exact bytes of a create with the session's cookies and antiforgery token; <paramref name="headerLines"/> are added
     /// as written, so <c>"Idempotency-Key:"</c> is a header with an empty value.
     /// </summary>
-    public byte[] CreateRequest(T05Session session, string json, params string[] headerLines)
+    public byte[] CreateRequest(ApiSession session, string json, params string[] headerLines)
     {
         ArgumentNullException.ThrowIfNull(session);
         var body = Encoding.UTF8.GetBytes(json);
         var lines = new List<string>
         {
-            "POST " + T05Contract.Accounts + " HTTP/1.1",
+            "POST " + AccountsContract.Accounts + " HTTP/1.1",
             "Host: localhost:" + Port.ToString(CultureInfo.InvariantCulture),
             "Connection: close",
             "Content-Type: application/json",
             "Content-Length: " + body.Length.ToString(CultureInfo.InvariantCulture),
             "Cookie: " + string.Join("; ", session.Client.Cookies.Select(c => c.Key + "=" + c.Value)),
-            T03Contract.CompanyHeader + ": " + session.Company.ToString("D"),
-            T03Contract.AntiforgeryHeader + ": " + session.Client.AntiforgeryToken
+            AuthContract.CompanyHeader + ": " + session.Company.ToString("D"),
+            AuthContract.AntiforgeryHeader + ": " + session.Client.AntiforgeryToken
         };
         lines.AddRange(headerLines);
         return Encoding.ASCII.GetBytes(string.Join("\r\n", lines) + "\r\n\r\n").Concat(body).ToArray();

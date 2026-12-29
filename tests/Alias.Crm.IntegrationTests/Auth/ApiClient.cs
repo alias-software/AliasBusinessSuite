@@ -26,7 +26,7 @@ internal sealed class ApiClient : IDisposable
 
     public IPAddress RemoteIp { get; }
 
-    /// <summary>Antiforgery request token sent in <see cref="T03Contract.AntiforgeryHeader"/> on state-changing requests.</summary>
+    /// <summary>Antiforgery request token sent in <see cref="AuthContract.AntiforgeryHeader"/> on state-changing requests.</summary>
     public string? AntiforgeryToken { get; set; }
 
     public IReadOnlyDictionary<string, string> Cookies => _cookies;
@@ -76,7 +76,7 @@ internal sealed class ApiClient : IDisposable
     }
 
     public Task<HttpResponseMessage> LoginAsync(string userName, string password) =>
-        SendAsync(HttpMethod.Post, T03Contract.Login, new LoginBody(userName, password), antiforgery: false);
+        SendAsync(HttpMethod.Post, AuthContract.Login, new LoginBody(userName, password), antiforgery: false);
 
     public async Task LoginOkAsync(TestUser user)
     {
@@ -99,22 +99,22 @@ internal sealed class ApiClient : IDisposable
 
     public async Task<string> FetchAntiforgeryTokenAsync()
     {
-        using var response = await SendAsync(HttpMethod.Get, T03Contract.Antiforgery);
+        using var response = await SendAsync(HttpMethod.Get, AuthContract.Antiforgery);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(T03Contract.AntiforgeryHeader, json.RootElement.GetProperty("headerName").GetString());
+        Assert.Equal(AuthContract.AntiforgeryHeader, json.RootElement.GetProperty("headerName").GetString());
         var token = json.RootElement.GetProperty("requestToken").GetString();
         Assert.False(string.IsNullOrEmpty(token));
         AntiforgeryToken = token;
         return token;
     }
 
-    public Task<HttpResponseMessage> MeAsync(Guid? company = null) => SendAsync(HttpMethod.Get, T03Contract.Me, company: company);
+    public Task<HttpResponseMessage> MeAsync(Guid? company = null) => SendAsync(HttpMethod.Get, AuthContract.Me, company: company);
 
-    public Task<HttpResponseMessage> LogoutAsync() => SendAsync(HttpMethod.Post, T03Contract.Logout);
+    public Task<HttpResponseMessage> LogoutAsync() => SendAsync(HttpMethod.Post, AuthContract.Logout);
 
     public Task<HttpResponseMessage> RevokeSessionsAsync(Guid userId, Guid? company) =>
-        SendAsync(HttpMethod.Post, T03Contract.RevokeSessions(userId), company: company);
+        SendAsync(HttpMethod.Post, AuthContract.RevokeSessions(userId), company: company);
 
     /// <summary>
     /// Sends a request with the jar's cookies. <paramref name="antiforgery"/> adds the stored token (if any);
@@ -171,18 +171,18 @@ internal sealed class ApiClient : IDisposable
 
         if (company is { } companyId)
         {
-            request.Headers.Add(T03Contract.CompanyHeader, companyId.ToString("D"));
+            request.Headers.Add(AuthContract.CompanyHeader, companyId.ToString("D"));
         }
 
         if (rawCompanyHeader is not null)
         {
-            request.Headers.TryAddWithoutValidation(T03Contract.CompanyHeader, rawCompanyHeader);
+            request.Headers.TryAddWithoutValidation(AuthContract.CompanyHeader, rawCompanyHeader);
         }
 
         var token = antiforgeryToken ?? (antiforgery ? AntiforgeryToken : null);
         if (token is not null)
         {
-            request.Headers.TryAddWithoutValidation(T03Contract.AntiforgeryHeader, token);
+            request.Headers.TryAddWithoutValidation(AuthContract.AntiforgeryHeader, token);
         }
 
         var response = await _http.SendAsync(request, TestContext.Current.CancellationToken);
@@ -231,7 +231,7 @@ internal static class Api
         ArgumentNullException.ThrowIfNull(response);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         Assert.True(expected == response.StatusCode, $"expected {(int)expected}, got {(int)response.StatusCode}: {body}");
-        Assert.Equal(T03Contract.ProblemJson, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(AuthContract.ProblemJson, response.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain("   at ", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
         var json = JsonDocument.Parse(body);
@@ -241,9 +241,9 @@ internal static class Api
 
     /// <summary>
     /// <see cref="AssertProblemAsync(HttpResponseMessage, HttpStatusCode)"/> plus the pinned problem type of
-    /// <see cref="T03Contract.Problems"/>: exact <c>type</c>, exact <c>messageKey</c>, a non-empty <c>traceId</c>.
+    /// <see cref="AuthContract.Problems"/>: exact <c>type</c>, exact <c>messageKey</c>, a non-empty <c>traceId</c>.
     /// </summary>
-    public static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, T03Contract.ProblemType expected)
+    public static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, AuthContract.ProblemType expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
         var json = await AssertProblemAsync(response, (HttpStatusCode)expected.Status);

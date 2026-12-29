@@ -38,16 +38,16 @@ public sealed class AuditWriterTests
         using var client = host.NewClient();
         await client.StartSessionAsync(admin);
         clock.Advance(TimeSpan.FromSeconds(7));
-        var (traceParent, traceId) = T04Data.NewTraceParent();
+        var (traceParent, traceId) = AuditData.NewTraceParent();
 
         using var response = await client.SendAsync(
             HttpMethod.Post,
-            T03Contract.RevokeSessions(target.Id),
+            AuthContract.RevokeSessions(target.Id),
             company: company,
             headers: new Dictionary<string, string> { ["traceparent"] = traceParent });
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T03Contract.RevokeSessionsAuditAction, admin.Id, company));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuthContract.RevokeSessionsAuditAction, admin.Id, company));
         Assert.Equal(admin.UserName, row.ActorDisplay);
         Assert.Equal("user", row.ObjectType);
         Assert.Equal(target.Id.ToString("D"), row.ObjectId);
@@ -66,12 +66,12 @@ public sealed class AuditWriterTests
         var company = await TestData.CompanyAsync(_db.App());
         var objectId = "t04-uow-" + Guid.CreateVersion7().ToString("N");
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var services = scope.ServiceProvider;
         var unitOfWork = services.GetRequiredService<IUnitOfWork>();
         var crm = services.GetRequiredService<CrmDbContext>();
         var audit = services.GetRequiredService<IAuditWriter>();
-        var account = T04Data.NewAccount(company);
+        var account = AuditData.NewAccount(company);
 
         await unitOfWork.BeginAsync(ct);
         crm.Accounts.Add(account);
@@ -87,8 +87,8 @@ public sealed class AuditWriterTests
         }
 
         var expected = commit ? 1 : 0;
-        Assert.Equal(expected, await T04Data.AccountCountAsync(_db.App(), account.Id));
-        Assert.Equal(expected, (await T04Data.RowsAsync(_db.Admin(), objectId: objectId)).Count);
+        Assert.Equal(expected, await AuditData.AccountCountAsync(_db.App(), account.Id));
+        Assert.Equal(expected, (await AuditData.RowsAsync(_db.Admin(), objectId: objectId)).Count);
     }
 
     [Theory(DisplayName = "AT-M1-08 the explicit-transaction audit append commits and rolls back with the given transaction")]
@@ -100,14 +100,14 @@ public sealed class AuditWriterTests
         var company = await TestData.CompanyAsync(_db.App());
         var objectId = "t04-explicit-" + Guid.CreateVersion7().ToString("N");
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
         await using var connection = new NpgsqlConnection(_db.App());
         await connection.OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
 
         await audit.AppendAsync(
-            new AuditEntry("connect.test.synced", AuditOutcomes.Success, null, T04Contract.SystemConnectActor, company, "crm.account", objectId),
+            new AuditEntry("connect.test.synced", AuditOutcomes.Success, null, AuditContract.SystemConnectActor, company, "crm.account", objectId),
             transaction,
             ct);
         if (commit)
@@ -119,12 +119,12 @@ public sealed class AuditWriterTests
             await transaction.RollbackAsync(ct);
         }
 
-        var rows = await T04Data.RowsAsync(_db.Admin(), objectId: objectId);
+        var rows = await AuditData.RowsAsync(_db.Admin(), objectId: objectId);
         Assert.Equal(commit ? 1 : 0, rows.Count);
         if (commit)
         {
             var row = rows[0];
-            Assert.Equal(T04Contract.SystemConnectActor, row.ActorDisplay);
+            Assert.Equal(AuditContract.SystemConnectActor, row.ActorDisplay);
             Assert.Null(row.ActorId);
             Assert.Equal(company, row.CompanyId);
             Assert.Null(row.ClientIp);
@@ -137,9 +137,9 @@ public sealed class AuditWriterTests
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
         var existing = await TestData.AccountAsync(_db.App(), company);
-        var originalName = await T04Data.AccountNameAsync(_db.App(), existing);
+        var originalName = await AuditData.AccountNameAsync(_db.App(), existing);
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var services = scope.ServiceProvider;
         var crm = services.GetRequiredService<CrmDbContext>();
         var audit = services.GetRequiredService<IAuditWriter>();
@@ -147,7 +147,7 @@ public sealed class AuditWriterTests
 
         var tracked = await crm.Accounts.SingleAsync(a => a.Id == existing, ct);
         tracked.Name = "Nom en attente (non sauvegardé)";
-        var pendingNew = T04Data.NewAccount(company);
+        var pendingNew = AuditData.NewAccount(company);
         crm.Accounts.Add(pendingNew);
 
         // Outside a unit of work: the append writes in its own short transaction.
@@ -158,10 +158,10 @@ public sealed class AuditWriterTests
         await audit.AppendAsync(Entry(company, "t04-h01-b-" + existing.ToString("N")), ct);
         await unitOfWork.CommitAsync(ct);
 
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: "t04-h01-a-" + existing.ToString("N")));
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: "t04-h01-b-" + existing.ToString("N")));
-        Assert.Equal(originalName, await T04Data.AccountNameAsync(_db.App(), existing));
-        Assert.Equal(0, await T04Data.AccountCountAsync(_db.App(), pendingNew.Id));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: "t04-h01-a-" + existing.ToString("N")));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: "t04-h01-b-" + existing.ToString("N")));
+        Assert.Equal(originalName, await AuditData.AccountNameAsync(_db.App(), existing));
+        Assert.Equal(0, await AuditData.AccountCountAsync(_db.App(), pendingNew.Id));
         Assert.Equal(EntityState.Modified, crm.Entry(tracked).State);
         Assert.Equal(EntityState.Added, crm.Entry(pendingNew).State);
     }
@@ -175,7 +175,7 @@ public sealed class AuditWriterTests
         var deniedObject = "t04-denied-" + actor.ToString("N");
         var successObject = "t04-success-" + actor.ToString("N");
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var services = scope.ServiceProvider;
         var unitOfWork = services.GetRequiredService<IUnitOfWork>();
         var audit = services.GetRequiredService<IAuditWriter>();
@@ -186,10 +186,10 @@ public sealed class AuditWriterTests
             new AuditEntry("t04.test.denied", AuditOutcomes.Denied, actor, "t04.denied@demo.alias.example", company, "test", deniedObject));
         await unitOfWork.RollbackAsync(ct);
 
-        var denial = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: deniedObject));
+        var denial = Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: deniedObject));
         Assert.Equal(AuditOutcomes.Denied, denial.Outcome);
         Assert.Equal(actor, denial.ActorId);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), objectId: successObject));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), objectId: successObject));
     }
 
     [Theory(DisplayName = "AT-M1-08 F-13 long object ids and actor names are cut on a character boundary (no split surrogate pair), counted as PostgreSQL counts characters")]
@@ -204,13 +204,13 @@ public sealed class AuditWriterTests
         var objectId = new string('q', letters) + "\U0001F600";
         var actorDisplay = new string('a', 199) + "\U0001F600" + "z";
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
 
         await scope.ServiceProvider.GetRequiredService<IAuditWriter>().AppendAsync(
             new AuditEntry("t04.test.truncated", AuditOutcomes.Success, actor, actorDisplay, company, "test", objectId),
             ct);
 
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), actorId: actor));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), actorId: actor));
         Assert.Equal(expectedLength, row.ObjectId!.EnumerateRunes().Count());
         Assert.Equal(letters < 100 ? objectId : new string('q', 100), row.ObjectId);
         Assert.Equal(new string('a', 199) + "\U0001F600", row.ActorDisplay);

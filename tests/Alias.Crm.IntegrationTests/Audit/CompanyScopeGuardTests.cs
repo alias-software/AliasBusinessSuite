@@ -40,12 +40,12 @@ public sealed class CompanyScopeGuardTests
         var companyA = await TestData.CompanyAsync(_db.App());
         var companyB = await TestData.CompanyAsync(_db.App());
         var foreignId = await TestData.AccountAsync(_db.App(), companyB);
-        var originalName = await T04Data.AccountNameAsync(_db.App(), foreignId);
+        var originalName = await AuditData.AccountNameAsync(_db.App(), foreignId);
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyA);
+        using var scope = AuditData.Scope(host, companyA);
         var crm = scope.ServiceProvider.GetRequiredService<CrmDbContext>();
         using var sql = new SqlCommandRecorder(context => ReferenceEquals(context, crm));
-        var foreign = T04Data.NewAccount(companyB, foreignId, "Modifié par la société A");
+        var foreign = AuditData.NewAccount(companyB, foreignId, "Modifié par la société A");
         if (remove)
         {
             crm.Accounts.Remove(foreign);
@@ -58,8 +58,8 @@ public sealed class CompanyScopeGuardTests
         await Assert.ThrowsAsync<CompanyScopeViolationException>(() => crm.SaveChangesAsync(ct));
 
         Assert.Empty(sql.Commands);
-        Assert.Equal(1, await T04Data.AccountCountAsync(_db.App(), foreignId));
-        Assert.Equal(originalName, await T04Data.AccountNameAsync(_db.App(), foreignId));
+        Assert.Equal(1, await AuditData.AccountCountAsync(_db.App(), foreignId));
+        Assert.Equal(originalName, await AuditData.AccountNameAsync(_db.App(), foreignId));
     }
 
     [Theory(DisplayName = "AT-M1-16 an Added company-owned entity with an empty or foreign CompanyId is refused before any SQL is sent")]
@@ -71,16 +71,16 @@ public sealed class CompanyScopeGuardTests
         var companyA = await TestData.CompanyAsync(_db.App());
         var companyB = await TestData.CompanyAsync(_db.App());
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyA);
+        using var scope = AuditData.Scope(host, companyA);
         var crm = scope.ServiceProvider.GetRequiredService<CrmDbContext>();
         using var sql = new SqlCommandRecorder(context => ReferenceEquals(context, crm));
-        var account = T04Data.NewAccount(kind == "empty" ? Guid.Empty : companyB);
+        var account = AuditData.NewAccount(kind == "empty" ? Guid.Empty : companyB);
         crm.Accounts.Add(account);
 
         await Assert.ThrowsAsync<CompanyScopeViolationException>(() => crm.SaveChangesAsync(ct));
 
         Assert.Empty(sql.Commands);
-        Assert.Equal(0, await T04Data.AccountCountAsync(_db.App(), account.Id));
+        Assert.Equal(0, await AuditData.AccountCountAsync(_db.App(), account.Id));
     }
 
     [Fact(DisplayName = "AT-M1-16 a modified CompanyId on a tracked entity is refused by the guard before the database trigger")]
@@ -91,7 +91,7 @@ public sealed class CompanyScopeGuardTests
         var companyB = await TestData.CompanyAsync(_db.App());
         var ownId = await TestData.AccountAsync(_db.App(), companyA);
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyA);
+        using var scope = AuditData.Scope(host, companyA);
         var crm = scope.ServiceProvider.GetRequiredService<CrmDbContext>();
         var own = await crm.Accounts.SingleAsync(a => a.Id == ownId, ct);
         using var sql = new SqlCommandRecorder(context => ReferenceEquals(context, crm));
@@ -117,7 +117,7 @@ public sealed class CompanyScopeGuardTests
         var reader = await AuthData.RoleAsync(_db.App(), "crm.accounts.read");
         var user = await AuthData.UserAsync(_db.App(), (companyA, reader));
         var foreignId = await TestData.AccountAsync(_db.App(), companyB);
-        var originalName = await T04Data.AccountNameAsync(_db.App(), foreignId);
+        var originalName = await AuditData.AccountNameAsync(_db.App(), foreignId);
         var probe = new ForeignWriteProbe(foreignId, companyB, remove);
         await using var host = new CrmHost(_db.App(), services => services.AddSingleton<IStartupFilter>(probe));
         using var sql = new SqlCommandRecorder(context => context is not null && probe.Contexts.Contains(context));
@@ -127,11 +127,11 @@ public sealed class CompanyScopeGuardTests
         using var response = await client.SendAsync(HttpMethod.Post, ForeignWriteProbe.Path, company: companyA);
 
         Assert.True(probe.Reached, "the probe endpoint was not reached (authorization or antiforgery refused the request)");
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.NotFound);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.NotFound);
         Assert.DoesNotContain(foreignId.ToString("D"), problem.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.Empty(sql.Commands);
-        Assert.Equal(originalName, await T04Data.AccountNameAsync(_db.App(), foreignId));
-        var denial = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.ScopeViolationAction, user.Id));
+        Assert.Equal(originalName, await AuditData.AccountNameAsync(_db.App(), foreignId));
+        var denial = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.ScopeViolationAction, user.Id));
         Assert.Equal(AuditOutcomes.Denied, denial.Outcome);
         Assert.Equal(companyA, denial.CompanyId);
     }
@@ -146,7 +146,7 @@ public sealed class CompanyScopeGuardTests
         var company = await TestData.CompanyAsync(_db.App());
         var principal = await TestData.UserAsync(_db.App());
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var (context, id, count) = AddCompanyOwned(scope.ServiceProvider, module, company, principal);
         using var sql = new SqlCommandRecorder(c => ReferenceEquals(c, context));
 
@@ -166,7 +166,7 @@ public sealed class CompanyScopeGuardTests
         var company = await TestData.CompanyAsync(_db.App());
         var principal = await TestData.UserAsync(_db.App());
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var (context, id, count) = AddCompanyOwned(scope.ServiceProvider, module, company, principal);
         using var sql = new SqlCommandRecorder(c => ReferenceEquals(c, context));
 
@@ -204,7 +204,7 @@ public sealed class CompanyScopeGuardTests
         var ct = TestContext.Current.CancellationToken;
         var (account, connection, record) = await SeedOneOfEachAsync(await TestData.CompanyAsync(_db.App()));
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var services = scope.ServiceProvider;
 
         Assert.Empty(await services.GetRequiredService<CrmDbContext>().Accounts.Where(a => a.Id == account).ToListAsync(ct));
@@ -221,7 +221,7 @@ public sealed class CompanyScopeGuardTests
         var a = await SeedOneOfEachAsync(companyA);
         var b = await SeedOneOfEachAsync(companyB);
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyA);
+        using var scope = AuditData.Scope(host, companyA);
         var services = scope.ServiceProvider;
 
         var accounts = await services.GetRequiredService<CrmDbContext>().Accounts
@@ -245,7 +245,7 @@ public sealed class CompanyScopeGuardTests
         var reader = await AuthData.RoleAsync(_db.App(), "crm.accounts.read");
         var user = await AuthData.UserAsync(_db.App(), (companyA, reader), (companyB, reader));
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var core = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
 
         Assert.Equal(2, await core.Memberships.CountAsync(m => m.UserId == user.Id, ct));
@@ -258,7 +258,7 @@ public sealed class CompanyScopeGuardTests
         return (
             await TestData.AccountAsync(_db.App(), company),
             await TestData.ConnectionAsync(_db.App(), company),
-            await T04Data.IdempotencyRecordAsync(_db.App(), company, principal));
+            await AuditData.IdempotencyRecordAsync(_db.App(), company, principal));
     }
 
     /// <summary>Adds one new company-owned entity of the module to its host-resolved context (not saved).</summary>
@@ -281,8 +281,8 @@ public sealed class CompanyScopeGuardTests
                         Operation = "t04.test",
                         Key = "key-" + Guid.CreateVersion7().ToString("N"),
                         RequestFingerprint = new byte[32],
-                        CreatedAt = T04Data.SyntheticNow,
-                        ExpiresAt = T04Data.SyntheticNow.AddDays(1),
+                        CreatedAt = AuditData.SyntheticNow,
+                        ExpiresAt = AuditData.SyntheticNow.AddDays(1),
                     };
                     core.IdempotencyRecords.Add(record);
                     return (core, record.Id, id => CountAsync("SELECT count(*) FROM core.idempotency_records WHERE id = @id", id));
@@ -291,7 +291,7 @@ public sealed class CompanyScopeGuardTests
             case "crm":
                 {
                     var crm = services.GetRequiredService<CrmDbContext>();
-                    var account = T04Data.NewAccount(company);
+                    var account = AuditData.NewAccount(company);
                     crm.Accounts.Add(account);
                     return (crm, account.Id, id => CountAsync("SELECT count(*) FROM crm.accounts WHERE id = @id", id));
                 }
@@ -307,8 +307,8 @@ public sealed class CompanyScopeGuardTests
                         AdapterProfile = "mock-v1",
                         DisplayName = "Mock ERP (T04)",
                         IsEnabled = true,
-                        CreatedAt = T04Data.SyntheticNow,
-                        UpdatedAt = T04Data.SyntheticNow,
+                        CreatedAt = AuditData.SyntheticNow,
+                        UpdatedAt = AuditData.SyntheticNow,
                     };
                     connect.Connections.Add(connection);
                     return (connect, connection.Id, id => CountAsync("SELECT count(*) FROM connect.connections WHERE id = @id", id));

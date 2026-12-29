@@ -23,58 +23,58 @@ public sealed class AccountDisconnectTests
     public async Task DisconnectDuringTheHandlerStillCommits()
     {
         var gate = new DisconnectGate(handlerObservesToken: false);
-        await using var s = await T05.SalesRepAsync(_db, gate.Install);
+        await using var s = await AccountsApi.SalesRepAsync(_db, gate.Install);
         var session = s.Client.ExportSession();
-        var body = T05.Body().With("city", "Rabat");
-        var key = T05.NewKey();
+        var body = AccountsApi.Body().With("city", "Rabat");
+        var key = AccountsApi.NewKey();
 
         await DisconnectAsync(s, gate, body, key, TestContext.Current.CancellationToken);
 
-        var record = Assert.Single(await T05.IdempotencyRowsAsync(_db.Admin(), key));
+        var record = Assert.Single(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key));
         Assert.Equal(201, record.Status);
-        var account = Assert.Single(await T05.AccountsInAsync(_db.App(), s.Company));
+        var account = Assert.Single(await AccountsApi.AccountsInAsync(_db.App(), s.Company));
 
         using var retryClient = s.Host.NewClient();
         retryClient.ImportSession(session);
-        using var retry = await T05.CreateAsync(retryClient, s.Company, body, key);
+        using var retry = await AccountsApi.CreateAsync(retryClient, s.Company, body, key);
 
-        var created = await T05.AssertCreatedAsync(retry);
+        var created = await AccountsApi.AssertCreatedAsync(retry);
         using var json = created.Body;
         Assert.Equal(record.Body, created.Text);
         Assert.Equal(account.Id, created.Id);
         Assert.Equal("Rabat", json.RootElement.GetProperty("city").GetString());
-        Assert.Equal(T05Contract.Account(account.Id), retry.Headers.Location?.OriginalString);
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        Assert.Equal(AccountsContract.Account(account.Id), retry.Headers.Location?.OriginalString);
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Single(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-20 T05 M-1 a handler cancelled by the disconnect rolls everything back and releases its key")]
     public async Task CancelledHandlerRollsBack()
     {
         var gate = new DisconnectGate(handlerObservesToken: true);
-        await using var s = await T05.SalesRepAsync(_db, gate.Install);
+        await using var s = await AccountsApi.SalesRepAsync(_db, gate.Install);
         var session = s.Client.ExportSession();
-        var body = T05.Body();
-        var key = T05.NewKey();
+        var body = AccountsApi.Body();
+        var key = AccountsApi.NewKey();
 
         await DisconnectAsync(s, gate, body, key, TestContext.Current.CancellationToken);
 
-        Assert.Empty(await T05.IdempotencyRowsAsync(_db.Admin(), key));
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Empty(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        Assert.Empty(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Empty(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
 
         using var retryClient = s.Host.NewClient();
         retryClient.ImportSession(session);
-        using var retry = await T05.CreateAsync(retryClient, s.Company, body, key);
+        using var retry = await AccountsApi.CreateAsync(retryClient, s.Company, body, key);
 
-        (await T05.AssertCreatedAsync(retry)).Body.Dispose();
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
+        (await AccountsApi.AssertCreatedAsync(retry)).Body.Dispose();
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     /// <summary>Sends the create, drops the client while the handler is held, and waits for the end of the request on the server.</summary>
-    private static async Task DisconnectAsync(T05Session s, DisconnectGate gate, object body, string key, CancellationToken cancellationToken)
+    private static async Task DisconnectAsync(ApiSession s, DisconnectGate gate, object body, string key, CancellationToken cancellationToken)
     {
-        var pending = T05.CreateAsync(s.Client, s.Company, body, key);
+        var pending = AccountsApi.CreateAsync(s.Client, s.Company, body, key);
         await gate.Reached.WaitAsync(cancellationToken);
         s.Client.Dispose();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
@@ -136,7 +136,7 @@ public sealed class AccountDisconnectTests
             public async Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
             {
                 await _inner.AppendAsync(entry, cancellationToken);
-                if (entry.Action == T05Contract.CreatedAction && Interlocked.Exchange(ref _gate._used, 1) == 0)
+                if (entry.Action == AccountsContract.CreatedAction && Interlocked.Exchange(ref _gate._used, 1) == 0)
                 {
                     _held = true;
                     await _gate.HoldAsync(cancellationToken);

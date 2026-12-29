@@ -275,7 +275,7 @@ internal sealed class ManualClock : TimeProvider
 
 /// <summary>
 /// Fault injection around the audit port of the runtime tests. Rows are written by the real T04 audit writer on the caller's
-/// transaction: through the production Connect audit port (<see cref="T06bContract.AuditPortType"/>) once it exists, until
+/// transaction: through the production Connect audit port (<see cref="ConnectContract.AuditPortType"/>) once it exists, until
 /// then through a minimal test adapter with the same mapping. Can be told to fail on the n-th call to prove page atomicity.
 /// </summary>
 internal sealed class RecordingAuditPort : IConnectAuditPort
@@ -285,7 +285,7 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
 
     public RecordingAuditPort(IAuditWriter writer)
     {
-        var production = T06bContract.CreateAuditPort(writer);
+        var production = ConnectContract.CreateAuditPort(writer);
         UsesProductionPort = production is not null;
         _port = production ?? new StandInAuditPort(writer);
     }
@@ -343,7 +343,7 @@ internal sealed class RecordingAuditPort : IConnectAuditPort
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    /// <summary>Used only until <see cref="T06bContract.AuditPortType"/> exists.</summary>
+    /// <summary>Used only until <see cref="ConnectContract.AuditPortType"/> exists.</summary>
     private sealed class StandInAuditPort : IConnectAuditPort
     {
         private readonly IAuditWriter _writer;

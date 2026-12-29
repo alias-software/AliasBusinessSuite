@@ -35,32 +35,32 @@ public sealed class SyncCompanyScopeTests
     [Fact(DisplayName = "AT-M1-16 F-10 in scope A a run requested for company B finds no connection, calls no ERP and writes nothing in B")]
     public async Task RunnerInScopeACannotSyncB()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var companyB = await TestData.CompanyAsync(_db.App());
         var connectionB = await s.ConnectionAsync(companyId: companyB);
-        using var scope = T04Data.Scope(s.Host, s.Company);
-        var runner = T06b.Service<SyncRunner>(scope);
+        using var scope = AuditData.Scope(s.Host, s.Company);
+        var runner = ConnectApi.Service<SyncRunner>(scope);
 
-        var result = await runner.RunAsync(T06b.Request(companyB, connectionB), TestContext.Current.CancellationToken);
+        var result = await runner.RunAsync(ConnectApi.Request(companyB, connectionB), TestContext.Current.CancellationToken);
 
         Assert.IsType<SyncConnectionNotFound>(result);
         await AssertNothingInAsync(s, companyB, connectionB);
 
         // Positive control: the same request in scope B runs.
-        using var scopeB = T04Data.Scope(s.Host, companyB);
-        var control = await T06b.Service<SyncRunner>(scopeB).RunAsync(T06b.Request(companyB, connectionB), TestContext.Current.CancellationToken);
+        using var scopeB = AuditData.Scope(s.Host, companyB);
+        var control = await ConnectApi.Service<SyncRunner>(scopeB).RunAsync(ConnectApi.Request(companyB, connectionB), TestContext.Current.CancellationToken);
         Assert.Equal("succeeded", Assert.IsType<SyncRunFinished>(control).Run.Status);
     }
 
     [Fact(DisplayName = "AT-M1-16 F-10 without a company scope a run finds no connection and writes nothing (fail closed)")]
     public async Task RunnerWithoutScopeFindsNothing()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
-        using var scope = T04Data.Scope(s.Host, null);
-        var runner = T06b.Service<SyncRunner>(scope);
+        using var scope = AuditData.Scope(s.Host, null);
+        var runner = ConnectApi.Service<SyncRunner>(scope);
 
-        var result = await runner.RunAsync(T06b.Request(s.Company, connection), TestContext.Current.CancellationToken);
+        var result = await runner.RunAsync(ConnectApi.Request(s.Company, connection), TestContext.Current.CancellationToken);
 
         Assert.IsType<SyncConnectionNotFound>(result);
         await AssertNothingInAsync(s, s.Company, connection);
@@ -69,10 +69,10 @@ public sealed class SyncCompanyScopeTests
     [Fact(DisplayName = "AT-M1-16 F-10 every module context used by a run and its CRM port carries the scope of company A")]
     public async Task EveryContextOfARunIsScoped()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
-        using var scope = T04Data.Scope(s.Host, s.Company);
-        var runner = T06b.Service<SyncRunner>(scope);
+        using var scope = AuditData.Scope(s.Host, s.Company);
+        var runner = ConnectApi.Service<SyncRunner>(scope);
         var used = new ConcurrentBag<(Type Context, Guid? Company)>();
         var marker = new object();
         using var recorder = new SqlCommandRecorder(context =>
@@ -86,7 +86,7 @@ public sealed class SyncCompanyScopeTests
         });
 
         Flow.Value = marker;
-        var result = await runner.RunAsync(T06b.Request(s.Company, connection), TestContext.Current.CancellationToken);
+        var result = await runner.RunAsync(ConnectApi.Request(s.Company, connection), TestContext.Current.CancellationToken);
         Flow.Value = null;
 
         Assert.Equal("succeeded", Assert.IsType<SyncRunFinished>(result).Run.Status);
@@ -100,7 +100,7 @@ public sealed class SyncCompanyScopeTests
     [InlineData(false)]
     public async Task PortRefusesAForeignCreate(bool scoped)
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var companyB = await TestData.CompanyAsync(_db.App());
         var connectionB = await s.ConnectionAsync(companyId: companyB);
 
@@ -116,7 +116,7 @@ public sealed class SyncCompanyScopeTests
     [Fact(DisplayName = "AT-M1-16 F-10 the CRM port in scope A does not see a linked account of company B, whatever company the request names")]
     public async Task PortDoesNotSeeAForeignLinkedAccount()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var companyB = await TestData.CompanyAsync(_db.App());
         var connectionB = await s.ConnectionAsync(companyId: companyB);
         var accountB = await TestData.AccountAsync(_db.App(), companyB, "B-1");
@@ -129,11 +129,11 @@ public sealed class SyncCompanyScopeTests
             Assert.Equal("linked-account-missing", result.RejectionReason);
         }
 
-        Assert.Equal("Client test", await T04Data.AccountNameAsync(_db.App(), accountB));
+        Assert.Equal("Client test", await AuditData.AccountNameAsync(_db.App(), accountB));
 
         // Positive control: scope B updates it.
         Assert.Equal(AccountUpsertOutcome.Updated, (await UpsertAsync(s, companyB, Upsert(companyB, connectionB, accountB))).Outcome);
-        Assert.Equal("Client F-10", await T04Data.AccountNameAsync(_db.App(), accountB));
+        Assert.Equal("Client F-10", await AuditData.AccountNameAsync(_db.App(), accountB));
     }
 
     private static AccountUpsertRequest Upsert(Guid company, Guid connection, Guid? linkedAccount) =>
@@ -146,11 +146,11 @@ public sealed class SyncCompanyScopeTests
             new[] { new AccountFieldValue(AccountField.Name, "Client F-10", FieldOwner.Erp) });
 
     /// <summary>Calls the host's port in a scope of <paramref name="scopeCompany"/>, in a transaction committed on success.</summary>
-    private async Task<AccountUpsertResult> UpsertAsync(T06bSession s, Guid? scopeCompany, AccountUpsertRequest request)
+    private async Task<AccountUpsertResult> UpsertAsync(ConnectSession s, Guid? scopeCompany, AccountUpsertRequest request)
     {
         var ct = TestContext.Current.CancellationToken;
-        using var scope = T04Data.Scope(s.Host, scopeCompany);
-        var port = T06b.Service<IAccountUpsertPort>(scope);
+        using var scope = AuditData.Scope(s.Host, scopeCompany);
+        var port = ConnectApi.Service<IAccountUpsertPort>(scope);
         await using var connection = new NpgsqlConnection(_db.App());
         await connection.OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -159,13 +159,13 @@ public sealed class SyncCompanyScopeTests
         return result;
     }
 
-    private async Task AssertNothingInAsync(T06bSession s, Guid company, Guid connection)
+    private async Task AssertNothingInAsync(ConnectSession s, Guid company, Guid connection)
     {
         Assert.Empty(await s.RunsAsync(connection));
         Assert.Equal(0, s.Erp.CallCount);
         Assert.Equal(0L, await Sql.ScalarAsync<long>(_db.App(), "SELECT count(*) FROM crm.accounts WHERE company_id = @c", ("c", company)));
         Assert.Equal(0L, await Sql.ScalarAsync<long>(
             _db.App(), "SELECT count(*) FROM connect.external_links WHERE company_id = @c", ("c", company)));
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), "crm.account.created", companyId: company));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), "crm.account.created", companyId: company));
     }
 }

@@ -153,7 +153,7 @@ public sealed class WebAppStartTests
 
         await output;
         Assert.Equal(1, process.ExitCode);
-        Assert.Contains(T09aContract.PathKey, await error, StringComparison.Ordinal);
+        Assert.Contains(WebContract.PathKey, await error, StringComparison.Ordinal);
         Assert.DoesNotContain(_db.Passwords.App, await output + await error, StringComparison.Ordinal);
     }
 
@@ -161,7 +161,7 @@ public sealed class WebAppStartTests
     {
         var exception = Assert.Throws<OptionsValidationException>(() => Validate(path));
 
-        Assert.Contains(T09aContract.PathKey, exception.Message, StringComparison.Ordinal);
+        Assert.Contains(WebContract.PathKey, exception.Message, StringComparison.Ordinal);
         Assert.Contains(reason, exception.Message, StringComparison.Ordinal);
     }
 
@@ -169,7 +169,7 @@ public sealed class WebAppStartTests
     private static void Validate(string path)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateEmptyApplicationBuilder(null);
-        builder.Configuration[T09aContract.PathKey] = path;
+        builder.Configuration[WebContract.PathKey] = path;
         builder.Services.AddAliasWebApp();
         using var host = builder.Build();
         host.Services.GetRequiredService<IStartupValidator>().Validate();

@@ -43,10 +43,10 @@ public sealed class LoginBodyHandlingTests
             using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password })));
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json; charset=bogus");
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             Assert.Empty(ApiClient.SetCookieHeaders(response));
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.UnsupportedMediaType);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.UnsupportedMediaType);
         }
     }
 
@@ -62,10 +62,10 @@ public sealed class LoginBodyHandlingTests
             var json = JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password, padding = new string('a', 9 * 1024) });
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             Assert.Empty(ApiClient.SetCookieHeaders(response));
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.LoginInvalid);
         }
     }
 
@@ -82,10 +82,10 @@ public sealed class LoginBodyHandlingTests
             using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password })));
             content.Headers.TryAddWithoutValidation("Content-Type", contentType);
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             Assert.Empty(ApiClient.SetCookieHeaders(response));
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.UnsupportedMediaType);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.UnsupportedMediaType);
         }
     }
 
@@ -103,7 +103,7 @@ public sealed class LoginBodyHandlingTests
             using var content = new ByteArrayContent(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { userName = user.UserName, password = user.Password })));
             content.Headers.TryAddWithoutValidation("Content-Type", contentType);
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
             Assert.NotEmpty(ApiClient.SetCookieHeaders(response));
@@ -121,7 +121,7 @@ public sealed class LoginBodyHandlingTests
             using var content = new ByteArrayContent([0xEF, 0xBB, 0xBF, .. json]);
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         }
@@ -130,7 +130,7 @@ public sealed class LoginBodyHandlingTests
     [Fact(DisplayName = "AT-M1-01 login with a chunked body over 8 KB and no Content-Length is rejected with 400 validation-failed and sets no cookie")]
     public async Task OversizedBodyWithoutContentLengthIsRejected()
     {
-        var seen = new RequestShapeCapture(T03Contract.Login);
+        var seen = new RequestShapeCapture(AuthContract.Login);
         var (host, user) = await HostWithUserAsync(services => services.AddSingleton<IStartupFilter>(seen));
         await using (host)
         {
@@ -140,7 +140,7 @@ public sealed class LoginBodyHandlingTests
             // A non-seekable stream: the client cannot compute a length and sends the body chunked.
             using var content = new StreamContent(new NonSeekableStream(Encoding.UTF8.GetBytes(json)));
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T03Contract.Login, UriKind.Relative)) { Content = content };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(AuthContract.Login, UriKind.Relative)) { Content = content };
             request.Headers.TransferEncodingChunked = true;
 
             using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
@@ -148,7 +148,7 @@ public sealed class LoginBodyHandlingTests
             Assert.True(seen.Captured, "the login request did not reach the host");
             Assert.Null(seen.ContentLength);
             Assert.Empty(ApiClient.SetCookieHeaders(response));
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.LoginInvalid);
             Assert.DoesNotContain("required", problem.RootElement.GetProperty("title").GetString(), StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -179,7 +179,7 @@ public sealed class LoginBodyHandlingTests
             using var content = new ByteArrayContent(body);
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
 
-            using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+            using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
             if (kind == "control")
             {
@@ -189,7 +189,7 @@ public sealed class LoginBodyHandlingTests
             }
 
             Assert.Empty(ApiClient.SetCookieHeaders(response));
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.LoginInvalid);
         }
     }
 
@@ -199,7 +199,7 @@ public sealed class LoginBodyHandlingTests
     [InlineData(8193, false)]
     public async Task ChunkedBodyLimitIsInclusive(int size, bool accepted)
     {
-        var seen = new RequestShapeCapture(T03Contract.Login);
+        var seen = new RequestShapeCapture(AuthContract.Login);
         var (host, user) = await HostWithUserAsync(services => services.AddSingleton<IStartupFilter>(seen));
         await using (host)
         {
@@ -209,7 +209,7 @@ public sealed class LoginBodyHandlingTests
             Assert.Equal(size, json.Length);
             using var content = new StreamContent(new NonSeekableStream(json));
             content.Headers.TryAddWithoutValidation("Content-Type", "application/json");
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T03Contract.Login, UriKind.Relative)) { Content = content };
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(AuthContract.Login, UriKind.Relative)) { Content = content };
             request.Headers.TransferEncodingChunked = true;
 
             using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
@@ -224,7 +224,7 @@ public sealed class LoginBodyHandlingTests
             else
             {
                 Assert.Empty(ApiClient.SetCookieHeaders(response));
-                using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginInvalid);
+                using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.LoginInvalid);
             }
         }
     }
@@ -246,9 +246,9 @@ public sealed class LoginBodyHandlingTests
         var result = await LoginHandlerAsync(scope.ServiceProvider, http);
 
         var problem = Assert.IsType<ProblemHttpResult>(result);
-        Assert.Equal(T03Contract.Problems.LoginInvalid.Status, problem.StatusCode);
-        Assert.Equal(T03Contract.Problems.LoginInvalid.Type, problem.ProblemDetails.Type);
-        Assert.Equal(T03Contract.Problems.LoginInvalid.MessageKey, problem.ProblemDetails.Extensions["messageKey"]);
+        Assert.Equal(AuthContract.Problems.LoginInvalid.Status, problem.StatusCode);
+        Assert.Equal(AuthContract.Problems.LoginInvalid.Type, problem.ProblemDetails.Type);
+        Assert.Equal(AuthContract.Problems.LoginInvalid.MessageKey, problem.ProblemDetails.Extensions["messageKey"]);
         Assert.False(http.Response.Headers.ContainsKey(HeaderNames.SetCookie));
     }
 

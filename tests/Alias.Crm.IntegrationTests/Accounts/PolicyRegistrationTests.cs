@@ -108,13 +108,13 @@ public sealed class PolicyRegistrationTests
 
         var mapped = EndpointAuthorizationTests.ApiEndpoints(host.Services).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
 
-        Assert.All(T05Contract.T05Endpoints, endpoint => Assert.Contains(endpoint, mapped));
+        Assert.All(AccountsContract.Endpoints, endpoint => Assert.Contains(endpoint, mapped));
     }
 
     [Theory(DisplayName = "AT-M1-02 architecture the accounts endpoints require their permission policy")]
-    [InlineData("POST " + T05Contract.Accounts, T05Contract.CreatePermission)]
-    [InlineData("GET " + T05Contract.Accounts, T05Contract.ReadPermission)]
-    [InlineData("GET " + T05Contract.AccountTemplate, T05Contract.ReadPermission)]
+    [InlineData("POST " + AccountsContract.Accounts, AccountsContract.CreatePermission)]
+    [InlineData("GET " + AccountsContract.Accounts, AccountsContract.ReadPermission)]
+    [InlineData("GET " + AccountsContract.AccountTemplate, AccountsContract.ReadPermission)]
     public async Task AccountsEndpointsRequireTheirPolicy(string endpoint, string permission)
     {
         await using var host = new CrmHost(_db.App());
@@ -149,7 +149,7 @@ public sealed class PolicyRegistrationTests
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseTestServer();
-        builder.Configuration[T03Contract.AppConnectionStringKey] = _db.App();
+        builder.Configuration[AuthContract.AppConnectionStringKey] = _db.App();
         builder.Services.AddAliasWebSecurity("alias-crm", permissions);
         var app = builder.Build();
         app.UseAliasWebSecurity();

@@ -62,7 +62,7 @@ public sealed class AccountCodeLocaleTests
 
         // The same through the API of a host on this database.
         var company = await TestData.CompanyAsync(app);
-        var user = await AuthData.UserAsync(app, (company, await T05.SalesRepRoleAsync(app)));
+        var user = await AuthData.UserAsync(app, (company, await AccountsApi.SalesRepRoleAsync(app)));
 
         // Test data only: AuthData upper-cases the login with the database locale, Identity with the invariant culture.
         await Sql.ExecAsync(
@@ -74,11 +74,11 @@ public sealed class AccountCodeLocaleTests
         await client.StartSessionAsync(user);
         foreach (var (first, second) in new[] { ("CLI-1", "cli-1"), ("\u00C91", "e\u03011") })
         {
-            using var created = await T05.CreateAsync(client, company, T05.Body().With("code", first));
-            (await T05.AssertCreatedAsync(created)).Body.Dispose();
+            using var created = await AccountsApi.CreateAsync(client, company, AccountsApi.Body().With("code", first));
+            (await AccountsApi.AssertCreatedAsync(created)).Body.Dispose();
 
-            using var duplicate = await T05.CreateAsync(client, company, T05.Body().With("code", second));
-            using var problem = await Api.AssertProblemAsync(duplicate, T05Contract.Problems.DuplicateCode);
+            using var duplicate = await AccountsApi.CreateAsync(client, company, AccountsApi.Body().With("code", second));
+            using var problem = await Api.AssertProblemAsync(duplicate, AccountsContract.Problems.DuplicateCode);
         }
     }
 

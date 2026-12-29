@@ -36,21 +36,21 @@ public sealed class SearchNormalisationTests
     [Fact(DisplayName = "AT-M1-05 D-40 a search of 100 letters is accepted in its longest decomposed form, and refused beyond it")]
     public async Task LimitCountsTheNfcForm()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        var name = new string('\u1F82', T05Contract.SearchMax);
-        await T05.SeedAccountAsync(_db.App(), s.Company, name);
-        var typed = T05.Repeat(Decomposed, T05Contract.SearchMax);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        var name = new string('\u1F82', AccountsContract.SearchMax);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, name);
+        var typed = AccountsApi.Repeat(Decomposed, AccountsContract.SearchMax);
 
-        using var accepted = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed));
-        using var refused = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed + "a"));
+        using var accepted = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed));
+        using var refused = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(typed + "a"));
 
         using (var json = await Api.AssertOkJsonAsync(accepted))
         {
             Assert.Equal(name, Assert.Single(json.RootElement.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
         }
 
-        using var problem = await T05.AssertValidationAsync(
+        using var problem = await AccountsApi.AssertValidationAsync(
             refused,
-            new FieldError("search", T05Contract.FieldKeys.MaxLength, T05Contract.Params.Max, T05Contract.SearchMax));
+            new FieldError("search", AccountsContract.FieldKeys.MaxLength, AccountsContract.Params.Max, AccountsContract.SearchMax));
     }
 }

@@ -38,24 +38,24 @@ public sealed class AccountCodeCaseTests
     [InlineData("\u00DF-\uFF21", "\u00DF-\uFF21")]
     public async Task CodeIsKeptAsTyped(string sent, string expected)
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", sent));
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", sent));
 
-        var (json, id, _) = await T05.AssertCreatedAsync(response);
+        var (json, id, _) = await AccountsApi.AssertCreatedAsync(response);
         using (json)
         {
             Assert.Equal(expected, json.RootElement.GetProperty("code").GetString());
         }
 
-        Assert.Equal(expected, (await T05.AccountAsync(_db.App(), id))!.Code);
-        using (var read = await T05.GetAsync(s.Client, s.Company, id))
+        Assert.Equal(expected, (await AccountsApi.AccountAsync(_db.App(), id))!.Code);
+        using (var read = await AccountsApi.GetAsync(s.Client, s.Company, id))
         using (var readJson = await Api.AssertOkJsonAsync(read))
         {
             Assert.Equal(expected, readJson.RootElement.GetProperty("code").GetString());
         }
 
-        var audit = Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        var audit = Assert.Single(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
         using var changes = JsonDocument.Parse(audit.Changes!);
         Assert.Equal(expected, changes.RootElement.GetProperty("code").GetProperty("after").GetString());
     }
@@ -65,26 +65,26 @@ public sealed class AccountCodeCaseTests
     public async Task SameCodeIgnoringCaseIs409(string label, string first, string second)
     {
         Assert.NotNull(label);
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         const string FirstName = "Compte premier synth\u00E9tique";
         Guid firstId;
-        using (var created = await T05.CreateAsync(s.Client, s.Company, T05.Body(FirstName).With("code", first)))
+        using (var created = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body(FirstName).With("code", first)))
         {
-            var (json, id, _) = await T05.AssertCreatedAsync(created);
+            var (json, id, _) = await AccountsApi.AssertCreatedAsync(created);
             json.Dispose();
             firstId = id;
         }
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", second));
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", second));
 
-        using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.DuplicateCode);
-        T05.AssertErrorList(problem.RootElement, new FieldError("code", T05Contract.FieldKeys.CodeDuplicate));
+        using var problem = await Api.AssertProblemAsync(response, AccountsContract.Problems.DuplicateCode);
+        AccountsApi.AssertErrorList(problem.RootElement, new FieldError("code", AccountsContract.FieldKeys.CodeDuplicate));
         var text = problem.RootElement.GetRawText();
         Assert.DoesNotContain(firstId.ToString("D"), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Compte premier", text, StringComparison.Ordinal);
-        var only = Assert.Single(await T05.AccountsInAsync(_db.App(), s.Company));
+        var only = Assert.Single(await AccountsApi.AccountsInAsync(_db.App(), s.Company));
         Assert.Equal(firstId, only.Id);
-        Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        Assert.Single(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
     }
 
     [Theory(DisplayName = "AT-M1-10 D-40 the database itself refuses the same code in another case or normalisation (23505)")]
@@ -115,13 +115,13 @@ public sealed class AccountCodeCaseTests
     public async Task DifferentCodesAreBothCreated(string label, string first, string second)
     {
         Assert.NotNull(label);
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var one = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", first));
-        using var two = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", second));
+        using var one = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", first));
+        using var two = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", second));
 
-        (await T05.AssertCreatedAsync(one)).Body.Dispose();
-        (await T05.AssertCreatedAsync(two)).Body.Dispose();
+        (await AccountsApi.AssertCreatedAsync(one)).Body.Dispose();
+        (await AccountsApi.AssertCreatedAsync(two)).Body.Dispose();
         Assert.False(await AccountCodeCases.DatabaseRefusesAsync(_db.App(), first, second), label + ": refused by the database");
     }
 
@@ -135,18 +135,18 @@ public sealed class AccountCodeCaseTests
             Assert.True(
                 sameCode == await AccountCodeCases.DatabaseRefusesAsync(_db.App(), stored, sent),
                 label + ": the database " + (sameCode ? "stored both codes" : "refused two different codes"));
-            await using var s = await T05.SalesRepAsync(_db);
-            await T05.SeedAccountAsync(_db.App(), s.Company, "Compte existant", stored);
+            await using var s = await AccountsApi.SalesRepAsync(_db);
+            await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Compte existant", stored);
 
-            using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", sent));
+            using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", sent));
 
             if (sameCode)
             {
-                using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.DuplicateCode);
+                using var problem = await Api.AssertProblemAsync(response, AccountsContract.Problems.DuplicateCode);
             }
             else
             {
-                (await T05.AssertCreatedAsync(response)).Body.Dispose();
+                (await AccountsApi.AssertCreatedAsync(response)).Body.Dispose();
             }
         }
     }
@@ -155,51 +155,51 @@ public sealed class AccountCodeCaseTests
     public async Task ServerCultureDoesNotMatter()
     {
         var filter = new CultureFilter("tr-TR");
-        await using var s = await T05.SalesRepAsync(_db, services => services.AddSingleton<IStartupFilter>(filter));
+        await using var s = await AccountsApi.SalesRepAsync(_db, services => services.AddSingleton<IStartupFilter>(filter));
 
-        using (var first = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "IiCLI-1")))
+        using (var first = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "IiCLI-1")))
         {
-            var (json, _, _) = await T05.AssertCreatedAsync(first);
+            var (json, _, _) = await AccountsApi.AssertCreatedAsync(first);
             using (json)
             {
                 Assert.Equal("IiCLI-1", json.RootElement.GetProperty("code").GetString());
             }
         }
 
-        using var second = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "iIcli-1"));
+        using var second = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "iIcli-1"));
 
         Assert.True(filter.Requests > 0, "the culture was never set");
-        using var problem = await Api.AssertProblemAsync(second, T05Contract.Problems.DuplicateCode);
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
+        using var problem = await Api.AssertProblemAsync(second, AccountsContract.Problems.DuplicateCode);
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Fact(DisplayName = "AT-M1-10 D-40 the same code in another case is allowed in another company, and a 409 does not reveal that company")]
     public async Task OtherCompanyIsIndependent()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         var other = await TestData.CompanyAsync(_db.App());
-        var foreign = await T05.SeedAccountAsync(_db.App(), other, "Compte \u00E9tranger", "Partage-1");
+        var foreign = await AccountsApi.SeedAccountAsync(_db.App(), other, "Compte \u00E9tranger", "Partage-1");
 
-        using (var created = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "PARTAGE-1")))
+        using (var created = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "PARTAGE-1")))
         {
-            (await T05.AssertCreatedAsync(created)).Body.Dispose();
+            (await AccountsApi.AssertCreatedAsync(created)).Body.Dispose();
         }
 
-        using var duplicate = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "partage-1"));
+        using var duplicate = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "partage-1"));
 
-        using var problem = await Api.AssertProblemAsync(duplicate, T05Contract.Problems.DuplicateCode);
+        using var problem = await Api.AssertProblemAsync(duplicate, AccountsContract.Problems.DuplicateCode);
         var text = problem.RootElement.GetRawText();
         Assert.DoesNotContain(foreign.ToString("D"), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(other.ToString("D"), text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Partage-1", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), other));
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), other));
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-10 D-40 a create waits for an uncommitted account with the code in another case, then answers 409, never a 500")]
     public async Task UncommittedOtherCaseDecides()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         await using var other = new NpgsqlConnection(_db.App());
         await other.OpenAsync(TestContext.Current.CancellationToken);
         await using var transaction = await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
@@ -217,7 +217,7 @@ public sealed class AccountCodeCaseTests
         }
 
         // The application cannot see the uncommitted row: only the database can decide.
-        var pending = T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "wait-1"), T05.NewKey());
+        var pending = AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "wait-1"), AccountsApi.NewKey());
         while (!pending.IsCompleted
             && await Sql.ScalarAsync<long>(
                 _db.Admin(),
@@ -230,33 +230,33 @@ public sealed class AccountCodeCaseTests
         await transaction.CommitAsync(TestContext.Current.CancellationToken);
         using var response = await pending;
 
-        using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.DuplicateCode);
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Empty(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        using var problem = await Api.AssertProblemAsync(response, AccountsContract.Problems.DuplicateCode);
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Empty(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-10 D-40 eight concurrent creates of one code in different cases give one 201 and seven 409")]
     public async Task ConcurrentCasesGiveOne201()
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         var codes = new[]
         {
             "RACE-\u00C9", "race-\u00E9", "Race-\u00C9", "rACE-\u00E9", "RACE-E\u0301", "race-e\u0301", "RaCe-\u00E9", "raCE-\u00C9"
         };
         var clients = codes.Select(_ => s.Host.NewClient()).ToList();
         clients.ForEach(c => c.ImportSession(s.Client));
-        var responses = await Task.WhenAll(clients.Select((c, i) => T05.CreateAsync(c, s.Company, T05.Body().With("code", codes[i]), T05.NewKey())));
+        var responses = await Task.WhenAll(clients.Select((c, i) => AccountsApi.CreateAsync(c, s.Company, AccountsApi.Body().With("code", codes[i]), AccountsApi.NewKey())));
         try
         {
             Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
             foreach (var conflict in responses.Where(r => r.StatusCode != HttpStatusCode.Created))
             {
-                using var problem = await Api.AssertProblemAsync(conflict, T05Contract.Problems.DuplicateCode);
+                using var problem = await Api.AssertProblemAsync(conflict, AccountsContract.Problems.DuplicateCode);
             }
 
-            Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
-            Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+            Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+            Assert.Single(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
         }
         finally
         {
@@ -277,28 +277,28 @@ public sealed class AccountCodeCaseTests
     public async Task LongestCodesAreAccepted(string label, string unit, int count, string stored)
     {
         Assert.NotNull(label);
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", T05.Repeat(unit, count)));
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", AccountsApi.Repeat(unit, count)));
 
-        var (json, _, _) = await T05.AssertCreatedAsync(response);
+        var (json, _, _) = await AccountsApi.AssertCreatedAsync(response);
         using (json)
         {
-            Assert.Equal(T05.Repeat(stored, count), json.RootElement.GetProperty("code").GetString());
+            Assert.Equal(AccountsApi.Repeat(stored, count), json.RootElement.GetProperty("code").GetString());
         }
     }
 
     [Fact(DisplayName = "AT-M1-04 D-40 a code that NFC makes longer than 30 is a max_length 400, never a 500")]
     public async Task CodeTooLongAfterNfcIs400()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", T05.Repeat("\u0958", 16)));
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", AccountsApi.Repeat("\u0958", 16)));
 
-        using var problem = await T05.AssertValidationAsync(
+        using var problem = await AccountsApi.AssertValidationAsync(
             response,
-            new FieldError("code", T05Contract.FieldKeys.MaxLength, T05Contract.Params.Max, T05Contract.CodeMax));
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
+            new FieldError("code", AccountsContract.FieldKeys.MaxLength, AccountsContract.Params.Max, AccountsContract.CodeMax));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Theory(DisplayName = "AT-M1-20 D-40 the same key with a body that differs only by the code's case or normalisation is still another request (422)")]
@@ -306,44 +306,44 @@ public sealed class AccountCodeCaseTests
     [InlineData("\u00C9-1", "E\u0301-1")]
     public async Task IdempotencyStaysCaseSensitive(string first, string second)
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        var key = T05.NewKey();
-        var body = T05.Body("Compte idempotent").With("code", first);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        var key = AccountsApi.NewKey();
+        var body = AccountsApi.Body("Compte idempotent").With("code", first);
         string firstText;
-        using (var created = await T05.CreateAsync(s.Client, s.Company, body, key))
+        using (var created = await AccountsApi.CreateAsync(s.Client, s.Company, body, key))
         {
-            var (json, _, text) = await T05.AssertCreatedAsync(created);
+            var (json, _, text) = await AccountsApi.AssertCreatedAsync(created);
             json.Dispose();
             firstText = text;
         }
 
-        using (var other = await T05.CreateAsync(s.Client, s.Company, T05.Body("Compte idempotent").With("code", second), key))
+        using (var other = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body("Compte idempotent").With("code", second), key))
         {
-            using var problem = await Api.AssertProblemAsync(other, T05Contract.Problems.IdempotencyKeyReused);
+            using var problem = await Api.AssertProblemAsync(other, AccountsContract.Problems.IdempotencyKeyReused);
         }
 
-        using var replay = await T05.CreateAsync(s.Client, s.Company, body, key);
-        var (replayed, _, replayText) = await T05.AssertCreatedAsync(replay);
+        using var replay = await AccountsApi.CreateAsync(s.Client, s.Company, body, key);
+        var (replayed, _, replayText) = await AccountsApi.AssertCreatedAsync(replay);
         replayed.Dispose();
         Assert.Equal(firstText, replayText);
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Fact(DisplayName = "AT-M1-20 D-40 a 409 for the code in another case releases the key")]
     public async Task ConflictReleasesTheKey()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Compte existant", "PRIS-1");
-        var key = T05.NewKey();
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Compte existant", "PRIS-1");
+        var key = AccountsApi.NewKey();
 
-        using (var duplicate = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "pris-1"), key))
+        using (var duplicate = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "pris-1"), key))
         {
-            using var problem = await Api.AssertProblemAsync(duplicate, T05Contract.Problems.DuplicateCode);
+            using var problem = await Api.AssertProblemAsync(duplicate, AccountsContract.Problems.DuplicateCode);
         }
 
-        Assert.Empty(await T05.IdempotencyRowsAsync(_db.Admin(), key));
-        using var valid = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "libre-1"), key);
-        (await T05.AssertCreatedAsync(valid)).Body.Dispose();
+        Assert.Empty(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key));
+        using var valid = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "libre-1"), key);
+        (await AccountsApi.AssertCreatedAsync(valid)).Body.Dispose();
     }
 
     [Theory(DisplayName = "AT-M1-05 D-40 the search finds a code whatever the case of the code or of the search")]
@@ -353,15 +353,15 @@ public sealed class AccountCodeCaseTests
     [InlineData("SrchE\u0301-1", "srch\u00E9")]
     public async Task SearchFindsTheCode(string code, string search)
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        using (var created = await T05.CreateAsync(s.Client, s.Company, T05.Body("Compte cherch\u00E9").With("code", code)))
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        using (var created = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body("Compte cherch\u00E9").With("code", code)))
         {
-            (await T05.AssertCreatedAsync(created)).Body.Dispose();
+            (await AccountsApi.AssertCreatedAsync(created)).Body.Dispose();
         }
 
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Autre compte", "AUTRE-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Autre compte", "AUTRE-1");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
 
         using var json = await Api.AssertOkJsonAsync(response);
         var item = Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
@@ -371,13 +371,13 @@ public sealed class AccountCodeCaseTests
     [Fact(DisplayName = "AT-M1-05 D-40 a decomposed search finds a code stored in NFC, and names in either form")]
     public async Task DecomposedSearchFindsTheCode()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "A code", "\u00C9T-1");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "B \u00E9t\u00E9");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "C e\u0301te\u0301"); // names are stored as typed
-        await T05.SeedAccountAsync(_db.App(), s.Company, "D ete", "ET-1");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "A code", "\u00C9T-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "B \u00E9t\u00E9");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "C e\u0301te\u0301"); // names are stored as typed
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "D ete", "ET-1");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString("e\u0301t"));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString("e\u0301t"));
 
         using var json = await Api.AssertOkJsonAsync(response);
         var names = json.RootElement.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString());

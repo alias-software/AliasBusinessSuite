@@ -36,10 +36,10 @@ public sealed class AuditReadApiTests
         var endpoints = EndpointAuthorizationTests.ApiEndpoints(host.Services);
         var mapped = endpoints.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
 
-        Assert.All(T04Contract.T04Endpoints, endpoint => Assert.Contains(endpoint, mapped));
-        var auditEvents = Assert.Single(endpoints, e => e.Key == "GET " + T04Contract.AuditEvents);
+        Assert.All(AuditContract.Endpoints, endpoint => Assert.Contains(endpoint, mapped));
+        var auditEvents = Assert.Single(endpoints, e => e.Key == "GET " + AuditContract.AuditEvents);
         var policies = auditEvents.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToList();
-        Assert.Contains(T04Contract.AuditReadPermission, policies);
+        Assert.Contains(AuditContract.AuditReadPermission, policies);
     }
 
     [Fact(DisplayName = "AT-M1-18 the audit API returns only the active company's events for the same objectId (no other company, no tenant-level events)")]
@@ -47,13 +47,13 @@ public sealed class AuditReadApiTests
     {
         var companyA = await TestData.CompanyAsync(_db.App());
         var companyB = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (companyA, auditor), (companyB, auditor));
         var objectId = "t04-iso-" + Guid.CreateVersion7().ToString("N");
-        var a1 = await T04Data.AuditEventAsync(_db.App(), companyA, objectId, Future.AddMinutes(1));
-        var a2 = await T04Data.AuditEventAsync(_db.App(), companyA, objectId, Future.AddMinutes(2));
-        var b1 = await T04Data.AuditEventAsync(_db.App(), companyB, objectId, Future.AddMinutes(3));
-        var tenant = await T04Data.AuditEventAsync(_db.App(), null, objectId, Future.AddMinutes(4));
+        var a1 = await AuditData.AuditEventAsync(_db.App(), companyA, objectId, Future.AddMinutes(1));
+        var a2 = await AuditData.AuditEventAsync(_db.App(), companyA, objectId, Future.AddMinutes(2));
+        var b1 = await AuditData.AuditEventAsync(_db.App(), companyB, objectId, Future.AddMinutes(3));
+        var tenant = await AuditData.AuditEventAsync(_db.App(), null, objectId, Future.AddMinutes(4));
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
@@ -66,24 +66,24 @@ public sealed class AuditReadApiTests
         Assert.Equal(new[] { b1 }, inB.Where(id => id == a1 || id == a2 || id == b1 || id == tenant));
         Assert.DoesNotContain(b1, allA);
         Assert.DoesNotContain(tenant, allA);
-        var companies = await T04Data.CompaniesOfAsync(_db.Admin(), inA.Concat(allA).Distinct().ToList());
+        var companies = await AuditData.CompaniesOfAsync(_db.Admin(), inA.Concat(allA).Distinct().ToList());
         Assert.All(companies.Values, c => Assert.Equal(companyA, c));
-        Assert.All(await T04Data.CompaniesOfAsync(_db.Admin(), inB), c => Assert.Equal(companyB, c.Value));
+        Assert.All(await AuditData.CompaniesOfAsync(_db.Admin(), inB), c => Assert.Equal(companyB, c.Value));
     }
 
     [Fact(DisplayName = "AT-M1-18 audit API response shape: exact item fields without clientIp, changes as a JSON object, UTC occurredAt, order occurred_at desc then id desc, pagination")]
     public async Task ResponseShapeOrderAndPagination()
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         var objectId = "t04-shape-" + Guid.CreateVersion7().ToString("N");
-        var first = await T04Data.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(1));
+        var first = await AuditData.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(1));
         var tieIds = new[] { Guid.CreateVersion7(), Guid.CreateVersion7() }
             .OrderByDescending(id => id.ToString("N"), StringComparer.Ordinal)
             .ToArray();
-        await T04Data.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(2), tieIds[1]);
-        await T04Data.AuditEventAsync(
+        await AuditData.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(2), tieIds[1]);
+        await AuditData.AuditEventAsync(
             _db.App(),
             company,
             objectId,
@@ -91,7 +91,7 @@ public sealed class AuditReadApiTests
             tieIds[0],
             changesJson: """{"name":{"before":"Atlas","after":"Atlas Démo"}}""",
             clientIp: "10.96.1.0");
-        var last = await T04Data.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(3));
+        var last = await AuditData.AuditEventAsync(_db.App(), company, objectId, Future.AddSeconds(3));
         var expectedOrder = new[] { last, tieIds[0], tieIds[1], first };
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
@@ -109,7 +109,7 @@ public sealed class AuditReadApiTests
         Assert.Equal(expectedOrder, items.Select(Id).Where(expectedOrder.Contains));
         foreach (var item in items)
         {
-            Assert.Equal(T04Contract.AuditItemFields.Order(StringComparer.Ordinal), item.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(AuditContract.AuditItemFields.Order(StringComparer.Ordinal), item.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
             Assert.True(item.GetProperty("changes").ValueKind is JsonValueKind.Object or JsonValueKind.Null, "changes is neither an object nor null");
             var occurredAt = DateTimeOffset.Parse(item.GetProperty("occurredAt").GetString()!, CultureInfo.InvariantCulture);
             Assert.Equal(TimeSpan.Zero, occurredAt.Offset);
@@ -117,7 +117,7 @@ public sealed class AuditReadApiTests
 
         var withChanges = items.Single(i => Id(i) == tieIds[0]);
         Assert.Equal("Atlas Démo", withChanges.GetProperty("changes").GetProperty("name").GetProperty("after").GetString());
-        Assert.Equal(T04Data.SeededAction, withChanges.GetProperty("action").GetString());
+        Assert.Equal(AuditData.SeededAction, withChanges.GetProperty("action").GetString());
         Assert.Equal(objectId, withChanges.GetProperty("objectId").GetString());
         Assert.Equal("success", withChanges.GetProperty("outcome").GetString());
         Assert.Equal(JsonValueKind.Null, withChanges.GetProperty("actorId").ValueKind);
@@ -143,13 +143,13 @@ public sealed class AuditReadApiTests
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
 
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: company);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: company);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
-        var denial = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuthorizationDeniedAction, user.Id, company));
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Forbidden);
+        var denial = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuthorizationDeniedAction, user.Id, company));
         Assert.Equal(AuditOutcomes.Denied, denial.Outcome);
-        Assert.Equal(T04Contract.AuditReadPermission, denial.ObjectId);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id));
+        Assert.Equal(AuditContract.AuditReadPermission, denial.ObjectId);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id));
     }
 
     [Fact(DisplayName = "AT-M1-18 a user with core.audit.read in B but not in A gets 403 with active company A and 200 with active company B")]
@@ -158,39 +158,39 @@ public sealed class AuditReadApiTests
         var companyA = await TestData.CompanyAsync(_db.App());
         var companyB = await TestData.CompanyAsync(_db.App());
         var reader = await AuthData.RoleAsync(_db.App(), "crm.accounts.read");
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (companyA, reader), (companyB, auditor));
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
 
-        using (var inA = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: companyA))
+        using (var inA = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: companyA))
         {
-            using var problem = await Api.AssertProblemAsync(inA, T03Contract.Problems.Forbidden);
+            using var problem = await Api.AssertProblemAsync(inA, AuthContract.Problems.Forbidden);
         }
 
-        using (var inB = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: companyB))
+        using (var inB = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: companyB))
         {
             using var ok = await Api.AssertOkJsonAsync(inB);
         }
 
-        var denial = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuthorizationDeniedAction, user.Id, companyA));
-        Assert.Equal(T04Contract.AuditReadPermission, denial.ObjectId);
+        var denial = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuthorizationDeniedAction, user.Id, companyA));
+        Assert.Equal(AuditContract.AuditReadPermission, denial.ObjectId);
     }
 
     [Fact(DisplayName = "AT-M1-18 without an active company the audit API returns 403")]
     public async Task WithoutActiveCompanyIs403()
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
 
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Forbidden);
 
         // Positive control: the same user reads with the header.
         using var ok = await GetOkAsync(client, company, string.Empty);
@@ -203,16 +203,16 @@ public sealed class AuditReadApiTests
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
 
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: company);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: company);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Unauthenticated);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Unauthenticated);
     }
 
     [Fact(DisplayName = "AT-M1-18 each audit read writes one core.audit.read success row with the objectId filter as object")]
     public async Task EachReadIsAudited()
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         var objectId = "t04-read-" + Guid.CreateVersion7().ToString("N");
         await using var host = new CrmHost(_db.App());
@@ -221,17 +221,17 @@ public sealed class AuditReadApiTests
 
         using (var first = await GetOkAsync(client, company, $"?objectId={objectId}"))
         {
-            Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id, company, objectId));
+            Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id, company, objectId));
         }
 
         using (var second = await GetOkAsync(client, company, $"?objectId={objectId}"))
         {
-            Assert.Equal(2, (await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id, company, objectId)).Count);
+            Assert.Equal(2, (await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id, company, objectId)).Count);
         }
 
         using (var unfiltered = await GetOkAsync(client, company, string.Empty))
         {
-            var rows = await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id, company);
+            var rows = await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id, company);
             Assert.Equal(3, rows.Count);
             Assert.Single(rows, r => r.ObjectId is null);
             Assert.All(rows, r => Assert.Equal(AuditOutcomes.Success, r.Outcome));
@@ -246,7 +246,7 @@ public sealed class AuditReadApiTests
         const int poolSize = 14;
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
 
         // Pooled, and Npgsql does not reset session state on return, so a session-level SET would survive in the pool.
@@ -273,7 +273,7 @@ public sealed class AuditReadApiTests
 
         using (var read = await GetOkAsync(client, company, "?pageSize=1"))
         {
-            Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id, company));
+            Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id, company));
         }
 
         // The pool was full before the read, so the read used one of these connections; the same ones are all checked.
@@ -292,15 +292,15 @@ public sealed class AuditReadApiTests
         await using (host)
         using (client)
         {
-            using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + "?pageSize=" + pageSize, company: company);
+            using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + "?pageSize=" + pageSize, company: company);
 
-            using var problem = await Api.AssertProblemAsync(response, T04Contract.Problems.PageSizeInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuditContract.Problems.PageSizeInvalid);
         }
     }
 
     [Theory(DisplayName = "AT-M1-18 pageSize 1 and 100 are accepted and echoed")]
-    [InlineData(T04Contract.PageSizeMin)]
-    [InlineData(T04Contract.PageSizeMax)]
+    [InlineData(AuditContract.PageSizeMin)]
+    [InlineData(AuditContract.PageSizeMax)]
     public async Task PageSizeBoundsAreAccepted(int pageSize)
     {
         var (host, client, company) = await AuditorAsync();
@@ -321,9 +321,9 @@ public sealed class AuditReadApiTests
         await using (host)
         using (client)
         {
-            using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + "?page=0", company: company);
+            using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + "?page=0", company: company);
 
-            using var problem = await Api.AssertProblemAsync(response, T04Contract.Problems.PageInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuditContract.Problems.PageInvalid);
         }
     }
 
@@ -336,15 +336,15 @@ public sealed class AuditReadApiTests
         {
             using var atLimit = await client.SendAsync(
                 HttpMethod.Get,
-                T04Contract.AuditEvents + "?objectId=" + new string('o', T04Contract.ObjectIdMax),
+                AuditContract.AuditEvents + "?objectId=" + new string('o', AuditContract.ObjectIdMax),
                 company: company);
             using var overLimit = await client.SendAsync(
                 HttpMethod.Get,
-                T04Contract.AuditEvents + "?objectId=" + new string('o', T04Contract.ObjectIdMax + 1),
+                AuditContract.AuditEvents + "?objectId=" + new string('o', AuditContract.ObjectIdMax + 1),
                 company: company);
 
             using var ok = await Api.AssertOkJsonAsync(atLimit);
-            using var problem = await Api.AssertProblemAsync(overLimit, T04Contract.Problems.ObjectIdInvalid);
+            using var problem = await Api.AssertProblemAsync(overLimit, AuditContract.Problems.ObjectIdInvalid);
         }
     }
 
@@ -355,7 +355,7 @@ public sealed class AuditReadApiTests
         await using (host)
         using (client)
         {
-            using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + "?pageSize=abc", company: company);
+            using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + "?pageSize=abc", company: company);
 
             using var problem = await Api.AssertProblemAsync(response, HttpStatusCode.BadRequest);
         }
@@ -364,7 +364,7 @@ public sealed class AuditReadApiTests
     private async Task<(CrmHost Host, ApiClient Client, Guid Company)> AuditorAsync()
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         var host = new CrmHost(_db.App());
         var client = host.NewClient();
@@ -374,7 +374,7 @@ public sealed class AuditReadApiTests
 
     private static async Task<JsonDocument> GetOkAsync(ApiClient client, Guid company, string query)
     {
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + query, company: company);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + query, company: company);
         return await Api.AssertOkJsonAsync(response);
     }
 

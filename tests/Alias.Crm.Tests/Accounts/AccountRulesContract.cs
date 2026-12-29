@@ -18,7 +18,7 @@ public sealed record RulesInput(
 public sealed record RulesViolation(string Field, string Rule, int? Limit);
 
 /// <summary>
-/// T05 contract of the shared account rules (T05 brief item 2; <c>tests/Alias.Crm.IntegrationTests/Auth/T05Contract.cs</c>),
+/// T05 contract of the shared account rules (T05 brief item 2; <c>tests/Alias.Crm.IntegrationTests/Auth/AccountsContract.cs</c>),
 /// called by reflection so that the tests compile before the backend adds the types (QA may not edit <c>src/</c>). Expected
 /// production surface, in <c>Alias.Crm</c>:
 /// <code>

@@ -106,7 +106,7 @@ public sealed class SessionRevocationTests
         await AssertSignedInAsync(adminClient);
         Assert.Equal(
             1,
-            await AuthData.AuditCountAsync(_db.Admin(), admin.Id, company, "success", victim.Id.ToString("D"), T03Contract.RevokeSessionsAuditAction));
+            await AuthData.AuditCountAsync(_db.Admin(), admin.Id, company, "success", victim.Id.ToString("D"), AuthContract.RevokeSessionsAuditAction));
 
         // Idempotent: repeating the revocation is accepted; the victim can sign in again afterwards.
         using (var again = await adminClient.RevokeSessionsAsync(victim.Id, company))
@@ -139,7 +139,7 @@ public sealed class SessionRevocationTests
 
         using (var denied = await client.RevokeSessionsAsync(target.Id, company))
         {
-            using var problem = await Api.AssertProblemAsync(denied, T03Contract.Problems.Forbidden);
+            using var problem = await Api.AssertProblemAsync(denied, AuthContract.Problems.Forbidden);
         }
 
         // Still signed in (same cookie, no re-login); /auth/me reflects the database, not the cookie.
@@ -167,7 +167,7 @@ public sealed class SessionRevocationTests
 
         using (var denied = await client.MeAsync(companyB))
         {
-            using var problem = await Api.AssertProblemAsync(denied, T03Contract.Problems.CompanyDenied);
+            using var problem = await Api.AssertProblemAsync(denied, AuthContract.Problems.CompanyDenied);
         }
 
         using var stillMemberOfA = await client.MeAsync(companyA);
@@ -191,6 +191,6 @@ public sealed class SessionRevocationTests
     private static async Task AssertRejectedAsync(ApiClient client)
     {
         using var me = await client.MeAsync();
-        using var problem = await Api.AssertProblemAsync(me, T03Contract.Problems.Unauthenticated);
+        using var problem = await Api.AssertProblemAsync(me, AuthContract.Problems.Unauthenticated);
     }
 }

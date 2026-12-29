@@ -32,11 +32,11 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// after <c>CompanyContext.Activate</c> in a test scope). Rejections throw
 /// <c>Alias.Core.Companies.CompanyScopeViolationException</c> from <c>SaveChanges</c> before any command is sent; this
 /// includes a modified <c>CompanyId</c> on a tracked entity (the guard must see it before EF's own key check). The HTTP
-/// answer is <see cref="T03Contract.Problems.NotFound"/> plus one denial row <see cref="ScopeViolationAction"/> (actor =
+/// answer is <see cref="AuthContract.Problems.NotFound"/> plus one denial row <see cref="ScopeViolationAction"/> (actor =
 /// user, company = active company). Query filters: no scope → no rows; scope A → A's rows only, on every
 /// <c>ICompanyOwned</c> entity except <see cref="QueryFilterAllowList"/>.</item>
 /// <item><b>Audit read API</b> <see cref="AuditEvents"/>: policy <see cref="AuditReadPermission"/> in the active company
-/// (otherwise 403 <see cref="T03Contract.Problems.Forbidden"/> + one <c>core.authorization.denied</c> row with
+/// (otherwise 403 <see cref="AuthContract.Problems.Forbidden"/> + one <c>core.authorization.denied</c> row with
 /// <c>object_id</c> = the missing permission); query <c>objectId</c> (optional, ≤ <see cref="ObjectIdMax"/> chars),
 /// <c>page</c> (≥ 1, default 1), <c>pageSize</c> (<see cref="PageSizeMin"/>–<see cref="PageSizeMax"/>; default
 /// <see cref="DefaultPageSize"/>, echoed). Response 200 <c>{ items, page, pageSize, totalCount }</c>, each item exactly
@@ -53,19 +53,19 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <see cref="Settings"/>.</item>
 /// <item><b>T03 follow-ups</b>: R3-1 the host refuses to start when <c>alias_app</c> has <c>SET</c> or <c>ALTER SYSTEM</c>
 /// on parameter <c>session_replication_role</c> (message names the parameter); R3-2 a login body with invalid UTF-8 or an
-/// unpaired surrogate escape inside a string → <see cref="T03Contract.Problems.LoginInvalid"/>; R3-3
+/// unpaired surrogate escape inside a string → <see cref="AuthContract.Problems.LoginInvalid"/>; R3-3
 /// <c>LoginRequest.ToString()</c> never contains the password; N-2 a chunked login body of exactly 8192 bytes is read as a
-/// body, 8193 bytes → <see cref="T03Contract.Problems.LoginInvalid"/>.</item>
+/// body, 8193 bytes → <see cref="AuthContract.Problems.LoginInvalid"/>.</item>
 /// </list>
 /// </summary>
-internal static class T04Contract
+internal static class AuditContract
 {
     public const string AuditEvents = "/api/v1/core/audit-events";
 
     public const string AuditReadPermission = "core.audit.read";
 
     /// <summary>Endpoints T04 must map (AT-M1-02 also covers them through the "every endpoint" tests once mapped).</summary>
-    public static IReadOnlyList<string> T04Endpoints { get; } = new[] { "GET " + AuditEvents };
+    public static IReadOnlyList<string> Endpoints { get; } = new[] { "GET " + AuditEvents };
 
     public const string AuditReadAction = "core.audit.read";
 
@@ -135,16 +135,16 @@ internal static class T04Contract
         public const string MaxPartitionsPerActor = "Alias:Audit:DenialFloodControl:MaxPartitionsPerActor";
     }
 
-    /// <summary>Problem types added by T04 (same shape as <see cref="T03Contract.Problems"/>).</summary>
+    /// <summary>Problem types added by T04 (same shape as <see cref="AuthContract.Problems"/>).</summary>
     public static class Problems
     {
         /// <summary>400 <c>pageSize</c> below 1 or above 100 (a non-numeric value is a 400 problem too; its type is not pinned).</summary>
-        public static readonly T03Contract.ProblemType PageSizeInvalid = new(400, "validation-failed", "validation.page_size");
+        public static readonly AuthContract.ProblemType PageSizeInvalid = new(400, "validation-failed", "validation.page_size");
 
         /// <summary>400 <c>page</c> below 1.</summary>
-        public static readonly T03Contract.ProblemType PageInvalid = new(400, "validation-failed", "validation.page");
+        public static readonly AuthContract.ProblemType PageInvalid = new(400, "validation-failed", "validation.page");
 
         /// <summary>400 <c>objectId</c> longer than 100 characters.</summary>
-        public static readonly T03Contract.ProblemType ObjectIdInvalid = new(400, "validation-failed", "validation.object_id");
+        public static readonly AuthContract.ProblemType ObjectIdInvalid = new(400, "validation-failed", "validation.object_id");
     }
 }

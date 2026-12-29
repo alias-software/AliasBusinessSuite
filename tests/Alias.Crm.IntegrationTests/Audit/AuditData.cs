@@ -36,7 +36,7 @@ internal sealed record AuditRow(
     string? Changes);
 
 /// <summary>Audit rows and synthetic T04 data. SQL text is always a literal; values are parameters.</summary>
-internal static class T04Data
+internal static class AuditData
 {
     /// <summary>Action of audit events seeded directly by the tests (never written by the product).</summary>
     public const string SeededAction = "t04.test.seeded";
@@ -252,7 +252,7 @@ internal static class IpClient
         IReadOnlyDictionary<string, string>? headers = null)
     {
         ArgumentNullException.ThrowIfNull(http);
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T03Contract.Login, UriKind.Relative))
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(AuthContract.Login, UriKind.Relative))
         {
             Content = new StringContent(JsonSerializer.Serialize(new { userName, password }), Encoding.UTF8, "application/json"),
         };
@@ -416,8 +416,8 @@ internal sealed class ForeignWriteProbe : IStartupFilter
         Reached = true;
         var db = http.RequestServices.GetRequiredService<CrmDbContext>();
         Contexts.Add(db);
-        var foreign = T04Data.NewAccount(_targetCompanyId, _targetAccountId, "Modifié par une autre société");
-        T04Data.ApplyStubWrite(db, foreign, _write);
+        var foreign = AuditData.NewAccount(_targetCompanyId, _targetAccountId, "Modifié par une autre société");
+        AuditData.ApplyStubWrite(db, foreign, _write);
         await db.SaveChangesAsync(http.RequestAborted);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }

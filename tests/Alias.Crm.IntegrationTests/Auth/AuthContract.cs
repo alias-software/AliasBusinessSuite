@@ -54,7 +54,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// or password.</item>
 /// </list>
 /// </summary>
-internal static class T03Contract
+internal static class AuthContract
 {
     public const string Login = "/api/v1/auth/login";
 
@@ -82,7 +82,7 @@ internal static class T03Contract
     public static IReadOnlyList<string> AnonymousAllowList { get; } = new[] { "POST " + Login };
 
     /// <summary>Endpoints T03 must map (so that AT-M1-02 cannot pass vacuously).</summary>
-    public static IReadOnlyList<string> T03Endpoints { get; } = new[]
+    public static IReadOnlyList<string> Endpoints { get; } = new[]
     {
         "POST " + Login,
         "POST " + Logout,

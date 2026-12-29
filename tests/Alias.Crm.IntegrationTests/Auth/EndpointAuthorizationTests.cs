@@ -35,14 +35,14 @@ public sealed partial class EndpointAuthorizationTests
 
         var mapped = ApiEndpoints(host.Services).Select(e => e.Key).ToHashSet(StringComparer.Ordinal);
 
-        Assert.All(T03Contract.T03Endpoints, endpoint => Assert.Contains(endpoint, mapped));
+        Assert.All(AuthContract.Endpoints, endpoint => Assert.Contains(endpoint, mapped));
     }
 
     [Fact(DisplayName = "AT-M1-02 every api v1 endpoint except login returns 401 problem details without a session")]
     public async Task EveryApiEndpointExceptLoginReturns401WithoutSession()
     {
         await using var host = new CrmHost(_db.App());
-        var endpoints = ApiEndpoints(host.Services).Where(e => !T03Contract.AnonymousAllowList.Contains(e.Key)).ToList();
+        var endpoints = ApiEndpoints(host.Services).Where(e => !AuthContract.AnonymousAllowList.Contains(e.Key)).ToList();
         Assert.NotEmpty(endpoints);
         var company = await TestData.CompanyAsync(_db.App());
 
@@ -60,7 +60,7 @@ public sealed partial class EndpointAuthorizationTests
                 company: company,
                 antiforgeryToken: "not-a-token");
             var contentType = response.Content.Headers.ContentType?.MediaType;
-            if (response.StatusCode != HttpStatusCode.Unauthorized || contentType != T03Contract.ProblemJson)
+            if (response.StatusCode != HttpStatusCode.Unauthorized || contentType != AuthContract.ProblemJson)
             {
                 failures.Add($"{endpoint.Key} -> {(int)response.StatusCode} {contentType}");
             }
@@ -78,7 +78,7 @@ public sealed partial class EndpointAuthorizationTests
         using var response = await client.LoginAsync("nobody@demo.alias.example", "Not-the-password-1");
 
         // Reached the login handler (generic failure), not the authorization layer or antiforgery.
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.LoginFailed);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.LoginFailed);
     }
 
     [Fact(DisplayName = "AT-M1-02 architecture every api v1 endpoint has an authorization policy or an allow-listed anonymous marker")]
@@ -91,7 +91,7 @@ public sealed partial class EndpointAuthorizationTests
         Assert.Empty(AuthorizationViolations(endpoints));
 
         // The allow-list is not stale: each entry is mapped and anonymous.
-        foreach (var allowed in T03Contract.AnonymousAllowList)
+        foreach (var allowed in AuthContract.AnonymousAllowList)
         {
             var endpoint = Assert.Single(endpoints, e => e.Key == allowed);
             Assert.NotNull(endpoint.Endpoint.Metadata.GetMetadata<IAllowAnonymous>());
@@ -102,13 +102,13 @@ public sealed partial class EndpointAuthorizationTests
     public async Task RevokeSessionsRequiresUsersManagePolicy()
     {
         await using var host = new CrmHost(_db.App());
-        var revoke = Assert.Single(ApiEndpoints(host.Services), e => e.Key == "POST " + T03Contract.RevokeSessionsTemplate);
+        var revoke = Assert.Single(ApiEndpoints(host.Services), e => e.Key == "POST " + AuthContract.RevokeSessionsTemplate);
 
         var policies = revoke.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy).ToList();
 
-        Assert.Contains(T03Contract.UsersManagePolicy, policies);
+        Assert.Contains(AuthContract.UsersManagePolicy, policies);
         var provider = host.Services.GetRequiredService<IAuthorizationPolicyProvider>();
-        Assert.NotNull(await provider.GetPolicyAsync(T03Contract.UsersManagePolicy));
+        Assert.NotNull(await provider.GetPolicyAsync(AuthContract.UsersManagePolicy));
     }
 
     [Fact(DisplayName = "AT-M1-02 architecture the fallback policy is set and denies anonymous users")]
@@ -184,7 +184,7 @@ public sealed partial class EndpointAuthorizationTests
             }
             else if (anonymous)
             {
-                if (!T03Contract.AnonymousAllowList.Contains(endpoint.Key))
+                if (!AuthContract.AnonymousAllowList.Contains(endpoint.Key))
                 {
                     violations.Add($"{endpoint.Key}: anonymous but not in the allow-list");
                 }

@@ -56,7 +56,7 @@ public sealed class SecurityHeaderTests
         await client.LoginOkAsync(await AuthData.UserAsync(_db.App(), (company, await AuthData.RoleAsync(_db.App(), "crm.accounts.read"))));
 
         using var me = await client.MeAsync();
-        using var error = await client.SendAsync(HttpMethod.Get, T03Contract.Antiforgery);
+        using var error = await client.SendAsync(HttpMethod.Get, AuthContract.Antiforgery);
 
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         Assert.Equal(HttpStatusCode.InternalServerError, error.StatusCode);
@@ -78,11 +78,11 @@ public sealed class SecurityHeaderTests
 
         using var notModified = await client.SendAsync(HttpMethod.Get, Asset, headers: Condition("If-None-Match", Values(first, "ETag")));
         using var failed = await client.SendAsync(HttpMethod.Get, Asset, headers: Condition("If-Match", "\"x\""));
-        var limited = await client.SendAsync(HttpMethod.Post, T03Contract.Login, new { });
+        var limited = await client.SendAsync(HttpMethod.Post, AuthContract.Login, new { });
         for (var attempt = 1; attempt <= 30 && limited.StatusCode != HttpStatusCode.TooManyRequests; attempt++)
         {
             limited.Dispose();
-            limited = await client.SendAsync(HttpMethod.Post, T03Contract.Login, new { });
+            limited = await client.SendAsync(HttpMethod.Post, AuthContract.Login, new { });
         }
 
         using (limited)
@@ -121,7 +121,7 @@ public sealed class SecurityHeaderTests
 
     private static void AssertHeaders(HttpResponseMessage response, bool page)
     {
-        Assert.Equal(page ? T09aContract.PageCsp : T09aContract.DefaultCsp, Values(response, "Content-Security-Policy"));
+        Assert.Equal(page ? WebContract.PageCsp : WebContract.DefaultCsp, Values(response, "Content-Security-Policy"));
         Assert.Equal("nosniff", Values(response, "X-Content-Type-Options"));
         Assert.Equal("no-referrer", Values(response, "Referrer-Policy"));
         Assert.Equal("same-origin", Values(response, "Cross-Origin-Opener-Policy"));

@@ -21,62 +21,62 @@ public sealed class AccountReadTests
     [Fact(DisplayName = "AT-M1-05 get by id in A returns the account; the list in A returns only A's accounts")]
     public async Task GetAndListReturnOnlyCompanyRows()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         var other = await TestData.CompanyAsync(_db.App());
-        var mine = await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Un", "A-1");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
-        await T05.SeedAccountAsync(_db.App(), other, "Autre Société", "A-1");
+        var mine = await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Un", "A-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
+        await AccountsApi.SeedAccountAsync(_db.App(), other, "Autre Société", "A-1");
 
-        using (var get = await T05.GetAsync(s.Client, s.Company, mine))
+        using (var get = await AccountsApi.GetAsync(s.Client, s.Company, mine))
         using (var json = await Api.AssertOkJsonAsync(get))
         {
-            T05.AssertExactProperties(json.RootElement, T05Contract.AccountFields);
+            AccountsApi.AssertExactProperties(json.RootElement, AccountsContract.AccountFields);
             Assert.Equal(mine, json.RootElement.GetProperty("id").GetGuid());
             Assert.Equal("Atlas Un", json.RootElement.GetProperty("name").GetString());
             Assert.Equal("A-1", json.RootElement.GetProperty("code").GetString());
         }
 
-        using var list = await T05.ListAsync(s.Client, s.Company);
+        using var list = await AccountsApi.ListAsync(s.Client, s.Company);
         using var page = await Api.AssertOkJsonAsync(list);
-        T05.AssertExactProperties(page.RootElement, T05Contract.ListFields);
+        AccountsApi.AssertExactProperties(page.RootElement, AccountsContract.ListFields);
         Assert.Equal(2, page.RootElement.GetProperty("totalCount").GetInt32());
         var names = Names(page);
         Assert.Equal("Atlas Deux|Atlas Un", string.Join("|", names));
-        Assert.All(page.RootElement.GetProperty("items").EnumerateArray(), item => T05.AssertExactProperties(item, T05Contract.AccountFields));
+        Assert.All(page.RootElement.GetProperty("items").EnumerateArray(), item => AccountsApi.AssertExactProperties(item, AccountsContract.AccountFields));
     }
 
     [Fact(DisplayName = "AT-M1-05 the list defaults to page 1 and pageSize 25, echoed, with the true totalCount")]
     public async Task ListDefaults()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        for (var i = 0; i < T05Contract.DefaultPageSize + 1; i++)
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        for (var i = 0; i < AccountsContract.DefaultPageSize + 1; i++)
         {
-            await T05.SeedAccountAsync(_db.App(), s.Company, "Compte " + i.ToString("D3", System.Globalization.CultureInfo.InvariantCulture));
+            await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Compte " + i.ToString("D3", System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        using var first = await T05.ListAsync(s.Client, s.Company);
+        using var first = await AccountsApi.ListAsync(s.Client, s.Company);
         using var firstJson = await Api.AssertOkJsonAsync(first);
         Assert.Equal(1, firstJson.RootElement.GetProperty("page").GetInt32());
-        Assert.Equal(T05Contract.DefaultPageSize, firstJson.RootElement.GetProperty("pageSize").GetInt32());
-        Assert.Equal(T05Contract.DefaultPageSize + 1, firstJson.RootElement.GetProperty("totalCount").GetInt32());
-        Assert.Equal(T05Contract.DefaultPageSize, firstJson.RootElement.GetProperty("items").GetArrayLength());
+        Assert.Equal(AccountsContract.DefaultPageSize, firstJson.RootElement.GetProperty("pageSize").GetInt32());
+        Assert.Equal(AccountsContract.DefaultPageSize + 1, firstJson.RootElement.GetProperty("totalCount").GetInt32());
+        Assert.Equal(AccountsContract.DefaultPageSize, firstJson.RootElement.GetProperty("items").GetArrayLength());
 
-        using var second = await T05.ListAsync(s.Client, s.Company, "?page=2");
+        using var second = await AccountsApi.ListAsync(s.Client, s.Company, "?page=2");
         using var secondJson = await Api.AssertOkJsonAsync(second);
         Assert.Equal(2, secondJson.RootElement.GetProperty("page").GetInt32());
         Assert.Equal("Compte 025", string.Join("|", Names(secondJson)));
     }
 
     [Theory(DisplayName = "AT-M1-05 pageSize 1 and 100 are accepted and echoed")]
-    [InlineData(T05Contract.PageSizeMin)]
-    [InlineData(T05Contract.PageSizeMax)]
+    [InlineData(AccountsContract.PageSizeMin)]
+    [InlineData(AccountsContract.PageSizeMax)]
     public async Task PageSizeBoundsAreAccepted(int pageSize)
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?pageSize=" + pageSize.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?pageSize=" + pageSize.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(pageSize, json.RootElement.GetProperty("pageSize").GetInt32());
@@ -86,26 +86,26 @@ public sealed class AccountReadTests
     [Fact(DisplayName = "AT-M1-05 pageSize 101 returns 400 and page 0 returns 400")]
     public async Task PaginationLimitsAreEnforced()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using (var tooBig = await T05.ListAsync(s.Client, s.Company, "?pageSize=101"))
+        using (var tooBig = await AccountsApi.ListAsync(s.Client, s.Company, "?pageSize=101"))
         {
-            using var problem = await T05.AssertValidationAsync(tooBig, new FieldError("pageSize", T05Contract.FieldKeys.PageSize));
+            using var problem = await AccountsApi.AssertValidationAsync(tooBig, new FieldError("pageSize", AccountsContract.FieldKeys.PageSize));
         }
 
-        using var zero = await T05.ListAsync(s.Client, s.Company, "?page=0");
-        using var zeroProblem = await T05.AssertValidationAsync(zero, new FieldError("page", T05Contract.FieldKeys.Page));
+        using var zero = await AccountsApi.ListAsync(s.Client, s.Company, "?page=0");
+        using var zeroProblem = await AccountsApi.AssertValidationAsync(zero, new FieldError("page", AccountsContract.FieldKeys.Page));
     }
 
     [Fact(DisplayName = "AT-M1-05 a page past the end returns 200 with empty items and the true totalCount")]
     public async Task PagePastTheEnd()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Trois");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Deux");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Trois");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?page=9&pageSize=2");
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?page=9&pageSize=2");
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(9, json.RootElement.GetProperty("page").GetInt32());
@@ -117,17 +117,17 @@ public sealed class AccountReadTests
     [Fact(DisplayName = "AT-M1-05 the list is ordered by name, then id")]
     public async Task ListIsOrderedByNameThenId()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         // Fresh ids for this test (the table is shared): one random prefix, last hex digit 0 then 1, so low < high.
         var tail = Guid.NewGuid().ToString("N")[..11];
         var low = Guid.Parse("019b0000-0000-7000-8000-" + tail + "0");
         var high = Guid.Parse("019b0000-0000-7000-8000-" + tail + "1");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Charlie");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Bravo", id: high);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Alpha");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Bravo", id: low);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Charlie");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Bravo", id: high);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Alpha");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Bravo", id: low);
 
-        using var response = await T05.ListAsync(s.Client, s.Company);
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company);
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal("Alpha|Bravo|Bravo|Charlie", string.Join("|", Names(json)));
@@ -144,13 +144,13 @@ public sealed class AccountReadTests
     [InlineData("introuvable", new string[0])]
     public async Task SearchByNameOrCode(string search, string[] expected)
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "ATLAS Négoce", "N-1");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Société Atlas", "cli-0007");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Oasis Distribution", "CLI-0042");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Medina Services");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "ATLAS Négoce", "N-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Société Atlas", "cli-0007");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Oasis Distribution", "CLI-0042");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Medina Services");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(expected, Names(json));
@@ -166,15 +166,15 @@ public sealed class AccountReadTests
     [InlineData("C:\\A", new[] { "Chemin C:\\Atlas" })]
     public async Task SearchWildcardsAreLiterals(string search, string[] expected)
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Bio 100% Naturel");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Bio 1000 Naturel");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Lot a_b");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Lot axb");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Chemin C:\\Atlas");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Chemin C:Atlas");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Bio 100% Naturel");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Bio 1000 Naturel");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Lot a_b");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Lot axb");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Chemin C:\\Atlas");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Chemin C:Atlas");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(expected, Names(json));
@@ -183,9 +183,9 @@ public sealed class AccountReadTests
     [Fact(DisplayName = "AT-M1-05 a search of exactly 100 characters is accepted")]
     public async Task SearchAtTheLimitIsAccepted()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + new string('s', T05Contract.SearchMax));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + new string('s', AccountsContract.SearchMax));
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(0, json.RootElement.GetProperty("totalCount").GetInt32());
@@ -194,12 +194,12 @@ public sealed class AccountReadTests
     [Fact(DisplayName = "AT-M1-05 the search never returns another company's account")]
     public async Task SearchStaysInTheCompany()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         var other = await TestData.CompanyAsync(_db.App());
-        await T05.SeedAccountAsync(_db.App(), other, "Atlas Étranger", "ETR-1");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Local", "LOC-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), other, "Atlas Étranger", "ETR-1");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Local", "LOC-1");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=atlas");
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=atlas");
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal("Atlas Local", string.Join("|", Names(json)));

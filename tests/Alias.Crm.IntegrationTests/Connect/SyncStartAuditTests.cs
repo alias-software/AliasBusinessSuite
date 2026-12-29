@@ -25,7 +25,7 @@ public sealed class SyncStartAuditTests
     [InlineData(true, HttpStatusCode.ServiceUnavailable)]
     public async Task FailedAuditRowStartsNothing(bool timeout, HttpStatusCode expected)
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         var failure = new AuditFailure { Exception = timeout ? new TimeoutException("test") : new InvalidOperationException("test") };
         await using var host = new CrmHost(_db.App(), services =>
@@ -35,7 +35,7 @@ public sealed class SyncStartAuditTests
         });
         using var client = host.NewClient();
         await client.StartSessionAsync(s.User);
-        var key = T06b.NewKey();
+        var key = ConnectApi.NewKey();
 
         using var refused = await s.StartRunAsync(connection, key, client).WaitAsync(TestContext.Current.CancellationToken);
 
@@ -47,22 +47,22 @@ public sealed class SyncStartAuditTests
 
         failure.Exception = null;
         using var accepted = await s.StartRunAsync(connection, key, client);
-        var (run, _) = await T06b.AssertRunCreatedAsync(accepted);
-        Assert.Equal("succeeded", T06b.Status(run));
-        Assert.Equal(T06b.Id(run).ToString("D"), Assert.Single(await StartedRowsAsync(s)).ObjectId);
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(accepted);
+        Assert.Equal("succeeded", ConnectApi.Status(run));
+        Assert.Equal(ConnectApi.Id(run).ToString("D"), Assert.Single(await StartedRowsAsync(s)).ObjectId);
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-11 HTTP the start row is committed before the first ERP call, and a run interrupted later keeps it with its user")]
     public async Task InterruptedRunKeepsItsStartRow()
     {
-        await using var s = await T06bSession.StartAsync(
-            _db, T06b.HeldCalls.Append((T06bContract.Settings.MaxDuration, "00:00:06")).ToArray());
+        await using var s = await ConnectSession.StartAsync(
+            _db, ConnectApi.HeldCalls.Append((ConnectContract.Settings.MaxDuration, "00:00:06")).ToArray());
         var connection = await s.ConnectionAsync();
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Erp.Faults.HoldCalls[1] = hold.Task;
         try
         {
-            var request = s.StartRunAsync(connection, T06b.NewKey());
+            var request = s.StartRunAsync(connection, ConnectApi.NewKey());
             await s.WaitForErpCallAsync(1, request);
 
             // Visible to others while the run is still going: a host crash from here on cannot lose it.
@@ -71,12 +71,12 @@ public sealed class SyncStartAuditTests
 
             using var response = await request.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
 
-            var (run, _) = await T06b.AssertRunCreatedAsync(response);
-            Assert.Equal("interrupted", T06b.Status(run));
+            var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+            Assert.Equal("interrupted", ConnectApi.Status(run));
             Assert.StartsWith("Stopped at the maximum duration", run.GetProperty("errorSummary").GetString(), StringComparison.Ordinal);
             var after = Assert.Single(await StartedRowsAsync(s));
             Assert.Equal(during, after);
-            Assert.Equal(T06b.Id(run).ToString("D"), after.ObjectId);
+            Assert.Equal(ConnectApi.Id(run).ToString("D"), after.ObjectId);
             Assert.Equal(s.User.Id, after.ActorId);
             Assert.Equal(s.User.UserName, after.ActorDisplay);
         }
@@ -86,8 +86,8 @@ public sealed class SyncStartAuditTests
         }
     }
 
-    private async Task<List<Audit.AuditRow>> StartedRowsAsync(T06bSession s) =>
-        (await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company)).ToList();
+    private async Task<List<Audit.AuditRow>> StartedRowsAsync(ConnectSession s) =>
+        (await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company)).ToList();
 
     internal sealed class AuditFailure
     {
@@ -117,7 +117,7 @@ public sealed class SyncStartAuditTests
         public async Task AppendAsync(AuditEntry entry, DbTransaction transaction, CancellationToken cancellationToken)
         {
             await _inner.AppendAsync(entry, transaction, cancellationToken);
-            if (entry.Action == T06bContract.StartedAction && _failure.Exception is { } exception)
+            if (entry.Action == ConnectContract.StartedAction && _failure.Exception is { } exception)
             {
                 _failure.Hits++;
                 throw exception;

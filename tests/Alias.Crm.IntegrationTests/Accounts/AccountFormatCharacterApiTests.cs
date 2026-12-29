@@ -21,37 +21,37 @@ public sealed class AccountFormatCharacterApiTests
     [Fact(DisplayName = "AT-M1-04 T05 L-1 the create refuses format characters, and an invisible name is required")]
     public async Task CreateRefusesFormatCharacters()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        var body = T05.Body("\u200D\u200D")
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        var body = AccountsApi.Body("\u200D\u200D")
             .With("code", "CLI\u200B01")
             .With("email", "achats\u2060@atlas.example")
             .With("phone", "0522\U000E000100")
             .With("city", "Ra\u202Ebat");
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, body);
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, body);
 
-        using var problem = await T05.AssertValidationAsync(
+        using var problem = await AccountsApi.AssertValidationAsync(
             response,
-            new FieldError("name", T05Contract.FieldKeys.Required),
-            new FieldError("code", T05Contract.FieldKeys.InvalidCharacters),
-            new FieldError("email", T05Contract.FieldKeys.InvalidCharacters),
-            new FieldError("phone", T05Contract.FieldKeys.InvalidCharacters),
-            new FieldError("city", T05Contract.FieldKeys.InvalidCharacters));
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
+            new FieldError("name", AccountsContract.FieldKeys.Required),
+            new FieldError("code", AccountsContract.FieldKeys.InvalidCharacters),
+            new FieldError("email", AccountsContract.FieldKeys.InvalidCharacters),
+            new FieldError("phone", AccountsContract.FieldKeys.InvalidCharacters),
+            new FieldError("city", AccountsContract.FieldKeys.InvalidCharacters));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Fact(DisplayName = "AT-M1-04 T05 L-1 the create stores a phone without its bidirectional controls and keeps a joiner in the name")]
     public async Task CreateStoresTheNormalisedPhone()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         const string Name = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
 
-        using var response = await T05.CreateAsync(
-            s.Client, s.Company, T05.Body(Name).With("phone", "\u202A+212 522 00 00 00\u202C"));
+        using var response = await AccountsApi.CreateAsync(
+            s.Client, s.Company, AccountsApi.Body(Name).With("phone", "\u202A+212 522 00 00 00\u202C"));
 
-        var created = await T05.AssertCreatedAsync(response);
+        var created = await AccountsApi.AssertCreatedAsync(response);
         created.Body.Dispose();
-        var row = await T05.AccountAsync(_db.App(), created.Id);
+        var row = await AccountsApi.AccountAsync(_db.App(), created.Id);
         Assert.Equal((Name, "+212 522 00 00 00"), (row!.Name, row.Phone));
     }
 
@@ -62,20 +62,20 @@ public sealed class AccountFormatCharacterApiTests
     [InlineData("At\U000E0001las")]
     public async Task SearchRefusesFormatCharacters(string search)
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString(search));
 
-        using var problem = await T05.AssertValidationAsync(response, new FieldError("search", T05Contract.FieldKeys.InvalidCharacters));
+        using var problem = await AccountsApi.AssertValidationAsync(response, new FieldError("search", AccountsContract.FieldKeys.InvalidCharacters));
     }
 
     [Fact(DisplayName = "AT-M1-05 T05 L-1 a search with a joiner finds the name that holds it")]
     public async Task SearchFindsNamesWithJoiners()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString("\u06CC\u200C\u062E"));
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?search=" + Uri.EscapeDataString("\u06CC\u200C\u062E"));
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(1, json.RootElement.GetProperty("totalCount").GetInt32());
@@ -105,6 +105,6 @@ public sealed class AccountFormatCharacterApiTests
 
         Assert.Equal("succeeded", run.Status);
         var account = await h.LinkedAccountAsync(connection, "C0009");
-        Assert.Equal("+212 522 00 00 09", (await T05.AccountAsync(_db.App(), account))!.Phone);
+        Assert.Equal("+212 522 00 00 09", (await AccountsApi.AccountAsync(_db.App(), account))!.Phone);
     }
 }

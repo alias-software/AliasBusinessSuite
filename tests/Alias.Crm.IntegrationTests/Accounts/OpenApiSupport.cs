@@ -9,7 +9,7 @@ namespace Alias.Crm.IntegrationTests.Accounts;
 
 /// <summary>
 /// The committed OpenAPI document, its in-process generation (through the host type pinned in
-/// <see cref="T05Contract.OpenApi"/>, called by reflection until it exists), the normalisation used by the drift check and
+/// <see cref="AccountsContract.OpenApi"/>, called by reflection until it exists), the normalisation used by the drift check and
 /// a small JSON Schema checker (enough for the <c>Account</c> response: <c>$ref</c>, <c>type</c> incl. arrays and
 /// <c>null</c>, <c>nullable</c>, <c>oneOf</c>/<c>anyOf</c>/<c>allOf</c>, <c>enum</c>, <c>required</c>,
 /// <c>properties</c>, <c>additionalProperties: false</c>, <c>items</c>, formats <c>uuid</c> and <c>date-time</c>).
@@ -32,13 +32,13 @@ internal static class OpenApiSupport
     }
 
     public static string CommittedPath() =>
-        Path.Combine(RepositoryRoot(), T05Contract.OpenApi.DocumentPath.Replace('/', Path.DirectorySeparatorChar));
+        Path.Combine(RepositoryRoot(), AccountsContract.OpenApi.DocumentPath.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>The committed document, parsed; fails the test with the path when it is missing.</summary>
     public static JsonDocument Committed()
     {
         var path = CommittedPath();
-        Assert.True(File.Exists(path), $"the committed OpenAPI document {T05Contract.OpenApi.DocumentPath} is missing ({path})");
+        Assert.True(File.Exists(path), $"the committed OpenAPI document {AccountsContract.OpenApi.DocumentPath} is missing ({path})");
         return JsonDocument.Parse(File.ReadAllText(path));
     }
 
@@ -46,15 +46,15 @@ internal static class OpenApiSupport
     public static async Task<string> GenerateAsync(IServiceProvider services)
     {
         var assembly = typeof(Program).Assembly;
-        var type = assembly.GetType(T05Contract.OpenApi.GeneratorType);
-        Assert.True(type is not null, $"T05 contract: type {T05Contract.OpenApi.GeneratorType} is missing from {assembly.GetName().Name}");
+        var type = assembly.GetType(AccountsContract.OpenApi.GeneratorType);
+        Assert.True(type is not null, $"T05 contract: type {AccountsContract.OpenApi.GeneratorType} is missing from {assembly.GetName().Name}");
         var method = type!.GetMethod(
-            T05Contract.OpenApi.GeneratorMethod,
+            AccountsContract.OpenApi.GeneratorMethod,
             BindingFlags.Public | BindingFlags.Static,
             new[] { typeof(IServiceProvider), typeof(CancellationToken) });
         Assert.True(
             method is not null && method.ReturnType == typeof(Task<string>),
-            $"T05 contract: {T05Contract.OpenApi.GeneratorType}.{T05Contract.OpenApi.GeneratorMethod}(IServiceProvider, CancellationToken) → Task<string> is missing");
+            $"T05 contract: {AccountsContract.OpenApi.GeneratorType}.{AccountsContract.OpenApi.GeneratorMethod}(IServiceProvider, CancellationToken) → Task<string> is missing");
         var task = (Task<string>)method!.Invoke(
             null,
             BindingFlags.DoNotWrapExceptions,

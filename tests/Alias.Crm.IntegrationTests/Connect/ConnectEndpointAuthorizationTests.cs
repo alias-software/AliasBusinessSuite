@@ -18,7 +18,7 @@ public sealed class ConnectEndpointAuthorizationTests
         _db = db;
     }
 
-    public static TheoryData<string> Endpoints { get; } = new(T06bContract.T06bEndpoints);
+    public static TheoryData<string> Endpoints { get; } = new(ConnectContract.Endpoints);
 
     [Theory(DisplayName = "AT-M1-02 the T06b endpoint is mapped with the connect.sync.run policy and is not anonymous")]
     [MemberData(nameof(Endpoints))]
@@ -28,7 +28,7 @@ public sealed class ConnectEndpointAuthorizationTests
 
         var mapped = Assert.Single(EndpointAuthorizationTests.ApiEndpoints(host.Services), e => e.Key == endpoint);
 
-        Assert.Contains(T06bContract.Permission, mapped.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy));
+        Assert.Contains(ConnectContract.Permission, mapped.Endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(a => a.Policy));
         Assert.Null(mapped.Endpoint.Metadata.GetMetadata<IAllowAnonymous>());
     }
 
@@ -42,7 +42,7 @@ public sealed class ConnectEndpointAuthorizationTests
 
         using var response = await SendAsync(client, endpoint, await TestData.CompanyAsync(_db.App()));
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Unauthenticated);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Unauthenticated);
     }
 
     [Theory(DisplayName = "AT-M1-02 a SalesRep without connect.sync.run gets 403 and one denial row naming the permission")]
@@ -52,7 +52,7 @@ public sealed class ConnectEndpointAuthorizationTests
         var company = await TestData.CompanyAsync(_db.App());
         var companyB = await TestData.CompanyAsync(_db.App());
         var salesRep = await AuthData.RoleAsync(_db.App(), CrmPermissions.AccountsRead, CrmPermissions.AccountsCreate);
-        var manager = await AuthData.RoleAsync(_db.App(), T06bContract.Permission);
+        var manager = await AuthData.RoleAsync(_db.App(), ConnectContract.Permission);
 
         // The permission held in B must not count in A.
         var user = await AuthData.UserAsync(_db.App(), (company, salesRep), (companyB, manager));
@@ -63,22 +63,22 @@ public sealed class ConnectEndpointAuthorizationTests
 
         using var response = await SendAsync(client, endpoint, company);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
-        var denial = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuthorizationDeniedAction, user.Id, company));
-        Assert.Equal(T06bContract.Permission, denial.ObjectId);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Forbidden);
+        var denial = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuthorizationDeniedAction, user.Id, company));
+        Assert.Equal(ConnectContract.Permission, denial.ObjectId);
     }
 
     [Fact(DisplayName = "AT-M1-02 a start without an antiforgery token is 400 and starts nothing")]
     public async Task StartWithoutAntiforgeryIs400()
     {
-        await using var s = await T06bSession.StartAsync(_db);
-        AssertMapped(s.Host, "POST " + T06bContract.SyncRuns);
+        await using var s = await ConnectSession.StartAsync(_db);
+        AssertMapped(s.Host, "POST " + ConnectContract.SyncRuns);
         var connection = await s.ConnectionAsync();
 
         using var response = await s.Client.SendAsync(
-            HttpMethod.Post, T06bContract.SyncRuns, T06b.Body(connection), s.Company, antiforgery: false);
+            HttpMethod.Post, ConnectContract.SyncRuns, ConnectApi.Body(connection), s.Company, antiforgery: false);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.AntiforgeryInvalid);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.AntiforgeryInvalid);
         Assert.Empty(await s.RunsAsync(connection));
         Assert.Equal(0, s.Erp.CallCount);
     }
@@ -86,13 +86,13 @@ public sealed class ConnectEndpointAuthorizationTests
     [Fact(DisplayName = "AT-M1-02 without an active company a start is 403 and starts nothing")]
     public async Task WithoutActiveCompanyIs403()
     {
-        await using var s = await T06bSession.StartAsync(_db);
-        AssertMapped(s.Host, "POST " + T06bContract.SyncRuns);
+        await using var s = await ConnectSession.StartAsync(_db);
+        AssertMapped(s.Host, "POST " + ConnectContract.SyncRuns);
         var connection = await s.ConnectionAsync();
 
-        using var response = await T06b.PostAsync(s.Client, null, T06b.Body(connection));
+        using var response = await ConnectApi.PostAsync(s.Client, null, ConnectApi.Body(connection));
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Forbidden);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Forbidden);
         Assert.Empty(await s.RunsAsync(connection));
     }
 
@@ -105,6 +105,6 @@ public sealed class ConnectEndpointAuthorizationTests
         var parts = endpoint.Split(' ', 2);
         var path = parts[1].Replace("{id}", Guid.CreateVersion7().ToString("D"), StringComparison.Ordinal);
         return client.SendAsync(
-            new HttpMethod(parts[0]), path, parts[0] == "POST" ? T06b.Body(Guid.CreateVersion7()) : null, company);
+            new HttpMethod(parts[0]), path, parts[0] == "POST" ? ConnectApi.Body(Guid.CreateVersion7()) : null, company);
     }
 }

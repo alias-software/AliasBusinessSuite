@@ -25,15 +25,15 @@ public sealed class CredentialBindingTests
     [InlineData("unbound")]
     public async Task ReferenceOfAnotherConnectionIsRefused(string owner)
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         string variable;
         switch (owner)
         {
             case "same company":
                 var sibling = await s.ConnectionAsync();
-                variable = T06bContract.CredentialVariable(sibling);
-                Assert.Equal("succeeded", T06b.Status((await s.RunOkAsync(sibling)).Run)); // the value is usable by its owner
+                variable = ConnectContract.CredentialVariable(sibling);
+                Assert.Equal("succeeded", ConnectApi.Status((await s.RunOkAsync(sibling)).Run)); // the value is usable by its owner
 
                 // New ERP codes: the accounts just created hold the old ones, which would refuse every record of the final
                 // run (conflict:code) and say nothing about the credential.
@@ -45,7 +45,7 @@ public sealed class CredentialBindingTests
                 break;
             case "other company":
                 var companyB = await TestData.CompanyAsync(_db.App());
-                variable = T06bContract.CredentialVariable(await s.ConnectionAsync(companyId: companyB));
+                variable = ConnectContract.CredentialVariable(await s.ConnectionAsync(companyId: companyB));
                 break;
             default:
                 variable = "ALIAS_T06B_ERP_" + Guid.NewGuid().ToString("N").ToUpperInvariant();
@@ -58,10 +58,10 @@ public sealed class CredentialBindingTests
 
         var (run, text) = await s.RunOkAsync(connection);
 
-        Assert.Equal("failed", T06b.Status(run));
+        Assert.Equal("failed", ConnectApi.Status(run));
         Assert.Contains("credential reference", run.GetProperty("errorSummary").GetString(), StringComparison.Ordinal);
         Assert.Equal(calls, s.Erp.CallCount);
-        Assert.Equal(0, T06b.Counter(run, "read"));
+        Assert.Equal(0, ConnectApi.Counter(run, "read"));
         foreach (var secret in new[] { s.Data.Credential, JsonEncodedText.Encode(s.Data.Credential).ToString() })
         {
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
@@ -69,9 +69,9 @@ public sealed class CredentialBindingTests
         }
 
         // Its own reference still works.
-        await s.SetReferenceAsync(connection, T06bContract.CredentialReference(connection));
+        await s.SetReferenceAsync(connection, ConnectContract.CredentialReference(connection));
         var (own, _) = await s.RunOkAsync(connection);
-        Assert.Equal("succeeded", T06b.Status(own));
-        Assert.Equal(s.Erp.Customers.Count, T06b.Counter(own, "created"));
+        Assert.Equal("succeeded", ConnectApi.Status(own));
+        Assert.Equal(s.Erp.Customers.Count, ConnectApi.Counter(own, "created"));
     }
 }

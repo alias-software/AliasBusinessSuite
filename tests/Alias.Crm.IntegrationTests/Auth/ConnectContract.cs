@@ -10,7 +10,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// the T04/T06a handover gates, ADR-0004/0006/0007/0008/0014 and the lead's decisions of 2026-12-26). The implementer
 /// builds exactly this; any change is agreed with QA and written here.
 /// <list type="bullet">
-/// <item><b>Endpoints</b> (<see cref="T06bEndpoints"/>): policy <see cref="Permission"/> on all three; company from
+/// <item><b>Endpoints</b> (<see cref="Endpoints"/>): policy <see cref="Permission"/> on all three; company from
 /// <c>ICompanyContext</c> only; unknown JSON members (<c>companyId</c> included) are ignored.</item>
 /// <item><b>Start</b> <c>POST</c> <see cref="SyncRuns"/>, body <c>{ "connectionId": "&lt;uuid&gt;", "object": "customers" }</c>,
 /// antiforgery. Synchronous. 201 + <c>Location</c> = <see cref="Run"/> + the run record for <b>every</b> run that was
@@ -71,7 +71,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// reference and lock-file changes of the ADR-0014 rename.</item>
 /// </list>
 /// </summary>
-internal static class T06bContract
+internal static class ConnectContract
 {
     public const string SyncRuns = "/api/v1/connect/sync-runs";
 
@@ -96,7 +96,7 @@ internal static class T06bContract
     /// <summary>Same header as T05 (its contract is on another branch).</summary>
     public const string IdempotencyHeader = "Idempotency-Key";
 
-    /// <summary>Same value as <c>T05Contract.DefaultPageSize</c> (its contract is on another branch).</summary>
+    /// <summary>Same value as <c>AccountsContract.DefaultPageSize</c> (its contract is on another branch).</summary>
     public const int DefaultPageSize = 25;
 
     public const string OpenApiDocument = "openapi/crm.v1.json";
@@ -105,7 +105,7 @@ internal static class T06bContract
 
     public static readonly TimeSpan DefaultStatementTimeout = TimeSpan.FromSeconds(30);
 
-    public static IReadOnlyList<string> T06bEndpoints { get; } = new[]
+    public static IReadOnlyList<string> Endpoints { get; } = new[]
     {
         "POST " + SyncRuns,
         "GET " + RunTemplate,
@@ -163,23 +163,23 @@ internal static class T06bContract
     public static class Problems
     {
         /// <summary>400 with <c>errors: [{ field, messageKey, params? }]</c>.</summary>
-        public static readonly T03Contract.ProblemType ValidationFailed = new(400, "validation-failed", Keys.Failed);
+        public static readonly AuthContract.ProblemType ValidationFailed = new(400, "validation-failed", Keys.Failed);
 
-        public static readonly T03Contract.ProblemType MalformedBody = new(400, "validation-failed", Keys.MalformedBody);
+        public static readonly AuthContract.ProblemType MalformedBody = new(400, "validation-failed", Keys.MalformedBody);
 
         /// <summary>409 with the extension <c>activeRunId</c>.</summary>
-        public static readonly T03Contract.ProblemType AlreadyRunning = new(409, "sync-already-running", "connect.sync.already_running");
+        public static readonly AuthContract.ProblemType AlreadyRunning = new(409, "sync-already-running", "connect.sync.already_running");
 
-        public static readonly T03Contract.ProblemType ConnectionDisabled = new(409, "connection-disabled", "connect.connection.disabled");
+        public static readonly AuthContract.ProblemType ConnectionDisabled = new(409, "connection-disabled", "connect.connection.disabled");
 
         /// <summary>503 with <c>Retry-After</c>: lock or statement timeout before the run row exists (D-38).</summary>
-        public static readonly T03Contract.ProblemType Unavailable = new(503, "sync-unavailable", "connect.sync.unavailable");
+        public static readonly AuthContract.ProblemType Unavailable = new(503, "sync-unavailable", "connect.sync.unavailable");
 
         /// <summary>T05's 422 (same slug and key).</summary>
-        public static readonly T03Contract.ProblemType IdempotencyKeyReused = new(422, "idempotency-key-reused", "idempotency.key_reused");
+        public static readonly AuthContract.ProblemType IdempotencyKeyReused = new(422, "idempotency-key-reused", "idempotency.key_reused");
 
         /// <summary>Problem types T06b adds to the OpenAPI enums.</summary>
-        public static IReadOnlyList<T03Contract.ProblemType> Added { get; } = new[] { AlreadyRunning, ConnectionDisabled, Unavailable };
+        public static IReadOnlyList<AuthContract.ProblemType> Added { get; } = new[] { AlreadyRunning, ConnectionDisabled, Unavailable };
     }
 
     /// <summary>Host configuration keys (defaults in brackets).</summary>

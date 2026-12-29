@@ -10,22 +10,22 @@ namespace Alias.Crm.IntegrationTests.Connect;
 public sealed class ConnectOpenApiTests
 {
     [Theory(DisplayName = "AT-M1-02 the committed OpenAPI document describes the T06b operation and its statuses")]
-    [InlineData(T06bContract.SyncRuns, "post", "201 400 401 403 404 409 422 503")]
-    [InlineData(T06bContract.RunTemplate, "get", "200 401 403 404")]
-    [InlineData(T06bContract.Connections, "get", "200 400 401 403")]
+    [InlineData(ConnectContract.SyncRuns, "post", "201 400 401 403 404 409 422 503")]
+    [InlineData(ConnectContract.RunTemplate, "get", "200 401 403 404")]
+    [InlineData(ConnectContract.Connections, "get", "200 400 401 403")]
     public void DocumentDescribesTheOperation(string path, string method, string statuses)
     {
         ArgumentNullException.ThrowIfNull(statuses);
         using var document = Committed();
         Assert.True(
             document.RootElement.GetProperty("paths").TryGetProperty(path, out var item) && item.TryGetProperty(method, out _),
-            $"{T06bContract.OpenApiDocument} has no {method} {path}");
+            $"{ConnectContract.OpenApiDocument} has no {method} {path}");
         var operation = item.GetProperty(method);
 
         Assert.Empty(statuses.Split(' ').Except(operation.GetProperty("responses").EnumerateObject().Select(r => r.Name)));
         if (method == "post")
         {
-            Assert.Contains(T06bContract.IdempotencyHeader, operation.GetProperty("parameters").GetRawText(), StringComparison.Ordinal);
+            Assert.Contains(ConnectContract.IdempotencyHeader, operation.GetProperty("parameters").GetRawText(), StringComparison.Ordinal);
         }
     }
 
@@ -37,9 +37,9 @@ public sealed class ConnectOpenApiTests
         var slugs = Values(schemas.GetProperty("AliasProblemType"));
         var keys = Values(schemas.GetProperty("AliasMessageKey"));
 
-        Assert.All(T06bContract.Problems.Added, p => Assert.Contains(p.Slug, slugs));
-        Assert.All(T06bContract.Problems.Added, p => Assert.Contains(p.MessageKey, keys));
-        Assert.Contains(T06bContract.Keys.ObjectUnsupported, keys);
+        Assert.All(ConnectContract.Problems.Added, p => Assert.Contains(p.Slug, slugs));
+        Assert.All(ConnectContract.Problems.Added, p => Assert.Contains(p.MessageKey, keys));
+        Assert.Contains(ConnectContract.Keys.ObjectUnsupported, keys);
         Assert.DoesNotContain("secretReference", document.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
     }
 
@@ -56,7 +56,7 @@ public sealed class ConnectOpenApiTests
 
         Assert.NotNull(directory);
         var path = Path.Combine(directory.FullName, "openapi", "crm.v1.json");
-        Assert.True(File.Exists(path), $"the committed OpenAPI document {T06bContract.OpenApiDocument} is missing (T05 creates it)");
+        Assert.True(File.Exists(path), $"the committed OpenAPI document {ConnectContract.OpenApiDocument} is missing (T05 creates it)");
         return JsonDocument.Parse(File.ReadAllText(path));
     }
 }

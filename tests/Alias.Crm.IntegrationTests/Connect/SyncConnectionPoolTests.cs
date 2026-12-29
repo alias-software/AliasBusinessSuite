@@ -37,7 +37,7 @@ public sealed class SyncConnectionPoolTests
     [InlineData(1, HttpStatusCode.ServiceUnavailable)]
     public async Task ARunNeedsTwoConnections(int free, HttpStatusCode expected)
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         await using var host = Host(s, new MockErpAdapter(s.Erp));
         using var client = host.NewClient();
@@ -45,20 +45,20 @@ public sealed class SyncConnectionPoolTests
         await using var taken = new TakenConnections(host);
         await taken.TakeAsync(PoolSize - free);
 
-        using var response = await s.StartRunAsync(connection, T06b.NewKey(), client).WaitAsync(TestContext.Current.CancellationToken);
+        using var response = await s.StartRunAsync(connection, ConnectApi.NewKey(), client).WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(expected, response.StatusCode);
         var runs = expected == HttpStatusCode.Created ? 1 : 0;
         Assert.Equal(runs, (await s.RunsAsync(connection)).Count);
-        Assert.Equal(runs, (await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company)).Count);
+        Assert.Equal(runs, (await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company)).Count);
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 more starts of one company than the pool has connections: the excess is 503 at once, and another company and ordinary endpoints still work")]
     public async Task OneCompanyCannotStarveTheOthers()
     {
         const int Excess = PoolSize + 6;
-        await using var s = await T06bSession.StartAsync(_db);
-        await using var b = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
+        await using var b = await ConnectSession.StartAsync(_db);
         await using var host = Host(s, new MockErpAdapter(s.Erp), poolTimeoutSeconds: 10);
         using var client = host.NewClient();
         await client.StartSessionAsync(s.User);
@@ -84,15 +84,15 @@ public sealed class SyncConnectionPoolTests
         var all = new List<Task<HttpResponseMessage>>();
         try
         {
-            var running = s.StartRunAsync(held, T06b.NewKey(), client);
+            var running = s.StartRunAsync(held, ConnectApi.NewKey(), client);
             all.Add(running);
             await s.WaitForErpCallAsync(1, running);
-            var excess = targets.Zip(copies, (id, copy) => s.StartRunAsync(id, T06b.NewKey(), copy)).ToList();
+            var excess = targets.Zip(copies, (id, copy) => s.StartRunAsync(id, ConnectApi.NewKey(), copy)).ToList();
             all.AddRange(excess);
             await Task.WhenAny(Task.WhenAll(excess), Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
 
             // Without the limits the starts hold every connection here, and this request waits for the pool timeout (10 s).
-            using (var list = await client.SendAsync(HttpMethod.Get, T06bContract.Connections, company: s.Company).WaitAsync(Prompt, TestContext.Current.CancellationToken))
+            using (var list = await client.SendAsync(HttpMethod.Get, ConnectContract.Connections, company: s.Company).WaitAsync(Prompt, TestContext.Current.CancellationToken))
             {
                 Assert.Equal(HttpStatusCode.OK, list.StatusCode);
             }
@@ -104,14 +104,14 @@ public sealed class SyncConnectionPoolTests
                 s.Erp.Faults.HoldCalls.Remove(call);
             }
 
-            using (var other = await b.StartRunAsync(connectionB, T06b.NewKey(), clientB).WaitAsync(Prompt, TestContext.Current.CancellationToken))
+            using (var other = await b.StartRunAsync(connectionB, ConnectApi.NewKey(), clientB).WaitAsync(Prompt, TestContext.Current.CancellationToken))
             {
-                await T06b.AssertRunCreatedAsync(other);
+                await ConnectApi.AssertRunCreatedAsync(other);
             }
 
             foreach (var refused in await Task.WhenAll(excess).WaitAsync(Prompt, TestContext.Current.CancellationToken))
             {
-                using var problem = await Api.AssertProblemAsync(refused, T06bContract.Problems.Unavailable);
+                using var problem = await Api.AssertProblemAsync(refused, ConnectContract.Problems.Unavailable);
                 Assert.True(refused.Headers.RetryAfter?.Delta >= TimeSpan.FromSeconds(1));
             }
 
@@ -142,9 +142,9 @@ public sealed class SyncConnectionPoolTests
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 the host limit refuses a company that has not reached its own, with the same answer")]
     public async Task TheHostLimitAppliesToEveryCompany()
     {
-        await using var s = await T06bSession.StartAsync(_db);
-        await using var b = await T06bSession.StartAsync(_db);
-        await using var c = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
+        await using var b = await ConnectSession.StartAsync(_db);
+        await using var c = await ConnectSession.StartAsync(_db);
         await using var host = Host(s, new MockErpAdapter(s.Erp));
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Erp.Faults.HoldCalls[1] = hold.Task;
@@ -170,9 +170,9 @@ public sealed class SyncConnectionPoolTests
             using var byHostLimit = await c.StartRunAsync(connectionC, client: clientC);
             using var byCompanyLimit = await s.StartRunAsync(connectionA, client: secondA);
 
-            using var x = await Api.AssertProblemAsync(byHostLimit, T06bContract.Problems.Unavailable);
-            using var y = await Api.AssertProblemAsync(byCompanyLimit, T06bContract.Problems.Unavailable);
-            Assert.Equal(await T06b.ComparableProblemAsync(byCompanyLimit), await T06b.ComparableProblemAsync(byHostLimit));
+            using var x = await Api.AssertProblemAsync(byHostLimit, ConnectContract.Problems.Unavailable);
+            using var y = await Api.AssertProblemAsync(byCompanyLimit, ConnectContract.Problems.Unavailable);
+            Assert.Equal(await ConnectApi.ComparableProblemAsync(byCompanyLimit), await ConnectApi.ComparableProblemAsync(byHostLimit));
             Assert.Equal(byCompanyLimit.Headers.RetryAfter, byHostLimit.Headers.RetryAfter);
         }
         finally
@@ -188,7 +188,7 @@ public sealed class SyncConnectionPoolTests
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 a slot is free again after a success, a failed run, a refused start, an exception and a client disconnect")]
     public async Task SlotsAreReleased()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         var failure = new SyncStartAuditTests.AuditFailure();
         await using var host = Host(s, new MockErpAdapter(s.Erp), services => SyncStartAuditTests.FailingAuditWriter.Replace(services, failure));
@@ -205,7 +205,7 @@ public sealed class SyncConnectionPoolTests
         s.Erp.Faults.UnavailableFromCall = s.Erp.CallCount + 1;
         using (var failed = await s.StartRunAsync(connection, client: client))
         {
-            Assert.Equal("failed", T06b.Status((await T06b.AssertRunCreatedAsync(failed)).Run));
+            Assert.Equal("failed", ConnectApi.Status((await ConnectApi.AssertRunCreatedAsync(failed)).Run));
         }
 
         s.Erp.Faults.UnavailableFromCall = null;
@@ -234,7 +234,7 @@ public sealed class SyncConnectionPoolTests
     [InlineData(false)]
     public async Task TheEndOfARunSurvivesAnEmptyPool(bool connectionsReturn)
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         var adapter = new PoolDrainingAdapter(new MockErpAdapter(s.Erp));
         await using var host = Host(s, adapter);
@@ -255,23 +255,23 @@ public sealed class SyncConnectionPoolTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var expected = connectionsReturn ? "succeeded" : "running";
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(expected, T06b.Status(json.RootElement));
+        Assert.Equal(expected, ConnectApi.Status(json.RootElement));
         var stored = Assert.Single(await s.RunsAsync(connection));
         Assert.Equal(expected, stored.Status);
-        Assert.Equal(T06b.Id(json.RootElement), stored.Id);
+        Assert.Equal(ConnectApi.Id(json.RootElement), stored.Id);
         if (!connectionsReturn)
         {
             // The lease is the last resort: until it expires, a new start names this run.
             await taken.ReturnAsync();
             using var next = await s.StartRunAsync(connection, client: client);
-            Assert.Equal(stored.Id, await T06b.AssertAlreadyRunningAsync(next));
+            Assert.Equal(stored.Id, await ConnectApi.AssertAlreadyRunningAsync(next));
         }
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 a run that loses the pool while a page is applied ends failed with a fixed text, and only the log has the detail")]
     public async Task AFailedPageOnAnEmptyPoolIsRecorded()
     {
-        await using var s = await T06bSession.StartAsync(_db);
+        await using var s = await ConnectSession.StartAsync(_db);
         var connection = await s.ConnectionAsync();
         await using var host = Host(s, new MockErpAdapter(s.Erp));
         await using var taken = new TakenConnections(host);
@@ -295,8 +295,8 @@ public sealed class SyncConnectionPoolTests
         await taken.ReturnAsync();
         using var response = await request.WaitAsync(TestContext.Current.CancellationToken);
 
-        var (run, _) = await T06b.AssertRunCreatedAsync(response);
-        Assert.Equal("failed", T06b.Status(run));
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+        Assert.Equal("failed", ConnectApi.Status(run));
         const string Expected = "database-unavailable: The database did not answer in time. The next run continues from the watermark.";
         Assert.Equal(Expected, run.GetProperty("errorSummary").GetString());
         Assert.Equal(Expected, Assert.Single(await s.RunsAsync(connection)).ErrorSummary);
@@ -304,7 +304,7 @@ public sealed class SyncConnectionPoolTests
             && e.Contains("pool has been exhausted", StringComparison.Ordinal));
     }
 
-    private static async Task WaitForFinishRetryAsync(T06bSession s, Task request)
+    private static async Task WaitForFinishRetryAsync(ConnectSession s, Task request)
     {
         while (!s.Logs.AllText.Contains("ConnectRunFinishRetry", StringComparison.Ordinal))
         {
@@ -330,16 +330,16 @@ public sealed class SyncConnectionPoolTests
         CrmHost host, ApiClient client, Guid company, Guid connection, CancellationToken cancellationToken)
     {
         using var http = new HttpClient(host.Server.CreateHandler()) { BaseAddress = new Uri("https://localhost") };
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T06bContract.SyncRuns, UriKind.Relative));
-        request.Content = JsonContent.Create(T06b.Body(connection));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ConnectContract.SyncRuns, UriKind.Relative));
+        request.Content = JsonContent.Create(ConnectApi.Body(connection));
         request.Headers.Add("Cookie", string.Join("; ", client.Cookies.Select(c => c.Key + "=" + c.Value)));
-        request.Headers.Add(T03Contract.CompanyHeader, company.ToString("D"));
-        request.Headers.TryAddWithoutValidation(T03Contract.AntiforgeryHeader, client.AntiforgeryToken);
+        request.Headers.Add(AuthContract.CompanyHeader, company.ToString("D"));
+        request.Headers.TryAddWithoutValidation(AuthContract.AntiforgeryHeader, client.AntiforgeryToken);
         return await http.SendAsync(request, cancellationToken);
     }
 
     /// <summary>Two simultaneous starts, one per company.</summary>
-    private CrmHost Host(T06bSession s, IErpAdapter adapter, Action<IServiceCollection>? more = null, int poolTimeoutSeconds = 2)
+    private CrmHost Host(ConnectSession s, IErpAdapter adapter, Action<IServiceCollection>? more = null, int poolTimeoutSeconds = 2)
     {
         var app = new NpgsqlConnectionStringBuilder(_db.App())
         {
@@ -347,7 +347,7 @@ public sealed class SyncConnectionPoolTests
             MaxPoolSize = PoolSize,
             Timeout = poolTimeoutSeconds
         };
-        var settings = T06b.HeldCalls.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+        var settings = ConnectApi.HeldCalls.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
         settings.Add("Connect:SyncRuns:MaxConcurrent", "2");
         settings.Add("Connect:SyncRuns:MaxConcurrentPerCompany", "1");
         return new CrmHost(

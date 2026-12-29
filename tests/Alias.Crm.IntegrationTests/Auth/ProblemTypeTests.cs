@@ -38,24 +38,24 @@ public sealed class ProblemTypeTests
 
         using (var anonymous = host.NewClient())
         {
-            await AssertTypeAsync(await anonymous.LoginAsync(user.UserName, user.Password + "x"), T03Contract.Problems.LoginFailed);
-            await AssertTypeAsync(await anonymous.LoginAsync(string.Empty, string.Empty), T03Contract.Problems.LoginInvalid);
-            await AssertTypeAsync(await anonymous.MeAsync(), T03Contract.Problems.Unauthenticated);
+            await AssertTypeAsync(await anonymous.LoginAsync(user.UserName, user.Password + "x"), AuthContract.Problems.LoginFailed);
+            await AssertTypeAsync(await anonymous.LoginAsync(string.Empty, string.Empty), AuthContract.Problems.LoginInvalid);
+            await AssertTypeAsync(await anonymous.MeAsync(), AuthContract.Problems.Unauthenticated);
         }
 
         using var client = host.NewClient();
         await client.StartSessionAsync(user);
-        await AssertTypeAsync(await client.MeAsync(other), T03Contract.Problems.CompanyDenied);
+        await AssertTypeAsync(await client.MeAsync(other), AuthContract.Problems.CompanyDenied);
         await AssertTypeAsync(
-            await client.SendAsync(HttpMethod.Get, T03Contract.Me, rawCompanyHeader: "not-a-guid"), T03Contract.Problems.CompanyHeaderInvalid);
-        await AssertTypeAsync(await client.RevokeSessionsAsync(admin.Id, company), T03Contract.Problems.Forbidden);
+            await client.SendAsync(HttpMethod.Get, AuthContract.Me, rawCompanyHeader: "not-a-guid"), AuthContract.Problems.CompanyHeaderInvalid);
+        await AssertTypeAsync(await client.RevokeSessionsAsync(admin.Id, company), AuthContract.Problems.Forbidden);
 
         using var adminClient = host.NewClient();
         await adminClient.StartSessionAsync(admin);
         await AssertTypeAsync(
-            await adminClient.SendAsync(HttpMethod.Post, T03Contract.RevokeSessions(user.Id), company: company, antiforgery: false),
-            T03Contract.Problems.AntiforgeryInvalid);
-        await AssertTypeAsync(await adminClient.RevokeSessionsAsync(Guid.CreateVersion7(), company), T03Contract.Problems.NotFound);
+            await adminClient.SendAsync(HttpMethod.Post, AuthContract.RevokeSessions(user.Id), company: company, antiforgery: false),
+            AuthContract.Problems.AntiforgeryInvalid);
+        await AssertTypeAsync(await adminClient.RevokeSessionsAsync(Guid.CreateVersion7(), company), AuthContract.Problems.NotFound);
 
         var account = "nobody." + Guid.CreateVersion7().ToString("N") + "@demo.alias.example";
         for (var attempt = 0; attempt < LoginRateLimiting.PerAccountLimit; attempt++)
@@ -65,7 +65,7 @@ public sealed class ProblemTypeTests
         }
 
         using var limitedClient = host.NewClient();
-        await AssertTypeAsync(await limitedClient.LoginAsync(account, "Not-the-password-1"), T03Contract.Problems.RateLimited);
+        await AssertTypeAsync(await limitedClient.LoginAsync(account, "Not-the-password-1"), AuthContract.Problems.RateLimited);
     }
 
     [Fact(DisplayName = "AT-M1-01 api responses are not cacheable (Cache-Control no-store)")]
@@ -106,19 +106,19 @@ public sealed class ProblemTypeTests
         using var content = new StringContent(body, Encoding.UTF8);
         content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mediaType);
 
-        using var response = await http.PostAsync(new Uri(T03Contract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
+        using var response = await http.PostAsync(new Uri(AuthContract.Login, UriKind.Relative), content, TestContext.Current.CancellationToken);
 
         Assert.Empty(ApiClient.SetCookieHeaders(response));
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.UnsupportedMediaType);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.UnsupportedMediaType);
     }
 
-    public static TheoryData<int> FrameworkStatuses() => new(T03Contract.Problems.Framework.Select(p => p.Status));
+    public static TheoryData<int> FrameworkStatuses() => new(AuthContract.Problems.Framework.Select(p => p.Status));
 
     [Theory(DisplayName = "AT-M1-01 framework problems (status-code pages, exception handler) get the pinned slug and message key")]
     [MemberData(nameof(FrameworkStatuses))]
     public async Task FrameworkProblemsGetPinnedTypeAndMessageKey(int status)
     {
-        var expected = T03Contract.Problems.Framework.Single(p => p.Status == status);
+        var expected = AuthContract.Problems.Framework.Single(p => p.Status == status);
         await using var host = new CrmHost(_db.App());
         var options = host.Services.GetRequiredService<IOptions<ProblemDetailsOptions>>().Value;
         Assert.NotNull(options.CustomizeProblemDetails);
@@ -134,7 +134,7 @@ public sealed class ProblemTypeTests
         Assert.Equal(expected.MessageKey, Assert.IsType<string>(problem.Extensions["messageKey"]));
     }
 
-    private static async Task AssertTypeAsync(HttpResponseMessage response, T03Contract.ProblemType expected)
+    private static async Task AssertTypeAsync(HttpResponseMessage response, AuthContract.ProblemType expected)
     {
         using (response)
         {

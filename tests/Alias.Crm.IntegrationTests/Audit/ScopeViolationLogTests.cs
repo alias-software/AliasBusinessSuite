@@ -42,7 +42,7 @@ public sealed class ScopeViolationLogTests
 
         using var response = await client.SendAsync(HttpMethod.Post, ForeignWriteProbe.Path + "/" + marker, company: companyA);
 
-        await Api.AssertProblemAsync(response, T03Contract.Problems.NotFound);
+        await Api.AssertProblemAsync(response, AuthContract.Problems.NotFound);
         var warning = Assert.Single(logs.Entries, e => e.Contains(" CompanyScopeViolation ", StringComparison.Ordinal));
         Assert.StartsWith("Warning ", warning, StringComparison.Ordinal);
         Assert.Contains("Account", warning, StringComparison.Ordinal);

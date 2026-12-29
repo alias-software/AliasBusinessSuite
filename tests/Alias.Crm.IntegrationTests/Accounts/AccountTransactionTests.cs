@@ -30,28 +30,28 @@ public sealed class AccountTransactionTests
     [InlineData(false)]
     public async Task AuditFailureRollsBackEverything(bool withKey)
     {
-        await using var s = await T05.SalesRepAsync(_db, services =>
+        await using var s = await AccountsApi.SalesRepAsync(_db, services =>
         {
             var writer = services.Last(d => d.ServiceType == typeof(IAuditWriter));
             services.AddScoped<IAuditWriter>(sp =>
                 new FailingAuditWriter((IAuditWriter)ActivatorUtilities.CreateInstance(sp, writer.ImplementationType!)));
         });
-        var key = T05.NewKey();
+        var key = AccountsApi.NewKey();
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body(), withKey ? key : null);
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body(), withKey ? key : null);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Empty(await T05.IdempotencyRowsAsync(_db.Admin(), key));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Empty(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-20 T05 an expired record deleted by a concurrent duplicate is a retry, not a 404 or a scope violation")]
     public async Task ConcurrentDeleteOfAnExpiredRecordIsRetried()
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
-        settings[T05Contract.Settings.IdempotencyLockTimeout] = "00:00:20";
-        await using var s = await T05.SalesRepAsync(_db, settings: settings);
-        var key = T05.NewKey();
+        settings[AccountsContract.Settings.IdempotencyLockTimeout] = "00:00:20";
+        await using var s = await AccountsApi.SalesRepAsync(_db, settings: settings);
+        var key = AccountsApi.NewKey();
         await InsertExpiredRecordAsync(s, key);
 
         // The other duplicate has deleted the expired record but has not committed: our own delete must wait for it.
@@ -64,22 +64,22 @@ public sealed class AccountTransactionTests
             Assert.Equal(1, await delete.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         }
 
-        var pending = T05.CreateAsync(s.Client, s.Company, T05.Body(), key);
+        var pending = AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body(), key);
         await WaitForBlockedBackendAsync(other.ProcessID);
         await transaction.CommitAsync(TestContext.Current.CancellationToken);
         using var response = await pending;
 
-        (await T05.AssertCreatedAsync(response)).Body.Dispose();
-        Assert.Equal(201, Assert.Single(await T05.IdempotencyRowsAsync(_db.Admin(), key)).Status);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.ScopeViolationAction, companyId: s.Company));
+        (await AccountsApi.AssertCreatedAsync(response)).Body.Dispose();
+        Assert.Equal(201, Assert.Single(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key)).Status);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.ScopeViolationAction, companyId: s.Company));
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-20 T05 the lock timeout covers the key only: a create waiting for another account's code still succeeds")]
     public async Task LockTimeoutDoesNotApplyToTheHandler()
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
-        settings[T05Contract.Settings.IdempotencyLockTimeout] = "00:00:00.200";
-        await using var s = await T05.SalesRepAsync(_db, settings: settings);
+        settings[AccountsContract.Settings.IdempotencyLockTimeout] = "00:00:00.200";
+        await using var s = await AccountsApi.SalesRepAsync(_db, settings: settings);
         await using var other = new NpgsqlConnection(_db.App());
         await other.OpenAsync(TestContext.Current.CancellationToken);
         await using var transaction = await other.BeginTransactionAsync(TestContext.Current.CancellationToken);
@@ -96,13 +96,13 @@ public sealed class AccountTransactionTests
             await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
-        var pending = T05.CreateAsync(s.Client, s.Company, T05.Body().With("code", "LOCK-1"), T05.NewKey());
+        var pending = AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("code", "LOCK-1"), AccountsApi.NewKey());
         await WaitForBlockedBackendAsync(other.ProcessID);
         await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken); // five times the lock timeout
         await transaction.RollbackAsync(TestContext.Current.CancellationToken);
         using var response = await pending;
 
-        (await T05.AssertCreatedAsync(response)).Body.Dispose();
+        (await AccountsApi.AssertCreatedAsync(response)).Body.Dispose();
     }
 
     [Theory(DisplayName = "T05 a lock timeout of zero (PostgreSQL: wait forever) or above 30 s stops the host from starting")]
@@ -111,33 +111,33 @@ public sealed class AccountTransactionTests
     public async Task InvalidLockTimeoutFailsStartup(string value)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
-        settings[T05Contract.Settings.IdempotencyLockTimeout] = value;
+        settings[AccountsContract.Settings.IdempotencyLockTimeout] = value;
         await using var host = new CrmHost(_db.App(), settings: settings);
 
         var exception = await host.StartRefusalAsync();
 
         Assert.NotNull(exception);
-        Assert.Contains(T05Contract.Settings.IdempotencyLockTimeout, exception.ToString(), StringComparison.Ordinal);
+        Assert.Contains(AccountsContract.Settings.IdempotencyLockTimeout, exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact(DisplayName = "AT-M1-04 T05 a body over 64 KB is a malformed_body 400")]
     public async Task OversizedBodyIs400()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
 
-        using var response = await T05.CreateAsync(s.Client, s.Company, T05.Body().With("extra", new string('x', 64 * 1024)));
+        using var response = await AccountsApi.CreateAsync(s.Client, s.Company, AccountsApi.Body().With("extra", new string('x', 64 * 1024)));
 
-        using var problem = await Api.AssertProblemAsync(response, T05Contract.Problems.MalformedBody);
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
+        using var problem = await Api.AssertProblemAsync(response, AccountsContract.Problems.MalformedBody);
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
     }
 
     [Fact(DisplayName = "AT-M1-05 T05 the largest page number is a page past the end, not an overflow")]
     public async Task LargestPageNumberIsEmpty()
     {
-        await using var s = await T05.SalesRepAsync(_db);
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
+        await using var s = await AccountsApi.SalesRepAsync(_db);
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Atlas Un");
 
-        using var response = await T05.ListAsync(s.Client, s.Company, "?page=2147483647&pageSize=100");
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, "?page=2147483647&pageSize=100");
 
         using var json = await Api.AssertOkJsonAsync(response);
         Assert.Equal(0, json.RootElement.GetProperty("items").GetArrayLength());
@@ -157,7 +157,7 @@ public sealed class AccountTransactionTests
         Assert.Equal("invalid:control-character", Assert.Single(await h.DeadLettersAsync()).Reason);
     }
 
-    private Task<int> InsertExpiredRecordAsync(T05Session s, string key) =>
+    private Task<int> InsertExpiredRecordAsync(ApiSession s, string key) =>
         Sql.ExecAsync(
             _db.App(),
             """
@@ -169,7 +169,7 @@ public sealed class AccountTransactionTests
             ("id", Guid.CreateVersion7()),
             ("company", s.Company),
             ("principal", s.User.Id),
-            ("operation", T05Contract.CreateOperation),
+            ("operation", AccountsContract.CreateOperation),
             ("key", key),
             ("fingerprint", new byte[32]));
 
@@ -196,7 +196,7 @@ public sealed class AccountTransactionTests
         }
 
         public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
-            entry.Action == T05Contract.CreatedAction
+            entry.Action == AccountsContract.CreatedAction
                 ? throw new InvalidOperationException("synthetic audit failure")
                 : _inner.AppendAsync(entry, cancellationToken);
 

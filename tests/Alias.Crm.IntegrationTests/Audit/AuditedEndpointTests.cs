@@ -99,7 +99,7 @@ public sealed class AuditedEndpointTests
 
         var user = await Calls[endpoint](_db);
 
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), action, actorId: user, outcome: AuditOutcomes.Success));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), action, actorId: user, outcome: AuditOutcomes.Success));
     }
 
     private static List<string> Undeclared(IEnumerable<EndpointAuthorizationTests.ApiEndpoint> endpoints) =>
@@ -124,7 +124,7 @@ public sealed class AuditedEndpointTests
     private static Dictionary<string, Func<PostgresFixture, Task<Guid>>> NewCalls()
     {
         var calls = new Dictionary<string, Func<PostgresFixture, Task<Guid>>>(StringComparer.Ordinal);
-        calls["POST " + T03Contract.Login] = async db =>
+        calls["POST " + AuthContract.Login] = async db =>
         {
             var user = await MemberAsync(db);
             await using var host = new CrmHost(db.App());
@@ -132,7 +132,7 @@ public sealed class AuditedEndpointTests
             await client.LoginOkAsync(user);
             return user.Id;
         };
-        calls["POST " + T03Contract.Logout] = async db =>
+        calls["POST " + AuthContract.Logout] = async db =>
         {
             var user = await MemberAsync(db);
             await using var host = new CrmHost(db.App());
@@ -142,10 +142,10 @@ public sealed class AuditedEndpointTests
             AssertSuccess(response);
             return user.Id;
         };
-        calls["POST " + T03Contract.RevokeSessionsTemplate] = async db =>
+        calls["POST " + AuthContract.RevokeSessionsTemplate] = async db =>
         {
             var company = await TestData.CompanyAsync(db.App());
-            var role = await AuthData.RoleAsync(db.App(), T03Contract.UsersManagePolicy);
+            var role = await AuthData.RoleAsync(db.App(), AuthContract.UsersManagePolicy);
             var user = await AuthData.UserAsync(db.App(), (company, role));
             var target = await AuthData.UserAsync(db.App(), (company, role));
             await using var host = new CrmHost(db.App());
@@ -155,16 +155,16 @@ public sealed class AuditedEndpointTests
             AssertSuccess(response);
             return user.Id;
         };
-        calls["POST " + T05Contract.Accounts] = async db =>
+        calls["POST " + AccountsContract.Accounts] = async db =>
         {
-            await using var session = await T05.SalesRepAsync(db);
-            using var response = await T05.CreateAsync(session.Client, session.Company, T05.Body());
+            await using var session = await AccountsApi.SalesRepAsync(db);
+            using var response = await AccountsApi.CreateAsync(session.Client, session.Company, AccountsApi.Body());
             AssertSuccess(response);
             return session.User.Id;
         };
-        calls["POST " + T06bContract.SyncRuns] = async db =>
+        calls["POST " + ConnectContract.SyncRuns] = async db =>
         {
-            await using var session = await T06bSession.StartAsync(db);
+            await using var session = await ConnectSession.StartAsync(db);
             using var response = await session.StartRunAsync(await session.ConnectionAsync());
             AssertSuccess(response);
             return session.User.Id;
@@ -175,7 +175,7 @@ public sealed class AuditedEndpointTests
     private static async Task<TestUser> MemberAsync(PostgresFixture db)
     {
         var company = await TestData.CompanyAsync(db.App());
-        return await AuthData.UserAsync(db.App(), (company, await AuthData.RoleAsync(db.App(), T05Contract.ReadPermission)));
+        return await AuthData.UserAsync(db.App(), (company, await AuthData.RoleAsync(db.App(), AccountsContract.ReadPermission)));
     }
 
     private static void AssertSuccess(HttpResponseMessage response) =>

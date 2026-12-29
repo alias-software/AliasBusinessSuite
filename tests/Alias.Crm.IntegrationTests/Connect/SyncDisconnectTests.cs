@@ -22,14 +22,14 @@ public sealed class SyncDisconnectTests
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-11 HTTP a run whose client is gone completes with its audit row and its record, and a retry replays it")]
     public async Task RunCompletesWithoutItsClient()
     {
-        await using var s = await T06bSession.StartAsync(_db, T06b.HeldCalls);
+        await using var s = await ConnectSession.StartAsync(_db, ConnectApi.HeldCalls);
         var connection = await s.ConnectionAsync();
-        var key = T06b.NewKey();
-        var body = JsonSerializer.Serialize(T06b.Body(connection));
+        var key = ConnectApi.NewKey();
+        var body = JsonSerializer.Serialize(ConnectApi.Body(connection));
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Erp.Faults.HoldCalls[1] = hold.Task;
         using var browser = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var request = T06b.PostRawAsync(s, body, key, browser.Token);
+        var request = ConnectApi.PostRawAsync(s, body, key, browser.Token);
         try
         {
             await s.WaitForErpCallAsync(1, request);
@@ -46,14 +46,14 @@ public sealed class SyncDisconnectTests
         var run = Assert.Single(await s.RunsAsync(connection));
         Assert.Equal("succeeded", run.Status);
         Assert.Equal(s.Erp.Customers.Count, run.Created);
-        var started = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
+        var started = Assert.Single(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company));
         Assert.Equal(run.Id.ToString("D"), started.ObjectId);
         var calls = s.Erp.CallCount;
 
-        using var retry = await T06b.PostRawAsync(s, body, key, TestContext.Current.CancellationToken);
+        using var retry = await ConnectApi.PostRawAsync(s, body, key, TestContext.Current.CancellationToken);
 
-        var (replayed, _) = await T06b.AssertRunCreatedAsync(retry);
-        Assert.Equal(run.Id, T06b.Id(replayed));
+        var (replayed, _) = await ConnectApi.AssertRunCreatedAsync(retry);
+        Assert.Equal(run.Id, ConnectApi.Id(replayed));
         Assert.Equal(calls, s.Erp.CallCount);
         Assert.Single(await s.RunsAsync(connection));
     }

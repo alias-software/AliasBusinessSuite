@@ -57,7 +57,7 @@ public sealed partial class AccountLookupPlanTests
         var mine = await AccountIdAsync(app, company);
         var foreign = await AccountIdAsync(app, other);
 
-        var role = await T05.SalesRepRoleAsync(app);
+        var role = await AccountsApi.SalesRepRoleAsync(app);
         var user = await AuthData.UserAsync(app, (company, role), (other, role));
         using var capture = new DatabaseQueryCapture(Database, "enable_sort", "FROM crm.accounts");
         await using var host = new CrmHost(app);
@@ -91,14 +91,14 @@ public sealed partial class AccountLookupPlanTests
 
             async Task CreateAsync(Guid owner, string code, HttpStatusCode expected)
             {
-                using var response = await T05.CreateAsync(client, owner, T05.Body().With("code", code));
+                using var response = await AccountsApi.CreateAsync(client, owner, AccountsApi.Body().With("code", code));
                 Assert.Equal(expected, response.StatusCode);
                 await CheckAsync(layout, "API code " + code);
             }
 
             async Task GetAsync(Guid owner, Guid id, HttpStatusCode expected)
             {
-                using var response = await T05.GetAsync(client, owner, id);
+                using var response = await AccountsApi.GetAsync(client, owner, id);
                 Assert.Equal(expected, response.StatusCode);
                 await CheckAsync(layout, "API id " + id);
             }
@@ -111,12 +111,12 @@ public sealed partial class AccountLookupPlanTests
         }
 
         // A code of the other company only is free here, and taken there.
-        using (var free = await T05.CreateAsync(client, company, T05.Body().With("code", "only-b")))
+        using (var free = await AccountsApi.CreateAsync(client, company, AccountsApi.Body().With("code", "only-b")))
         {
             Assert.Equal(HttpStatusCode.Created, free.StatusCode);
         }
 
-        using (var taken = await T05.CreateAsync(client, other, T05.Body().With("code", "only-b")))
+        using (var taken = await AccountsApi.CreateAsync(client, other, AccountsApi.Body().With("code", "only-b")))
         {
             Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
         }
@@ -191,7 +191,7 @@ public sealed partial class AccountLookupPlanTests
     private static async Task<AccountUpsertOutcome> UpsertAccountAsync(CrmHost host, string app, Guid company, string code, Guid? linked)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         await using var connection = new NpgsqlConnection(app);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -206,7 +206,7 @@ public sealed partial class AccountLookupPlanTests
                 new AccountFieldValue(AccountField.Name, "Client ERP", FieldOwner.Erp),
                 new AccountFieldValue(AccountField.Code, code, FieldOwner.Erp)
             });
-        var result = await T06b.Service<IAccountUpsertPort>(scope).UpsertAsync(request, transaction, cancellationToken);
+        var result = await ConnectApi.Service<IAccountUpsertPort>(scope).UpsertAsync(request, transaction, cancellationToken);
 
         // The rest of the sync page keeps the normal planner settings.
         await using (var setting = new NpgsqlCommand("SHOW enable_sort", connection, transaction))

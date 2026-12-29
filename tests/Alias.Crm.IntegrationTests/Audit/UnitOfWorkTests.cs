@@ -35,7 +35,7 @@ public sealed class UnitOfWorkTests
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
         await unitOfWork.BeginAsync(ct);
@@ -50,9 +50,9 @@ public sealed class UnitOfWorkTests
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
         var objectId = "t04-uow-dispose-" + Guid.CreateVersion7().ToString("N");
-        var account = T04Data.NewAccount(company);
+        var account = AuditData.NewAccount(company);
         await using var host = new CrmHost(_db.App());
-        using (var scope = T04Data.Scope(host, company))
+        using (var scope = AuditData.Scope(host, company))
         {
             var services = scope.ServiceProvider;
             var unitOfWork = services.GetRequiredService<IUnitOfWork>();
@@ -64,8 +64,8 @@ public sealed class UnitOfWorkTests
             await services.GetRequiredService<IAuditWriter>().AppendAsync(Entry(company, objectId), ct);
         }
 
-        Assert.Equal(0, await T04Data.AccountCountAsync(_db.App(), account.Id));
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
+        Assert.Equal(0, await AuditData.AccountCountAsync(_db.App(), account.Id));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), objectId: objectId));
     }
 
     [Fact(DisplayName = "AT-M1-08 M-1 two units of work in sequence on the same context in one scope both persist")]
@@ -73,11 +73,11 @@ public sealed class UnitOfWorkTests
     {
         var ct = TestContext.Current.CancellationToken;
         var company = await TestData.CompanyAsync(_db.App());
-        var first = T04Data.NewAccount(company, name: "Premier compte T04");
-        var second = T04Data.NewAccount(company, name: "Second compte T04");
+        var first = AuditData.NewAccount(company, name: "Premier compte T04");
+        var second = AuditData.NewAccount(company, name: "Second compte T04");
         var objectIds = new[] { "t04-uow-seq-1-" + first.Id.ToString("N"), "t04-uow-seq-2-" + second.Id.ToString("N") };
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var services = scope.ServiceProvider;
         var unitOfWork = services.GetRequiredService<IUnitOfWork>();
         var crm = services.GetRequiredService<CrmDbContext>();
@@ -93,10 +93,10 @@ public sealed class UnitOfWorkTests
             await unitOfWork.CommitAsync(ct);
         }
 
-        Assert.Equal(1, await T04Data.AccountCountAsync(_db.App(), first.Id));
-        Assert.Equal(1, await T04Data.AccountCountAsync(_db.App(), second.Id));
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectIds[0]));
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectIds[1]));
+        Assert.Equal(1, await AuditData.AccountCountAsync(_db.App(), first.Id));
+        Assert.Equal(1, await AuditData.AccountCountAsync(_db.App(), second.Id));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectIds[0]));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectIds[1]));
     }
 
     [Fact(DisplayName = "AT-M1-08 M-1 HTTP an exception after SaveChanges inside a unit of work leaves no account and no audit row")]
@@ -114,8 +114,8 @@ public sealed class UnitOfWorkTests
 
         Assert.True(probe.SavedAccountId is not null, "the probe did not reach SaveChanges");
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        Assert.Equal(0, await T04Data.AccountCountAsync(_db.App(), probe.SavedAccountId!.Value));
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), objectId: ThrowingUnitOfWorkProbe.ObjectIdOf(probe.SavedAccountId.Value)));
+        Assert.Equal(0, await AuditData.AccountCountAsync(_db.App(), probe.SavedAccountId!.Value));
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), objectId: ThrowingUnitOfWorkProbe.ObjectIdOf(probe.SavedAccountId.Value)));
     }
 
     private static AuditEntry Entry(Guid company, string objectId) =>
@@ -159,7 +159,7 @@ public sealed class UnitOfWorkTests
             var company = services.GetRequiredService<ICompanyScope>().CompanyId!.Value;
             var unitOfWork = services.GetRequiredService<IUnitOfWork>();
             var crm = services.GetRequiredService<CrmDbContext>();
-            var account = T04Data.NewAccount(company);
+            var account = AuditData.NewAccount(company);
 
             await unitOfWork.BeginAsync(http.RequestAborted);
             crm.Accounts.Add(account);

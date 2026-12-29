@@ -22,11 +22,11 @@ internal sealed record RunRow(Guid Id, string Status, Guid? TriggeredBy, int Rea
 /// the runtime, resolver, port and audit are the host's own. Credentials are generated per connection and handed over through
 /// the bound environment variable, removed on dispose.
 /// </summary>
-internal sealed class T06bSession : IAsyncDisposable
+internal sealed class ConnectSession : IAsyncDisposable
 {
     private readonly List<string> _variables = new();
 
-    private T06bSession(ConnectHarness data, CrmHost host, ApiClient client, TestUser user)
+    private ConnectSession(ConnectHarness data, CrmHost host, ApiClient client, TestUser user)
     {
         Data = data;
         Host = host;
@@ -52,24 +52,24 @@ internal sealed class T06bSession : IAsyncDisposable
     /// <summary>Everything the host logged.</summary>
     public CapturingLoggerProvider Logs => Data.Logs;
 
-    public static async Task<T06bSession> StartAsync(PostgresFixture db, params (string Key, string Value)[] settings)
+    public static async Task<ConnectSession> StartAsync(PostgresFixture db, params (string Key, string Value)[] settings)
     {
         ArgumentNullException.ThrowIfNull(db);
         var data = await ConnectHarness.CreateAsync(db);
-        var role = await AuthData.RoleAsync(db.App(), T06bContract.Permission, T04Contract.AuditReadPermission);
+        var role = await AuthData.RoleAsync(db.App(), ConnectContract.Permission, AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(db.App(), (data.CompanyId, role));
-        var host = T06b.NewHost(db, data, settings);
+        var host = ConnectApi.NewHost(db, data, settings);
         var client = host.NewClient();
         await client.StartSessionAsync(user);
-        return new T06bSession(data, host, client, user);
+        return new ConnectSession(data, host, client, user);
     }
 
     /// <summary>A connection with its own bound credential reference; the variable holds the credential the mock ERP expects.</summary>
     public async Task<Guid> ConnectionAsync(bool enabled = true, Guid? companyId = null, string? displayName = null)
     {
         var id = await Data.ConnectionAsync(enabled: enabled, companyId: companyId);
-        await SetReferenceAsync(id, T06bContract.CredentialReference(id));
-        SetVariable(T06bContract.CredentialVariable(id), Data.Credential);
+        await SetReferenceAsync(id, ConnectContract.CredentialReference(id));
+        SetVariable(ConnectContract.CredentialVariable(id), Data.Credential);
         if (displayName is not null)
         {
             await Sql.ExecAsync(
@@ -95,13 +95,13 @@ internal sealed class T06bSession : IAsyncDisposable
     }
 
     public Task<HttpResponseMessage> StartRunAsync(Guid connectionId, string? idempotencyKey = null, ApiClient? client = null) =>
-        T06b.PostAsync(client ?? Client, Company, T06b.Body(connectionId), idempotencyKey);
+        ConnectApi.PostAsync(client ?? Client, Company, ConnectApi.Body(connectionId), idempotencyKey);
 
     /// <summary>Starts a run and asserts 201; returns the run record (detached) and the exact response text.</summary>
     public async Task<(JsonElement Run, string Text)> RunOkAsync(Guid connectionId, string? idempotencyKey = null)
     {
         using var response = await StartRunAsync(connectionId, idempotencyKey);
-        return await T06b.AssertRunCreatedAsync(response);
+        return await ConnectApi.AssertRunCreatedAsync(response);
     }
 
     /// <summary>A second browser tab of the same user.</summary>
@@ -185,7 +185,7 @@ internal sealed class ClientGoneSignal : IStartupFilter
     {
         app.Use(async (context, pipeline) =>
         {
-            using var registration = context.Request.Path == T06bContract.SyncRuns && HttpMethod.Post.Method == context.Request.Method
+            using var registration = context.Request.Path == ConnectContract.SyncRuns && HttpMethod.Post.Method == context.Request.Method
                 ? context.RequestAborted.Register(() => _seen.TrySetResult())
                 : default;
             await pipeline(context);
@@ -195,7 +195,7 @@ internal sealed class ClientGoneSignal : IStartupFilter
 }
 
 /// <summary>Requests and assertions shared by the T06b tests.</summary>
-internal static class T06b
+internal static class ConnectApi
 {
     /// <summary>
     /// A held ERP call must outlast every wait of the test (T06a review L-1): long call timeout, and a lease that outlives a
@@ -203,8 +203,8 @@ internal static class T06b
     /// </summary>
     public static readonly (string Key, string Value)[] HeldCalls =
     {
-        (T06bContract.Settings.Runtime + ":CallTimeout", "00:02:00"),
-        (T06bContract.Settings.Runtime + ":LeaseDuration", "00:07:00")
+        (ConnectContract.Settings.Runtime + ":CallTimeout", "00:02:00"),
+        (ConnectContract.Settings.Runtime + ":LeaseDuration", "00:07:00")
     };
 
     /// <summary>The CRM host with the mock ERP adapter and the log capture of <paramref name="data"/>, page size 5.</summary>
@@ -213,9 +213,9 @@ internal static class T06b
         ArgumentNullException.ThrowIfNull(db);
         ArgumentNullException.ThrowIfNull(data);
         var all = new Dictionary<string, string>(StringComparer.Ordinal);
-        all.Add(T06bContract.Settings.Runtime + ":PageSize", "5");
-        all.Add(T06bContract.Settings.Runtime + ":BaseBackoff", "00:00:00.005");
-        all.Add(T06bContract.Settings.Runtime + ":MaxBackoff", "00:00:00.050");
+        all.Add(ConnectContract.Settings.Runtime + ":PageSize", "5");
+        all.Add(ConnectContract.Settings.Runtime + ":BaseBackoff", "00:00:00.005");
+        all.Add(ConnectContract.Settings.Runtime + ":MaxBackoff", "00:00:00.050");
         foreach (var (key, value) in settings)
         {
             all[key] = value;
@@ -235,7 +235,7 @@ internal static class T06b
 
     public static string NewKey() => "t06b-" + Guid.NewGuid().ToString("N");
 
-    public static Dictionary<string, object?> Body(Guid connectionId, string? objectType = T06bContract.Customers)
+    public static Dictionary<string, object?> Body(Guid connectionId, string? objectType = ConnectContract.Customers)
     {
         var body = new Dictionary<string, object?>(StringComparer.Ordinal);
         body.Add("connectionId", connectionId);
@@ -249,16 +249,16 @@ internal static class T06b
         var headers = new Dictionary<string, string>(StringComparer.Ordinal);
         if (idempotencyKey is not null)
         {
-            headers.Add(T06bContract.IdempotencyHeader, idempotencyKey);
+            headers.Add(ConnectContract.IdempotencyHeader, idempotencyKey);
         }
 
-        return client.SendAsync(HttpMethod.Post, T06bContract.SyncRuns, body, company, headers: headers);
+        return client.SendAsync(HttpMethod.Post, ConnectContract.SyncRuns, body, company, headers: headers);
     }
 
     public static Task<HttpResponseMessage> GetRunAsync(ApiClient client, Guid? company, Guid id)
     {
         ArgumentNullException.ThrowIfNull(client);
-        return client.SendAsync(HttpMethod.Get, T06bContract.Run(id), company: company);
+        return client.SendAsync(HttpMethod.Get, ConnectContract.Run(id), company: company);
     }
 
     /// <summary>
@@ -266,7 +266,7 @@ internal static class T06b
     /// token, so that a test can send malformed JSON or disconnect.
     /// </summary>
     public static async Task<HttpResponseMessage> PostRawAsync(
-        T06bSession session,
+        ConnectSession session,
         string json,
         string? idempotencyKey,
         CancellationToken cancellationToken)
@@ -274,14 +274,14 @@ internal static class T06b
         ArgumentNullException.ThrowIfNull(session);
         var handler = session.Host.Server.CreateHandler(context => context.Connection.RemoteIpAddress = session.Client.RemoteIp);
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost") };
-        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(T06bContract.SyncRuns, UriKind.Relative));
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(ConnectContract.SyncRuns, UriKind.Relative));
         request.Content = new StringContent(json, Encoding.UTF8, "application/json");
         request.Headers.Add("Cookie", string.Join("; ", session.Client.Cookies.Select(c => c.Key + "=" + c.Value)));
-        request.Headers.Add(T03Contract.CompanyHeader, session.Company.ToString("D"));
-        request.Headers.TryAddWithoutValidation(T03Contract.AntiforgeryHeader, session.Client.AntiforgeryToken);
+        request.Headers.Add(AuthContract.CompanyHeader, session.Company.ToString("D"));
+        request.Headers.TryAddWithoutValidation(AuthContract.AntiforgeryHeader, session.Client.AntiforgeryToken);
         if (idempotencyKey is not null)
         {
-            request.Headers.Add(T06bContract.IdempotencyHeader, idempotencyKey);
+            request.Headers.Add(ConnectContract.IdempotencyHeader, idempotencyKey);
         }
 
         return await http.SendAsync(request, cancellationToken);
@@ -296,15 +296,15 @@ internal static class T06b
         using var json = JsonDocument.Parse(text);
         var run = json.RootElement.Clone();
         AssertRunShape(run);
-        Assert.Equal(T06bContract.Run(Id(run)), response.Headers.Location?.OriginalString);
+        Assert.Equal(ConnectContract.Run(Id(run)), response.Headers.Location?.OriginalString);
         return (run, text);
     }
 
     public static void AssertRunShape(JsonElement run)
     {
-        AssertExactProperties(run, T06bContract.RunFields);
-        AssertExactProperties(run.GetProperty("counters"), T06bContract.CounterFields);
-        Assert.Equal(T06bContract.Customers, run.GetProperty("object").GetString());
+        AssertExactProperties(run, ConnectContract.RunFields);
+        AssertExactProperties(run.GetProperty("counters"), ConnectContract.CounterFields);
+        Assert.Equal(ConnectContract.Customers, run.GetProperty("object").GetString());
         foreach (var name in new[] { "startedAt", "finishedAt" })
         {
             var time = run.GetProperty(name).GetString()!;
@@ -326,7 +326,7 @@ internal static class T06b
     /// <summary>Asserts 400 <c>validation-failed</c> with exactly one list-form error on <paramref name="field"/>.</summary>
     public static async Task AssertFieldErrorAsync(HttpResponseMessage response, string field, string messageKey)
     {
-        using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.ValidationFailed);
+        using var problem = await Api.AssertProblemAsync(response, ConnectContract.Problems.ValidationFailed);
         var errors = problem.RootElement.GetProperty("errors");
         Assert.True(errors.ValueKind == JsonValueKind.Array, "errors is not the list form: " + errors.GetRawText());
         var error = Assert.Single(errors.EnumerateArray());
@@ -337,7 +337,7 @@ internal static class T06b
     /// <summary>Asserts 409 <c>sync-already-running</c>; returns <c>activeRunId</c>.</summary>
     public static async Task<Guid> AssertAlreadyRunningAsync(HttpResponseMessage response)
     {
-        using var problem = await Api.AssertProblemAsync(response, T06bContract.Problems.AlreadyRunning);
+        using var problem = await Api.AssertProblemAsync(response, ConnectContract.Problems.AlreadyRunning);
         return problem.RootElement.GetProperty("activeRunId").GetGuid();
     }
 
@@ -363,5 +363,5 @@ internal static class T06b
     }
 
     public static SyncRunRequest Request(Guid companyId, Guid connectionId) =>
-        new(companyId, connectionId, T06bContract.Customers, TriggeredBy: null);
+        new(companyId, connectionId, ConnectContract.Customers, TriggeredBy: null);
 }

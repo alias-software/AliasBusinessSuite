@@ -6,7 +6,7 @@ namespace Alias.Crm.IntegrationTests.Web;
 /// T09a contract: the CRM host serves the built web app on the API's origin (ADR-0005). <see cref="PathKey"/> names the
 /// build folder; unset = API only.
 /// </summary>
-internal static class T09aContract
+internal static class WebContract
 {
     public const string PathKey = "Alias:WebApp:Path";
 
@@ -73,7 +73,7 @@ internal sealed class WebBuild : IDisposable
 
     public string Path { get; }
 
-    public Dictionary<string, string> Settings => new(StringComparer.Ordinal) { { T09aContract.PathKey, Path } };
+    public Dictionary<string, string> Settings => new(StringComparer.Ordinal) { { WebContract.PathKey, Path } };
 
     public void Write(string relativePath, string content)
     {

@@ -43,25 +43,25 @@ public sealed class DenialFloodControlCompanyRotationTests
         {
             var randomCompany = Guid.NewGuid();
             attempted.Add(randomCompany);
-            using var response = await attackerClient.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: randomCompany);
+            using var response = await attackerClient.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: randomCompany);
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
 
-        Assert.True(stopwatch.Elapsed < T04Contract.DenialWindow, $"inconclusive: 50 requests took {stopwatch.Elapsed}, longer than one window");
-        var denials = await T04Data.RowsAsync(_db.Admin(), CompanyAccessDenied, attacker.Id, outcome: AuditOutcomes.Denied);
-        var throttled = await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, attacker.Id);
-        Assert.Equal(T04Contract.DenialPermitLimit, denials.Count);
-        Assert.InRange(denials.Count + throttled.Count, 1, T04Contract.DenialPermitLimit + 1);
+        Assert.True(stopwatch.Elapsed < AuditContract.DenialWindow, $"inconclusive: 50 requests took {stopwatch.Elapsed}, longer than one window");
+        var denials = await AuditData.RowsAsync(_db.Admin(), CompanyAccessDenied, attacker.Id, outcome: AuditOutcomes.Denied);
+        var throttled = await AuditData.RowsAsync(_db.Admin(), AuditContract.DenialsThrottledAction, attacker.Id);
+        Assert.Equal(AuditContract.DenialPermitLimit, denials.Count);
+        Assert.InRange(denials.Count + throttled.Count, 1, AuditContract.DenialPermitLimit + 1);
         Assert.All(denials, row => Assert.Contains(row.CompanyId!.Value, attempted));
 
         // Another user's denials still pass the limiter normally afterwards (own key, partitions not exhausted).
         for (var i = 0; i < 3; i++)
         {
-            using var response = await otherClient.SendAsync(HttpMethod.Get, T04Contract.AuditEvents, company: Guid.NewGuid());
+            using var response = await otherClient.SendAsync(HttpMethod.Get, AuditContract.AuditEvents, company: Guid.NewGuid());
             Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         }
 
-        Assert.Equal(3, (await T04Data.RowsAsync(_db.Admin(), CompanyAccessDenied, other.Id, outcome: AuditOutcomes.Denied)).Count);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, other.Id));
+        Assert.Equal(3, (await AuditData.RowsAsync(_db.Admin(), CompanyAccessDenied, other.Id, outcome: AuditOutcomes.Denied)).Count);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.DenialsThrottledAction, other.Id));
     }
 }

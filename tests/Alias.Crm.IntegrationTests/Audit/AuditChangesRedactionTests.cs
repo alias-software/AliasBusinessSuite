@@ -33,7 +33,7 @@ public sealed class AuditChangesRedactionTests
             new AuditFieldChange("country_code", "MA", "FR", AuditFieldClassification.Plain),
             new AuditFieldChange("source", "manual", "erp", AuditFieldClassification.Plain));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         AssertClear(json, "name", "Atlas Démo", "Atlas Démo SARL");
         AssertClear(json, "code", null, "ATL-001");
         AssertClear(json, "ice", "001234567000089", "001234567000090");
@@ -51,7 +51,7 @@ public sealed class AuditChangesRedactionTests
             new AuditFieldChange("phone", "+212600000001", "+212600000002", AuditFieldClassification.Personal),
             new AuditFieldChange("name", "Oasis Démo", "Oasis Démo SA", AuditFieldClassification.Plain));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         foreach (var field in new[] { "email", "phone" })
         {
             var value = json.GetProperty(field);
@@ -74,7 +74,7 @@ public sealed class AuditChangesRedactionTests
         var changes = await StoredChangesAsync(
             new AuditFieldChange("settings_reference", marker + "-avant", marker + "-apres", AuditFieldClassification.Secret));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         AssertRedacted(json, "settings_reference");
         Assert.DoesNotContain(marker, changes, StringComparison.Ordinal);
     }
@@ -95,7 +95,7 @@ public sealed class AuditChangesRedactionTests
         var changes = await StoredChangesAsync(
             new AuditFieldChange(field, "fuite-avant-" + field, "fuite-apres-" + field, classification));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         AssertRedacted(json, field);
         Assert.DoesNotContain("fuite-", changes, StringComparison.Ordinal);
     }
@@ -109,9 +109,9 @@ public sealed class AuditChangesRedactionTests
 
         Assert.NotNull(changes);
         Assert.True(
-            Encoding.UTF8.GetByteCount(changes) <= T04Contract.MaxChangesBytes,
-            $"stored changes are {Encoding.UTF8.GetByteCount(changes)} bytes, cap {T04Contract.MaxChangesBytes}");
-        var json = T04Data.ParseObject(changes);
+            Encoding.UTF8.GetByteCount(changes) <= AuditContract.MaxChangesBytes,
+            $"stored changes are {Encoding.UTF8.GetByteCount(changes)} bytes, cap {AuditContract.MaxChangesBytes}");
+        var json = AuditData.ParseObject(changes);
         Assert.True(json.TryGetProperty("truncated", out var truncated) && truncated.ValueKind == JsonValueKind.True, $"no truncated: true in {changes}");
         Assert.Contains("name", changes, StringComparison.Ordinal);
         Assert.Contains("notes", changes, StringComparison.Ordinal);
@@ -125,7 +125,7 @@ public sealed class AuditChangesRedactionTests
         var notes = new string('k', 6_000);
         var changes = await StoredChangesAsync(new AuditFieldChange("notes", null, notes, AuditFieldClassification.Plain));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         AssertClear(json, "notes", null, notes);
         Assert.False(json.TryGetProperty("truncated", out _));
     }
@@ -144,9 +144,9 @@ public sealed class AuditChangesRedactionTests
             _db.Admin(),
             "SELECT octet_length(changes::text) FROM core.audit_events WHERE object_id = @object",
             ("object", objectId));
-        Assert.True(stored <= T04Contract.MaxChangesBytes, $"stored changes are {stored} bytes, cap {T04Contract.MaxChangesBytes}");
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
-        Assert.True(T04Data.ParseObject(row.Changes).GetProperty("truncated").GetBoolean());
+        Assert.True(stored <= AuditContract.MaxChangesBytes, $"stored changes are {stored} bytes, cap {AuditContract.MaxChangesBytes}");
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectId));
+        Assert.True(AuditData.ParseObject(row.Changes).GetProperty("truncated").GetBoolean());
     }
 
     [Fact(DisplayName = "AT-M1-08 F-04 / F-06 a Plain field named like a secret (normalised) is redacted, one named like personal data stores changed true")]
@@ -158,7 +158,7 @@ public sealed class AuditChangesRedactionTests
             new AuditFieldChange("contact_email", marker + "-c", marker + "-d", AuditFieldClassification.Plain),
             new AuditFieldChange("Mobile.Number", marker + "-e", marker + "-f", AuditFieldClassification.Plain));
 
-        var json = T04Data.ParseObject(changes);
+        var json = AuditData.ParseObject(changes);
         AssertRedacted(json, "User-PWD");
         foreach (var field in new[] { "contact_email", "Mobile.Number" })
         {
@@ -175,7 +175,7 @@ public sealed class AuditChangesRedactionTests
         var objectId = "t04-nochanges-" + Guid.CreateVersion7().ToString("N");
         await AppendAsync(objectId, changes: null);
 
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectId));
         Assert.Null(row.Changes);
     }
 
@@ -183,7 +183,7 @@ public sealed class AuditChangesRedactionTests
     {
         var objectId = "t04-changes-" + Guid.CreateVersion7().ToString("N");
         await AppendAsync(objectId, changes);
-        var row = Assert.Single(await T04Data.RowsAsync(_db.Admin(), objectId: objectId));
+        var row = Assert.Single(await AuditData.RowsAsync(_db.Admin(), objectId: objectId));
         return row.Changes;
     }
 
@@ -191,7 +191,7 @@ public sealed class AuditChangesRedactionTests
     {
         var company = await TestData.CompanyAsync(_db.App());
         await using var host = new CrmHost(_db.App());
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
         await audit.AppendAsync(
             new AuditEntry(
@@ -216,8 +216,8 @@ public sealed class AuditChangesRedactionTests
     private static void AssertRedacted(JsonElement changes, string field)
     {
         Assert.True(changes.TryGetProperty(field, out var value), $"field {field} missing");
-        Assert.Equal(T04Contract.Redacted, value.GetProperty("before").GetString());
-        Assert.Equal(T04Contract.Redacted, value.GetProperty("after").GetString());
+        Assert.Equal(AuditContract.Redacted, value.GetProperty("before").GetString());
+        Assert.Equal(AuditContract.Redacted, value.GetProperty("after").GetString());
     }
 
     private static string? StringOrNull(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : value.GetString();

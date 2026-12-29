@@ -12,7 +12,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <c>idempotency.inFlight</c> are written as in <see cref="FieldKeys"/> and <see cref="Problems"/>. Client translation
 /// keys stay camelCase; <c>web/packages/api-client/src/contract.ts</c> maps them (<c>serverMessageKeys</c> values become
 /// the snake_case wire keys).</item>
-/// <item><b>Endpoints</b> (<see cref="T05Endpoints"/>): <c>POST</c> <see cref="Accounts"/> (policy
+/// <item><b>Endpoints</b> (<see cref="Endpoints"/>): <c>POST</c> <see cref="Accounts"/> (policy
 /// <see cref="CreatePermission"/>, antiforgery), <c>GET</c> <see cref="AccountTemplate"/> and <c>GET</c>
 /// <see cref="Accounts"/> (policy <see cref="ReadPermission"/>). The company always comes from <c>ICompanyContext</c>;
 /// unknown JSON members (<c>companyId</c> included) are ignored, not rejected.</item>
@@ -27,7 +27,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <item><b>Account JSON</b>: exactly <see cref="AccountFields"/>; absent optionals are JSON <c>null</c> (present, not
 /// omitted); times ISO-8601 with a zero offset; <c>source</c> <c>manual</c> or <c>erp</c>. No <c>createdBy</c>, no
 /// <c>companyId</c>.</item>
-/// <item><b>Get:</b> 200 <c>Account</c>; unknown id, another company's id → 404 <see cref="T03Contract.Problems.NotFound"/>
+/// <item><b>Get:</b> 200 <c>Account</c>; unknown id, another company's id → 404 <see cref="AuthContract.Problems.NotFound"/>
 /// with the same body except <c>traceId</c>/<c>instance</c> (no existence leak). A non-GUID id does not match the route
 /// (<c>{id:guid}</c>): 403 <c>forbidden</c> from T03's fallback policy or 404 <c>not-found</c>, never 2xx/5xx (open question
 /// for the lead).</item>
@@ -48,7 +48,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// <see cref="FieldKeys.InvalidCharacters"/>. A malformed or unreadable body (invalid JSON, a member of the wrong JSON
 /// type) → <see cref="Problems.MalformedBody"/> (no <c>errors</c> required).</item>
 /// <item><b>Audit read API</b> (T04, lead decision 2): its 400s keep their T04 problem <c>messageKey</c>
-/// (<see cref="T04Contract.Problems"/>, unchanged tests) and carry <c>errors</c> in the same list form, one entry on
+/// (<see cref="AuditContract.Problems"/>, unchanged tests) and carry <c>errors</c> in the same list form, one entry on
 /// <c>page</c>, <c>pageSize</c> or <c>objectId</c> with the T04 key. Open question for the lead: whether the top-level key
 /// should also become <see cref="FieldKeys.Failed"/>.</item>
 /// <item><b>Idempotency</b> (ADR-0008, brief item 5): endpoint filter, operation <see cref="CreateOperation"/>, header
@@ -89,7 +89,7 @@ namespace Alias.Crm.IntegrationTests.Auth;
 /// list with <c>invalid:country_code:format</c>.</item>
 /// </list>
 /// </summary>
-internal static class T05Contract
+internal static class AccountsContract
 {
     public const string Accounts = "/api/v1/crm/accounts";
 
@@ -137,7 +137,7 @@ internal static class T05Contract
     public const int CityMax = 100;
 
     /// <summary>"METHOD /route" of the endpoints T05 must map.</summary>
-    public static IReadOnlyList<string> T05Endpoints { get; } = new[]
+    public static IReadOnlyList<string> Endpoints { get; } = new[]
     {
         "POST " + Accounts,
         "GET " + Accounts,
@@ -200,26 +200,26 @@ internal static class T05Contract
         public const string Max = "max";
     }
 
-    /// <summary>Problem types added by T05 (same shape as <see cref="T03Contract.Problems"/>).</summary>
+    /// <summary>Problem types added by T05 (same shape as <see cref="AuthContract.Problems"/>).</summary>
     public static class Problems
     {
         /// <summary>400 one or more field errors (list form).</summary>
-        public static readonly T03Contract.ProblemType ValidationFailed = new(400, "validation-failed", FieldKeys.Failed);
+        public static readonly AuthContract.ProblemType ValidationFailed = new(400, "validation-failed", FieldKeys.Failed);
 
         /// <summary>400 malformed or unreadable JSON body.</summary>
-        public static readonly T03Contract.ProblemType MalformedBody = new(400, "validation-failed", "validation.malformed_body");
+        public static readonly AuthContract.ProblemType MalformedBody = new(400, "validation-failed", "validation.malformed_body");
 
         /// <summary>409 code already used in the active company; also a field error on <c>code</c>.</summary>
-        public static readonly T03Contract.ProblemType DuplicateCode = new(409, "duplicate-code", FieldKeys.CodeDuplicate);
+        public static readonly AuthContract.ProblemType DuplicateCode = new(409, "duplicate-code", FieldKeys.CodeDuplicate);
 
         /// <summary>422 same key and scope, different request fingerprint.</summary>
-        public static readonly T03Contract.ProblemType IdempotencyKeyReused = new(422, "idempotency-key-reused", "idempotency.key_reused");
+        public static readonly AuthContract.ProblemType IdempotencyKeyReused = new(422, "idempotency-key-reused", "idempotency.key_reused");
 
         /// <summary>409 the same key is still in flight in another transaction; with <c>Retry-After</c>.</summary>
-        public static readonly T03Contract.ProblemType IdempotencyInFlight = new(409, "idempotency-request-in-flight", "idempotency.in_flight");
+        public static readonly AuthContract.ProblemType IdempotencyInFlight = new(409, "idempotency-request-in-flight", "idempotency.in_flight");
 
         /// <summary>Every problem type T05 adds.</summary>
-        public static IReadOnlyList<T03Contract.ProblemType> All { get; } = new[]
+        public static IReadOnlyList<AuthContract.ProblemType> All { get; } = new[]
         {
             ValidationFailed, MalformedBody, DuplicateCode, IdempotencyKeyReused, IdempotencyInFlight
         };
@@ -264,23 +264,23 @@ internal static class T05Contract
     public static IReadOnlyList<string> AllMessageKeys() =>
         AllProblemTypes().Select(p => p.MessageKey).Concat(FieldKeys.All).Distinct(StringComparer.Ordinal).ToList();
 
-    private static IEnumerable<T03Contract.ProblemType> AllProblemTypes() =>
+    private static IEnumerable<AuthContract.ProblemType> AllProblemTypes() =>
         new[]
         {
-            T03Contract.Problems.LoginFailed,
-            T03Contract.Problems.LoginInvalid,
-            T03Contract.Problems.UnsupportedMediaType,
-            T03Contract.Problems.Unauthenticated,
-            T03Contract.Problems.Forbidden,
-            T03Contract.Problems.CompanyDenied,
-            T03Contract.Problems.CompanyHeaderInvalid,
-            T03Contract.Problems.AntiforgeryInvalid,
-            T03Contract.Problems.RateLimited,
-            T03Contract.Problems.NotFound,
-            T04Contract.Problems.PageSizeInvalid,
-            T04Contract.Problems.PageInvalid,
-            T04Contract.Problems.ObjectIdInvalid
+            AuthContract.Problems.LoginFailed,
+            AuthContract.Problems.LoginInvalid,
+            AuthContract.Problems.UnsupportedMediaType,
+            AuthContract.Problems.Unauthenticated,
+            AuthContract.Problems.Forbidden,
+            AuthContract.Problems.CompanyDenied,
+            AuthContract.Problems.CompanyHeaderInvalid,
+            AuthContract.Problems.AntiforgeryInvalid,
+            AuthContract.Problems.RateLimited,
+            AuthContract.Problems.NotFound,
+            AuditContract.Problems.PageSizeInvalid,
+            AuditContract.Problems.PageInvalid,
+            AuditContract.Problems.ObjectIdInvalid
         }
-        .Concat(T03Contract.Problems.Framework)
+        .Concat(AuthContract.Problems.Framework)
         .Concat(Problems.All);
 }

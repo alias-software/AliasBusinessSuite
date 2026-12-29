@@ -77,15 +77,15 @@ public sealed class AccountNameOrderTests
         // Created last to first: neither the ids nor the order of creation give the expected list.
         foreach (var name in Alphabetical.Reverse())
         {
-            await T05.SeedAccountAsync(app, s.Company, name);
+            await AccountsApi.SeedAccountAsync(app, s.Company, name);
         }
 
-        var all = await PageAsync(s, 1, T05Contract.PageSizeMax);
+        var all = await PageAsync(s, 1, AccountsContract.PageSizeMax);
         Assert.Equal(Alphabetical, all.Select(a => a.Name));
         await AssertSamePagesAsync(s, all);
 
         // A search keeps the order.
-        using var found = await T05.ListAsync(s.Client, s.Company, "?search=dre");
+        using var found = await AccountsApi.ListAsync(s.Client, s.Company, "?search=dre");
         using var json = await Api.AssertOkJsonAsync(found);
         Assert.Equal(["Cedre", "c\u00E8dre", "C\u00E8dre"], Read(json).Select(a => a.Name));
     }
@@ -93,18 +93,18 @@ public sealed class AccountNameOrderTests
     [Fact(DisplayName = "AT-M1-05 accounts with the same name are neither lost nor repeated from page to page")]
     public async Task EqualNamesAreStableAcrossPages()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         for (var i = 0; i < 7; i++)
         {
-            await T05.SeedAccountAsync(_db.App(), s.Company, "\u00C9cureuil", id: Guid.NewGuid());
+            await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "\u00C9cureuil", id: Guid.NewGuid());
         }
 
         // The same visible name in another Unicode form, and the neighbours of the group.
-        await T05.SeedAccountAsync(_db.App(), s.Company, "E\u0301cureuil");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Zellige");
-        await T05.SeedAccountAsync(_db.App(), s.Company, "Cedre");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "E\u0301cureuil");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Zellige");
+        await AccountsApi.SeedAccountAsync(_db.App(), s.Company, "Cedre");
 
-        var all = await PageAsync(s, 1, T05Contract.PageSizeMax);
+        var all = await PageAsync(s, 1, AccountsContract.PageSizeMax);
 
         Assert.Equal(10, all.Count);
         Assert.Equal("Cedre", all[0].Name);
@@ -134,7 +134,7 @@ public sealed class AccountNameOrderTests
         }
 
         await Sql.ExecAsync(_db.Admin(Plan), "ANALYZE crm.accounts");
-        await PageAsync(s, 2, T05Contract.DefaultPageSize);
+        await PageAsync(s, 2, AccountsContract.DefaultPageSize);
 
         // The query the endpoint really sent, company filter included; no planner setting is changed.
         var query = Assert.Single(capture.Queries);
@@ -146,7 +146,7 @@ public sealed class AccountNameOrderTests
         Assert.DoesNotContain("Sort", plan, StringComparison.Ordinal);
     }
 
-    private static async Task AssertSamePagesAsync(T05Session s, List<(Guid Id, string Name)> all)
+    private static async Task AssertSamePagesAsync(ApiSession s, List<(Guid Id, string Name)> all)
     {
         foreach (var size in new[] { 1, 2, 3 })
         {
@@ -162,10 +162,10 @@ public sealed class AccountNameOrderTests
         }
     }
 
-    private static async Task<List<(Guid Id, string Name)>> PageAsync(T05Session s, int page, int pageSize)
+    private static async Task<List<(Guid Id, string Name)>> PageAsync(ApiSession s, int page, int pageSize)
     {
         var query = string.Create(CultureInfo.InvariantCulture, $"?page={page}&pageSize={pageSize}");
-        using var response = await T05.ListAsync(s.Client, s.Company, query);
+        using var response = await AccountsApi.ListAsync(s.Client, s.Company, query);
         using var json = await Api.AssertOkJsonAsync(response);
         return Read(json);
     }
@@ -176,10 +176,10 @@ public sealed class AccountNameOrderTests
             .ToList();
 
     /// <summary>A signed-in sales representative of a new company, on a host of this database.</summary>
-    private static async Task<T05Session> SessionAsync(string app, Action<IServiceCollection>? testServices = null)
+    private static async Task<ApiSession> SessionAsync(string app, Action<IServiceCollection>? testServices = null)
     {
         var company = await TestData.CompanyAsync(app);
-        var user = await AuthData.UserAsync(app, (company, await T05.SalesRepRoleAsync(app)));
+        var user = await AuthData.UserAsync(app, (company, await AccountsApi.SalesRepRoleAsync(app)));
 
         // Test data only: AuthData upper-cases the login with the database locale, Identity with the invariant culture.
         await Sql.ExecAsync(
@@ -189,7 +189,7 @@ public sealed class AccountNameOrderTests
         var host = new CrmHost(app, testServices);
         var client = host.NewClient();
         await client.StartSessionAsync(user);
-        return new T05Session(host, client, user, company);
+        return new ApiSession(host, client, user, company);
     }
 
     private async Task CreateAsync(string database)

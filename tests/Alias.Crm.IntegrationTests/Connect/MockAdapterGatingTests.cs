@@ -59,7 +59,7 @@ public sealed class MockAdapterGatingTests
         var exception = await host.StartRefusalAsync();
 
         Assert.True(exception is not null, $"the host started in {environment} with the mock ERP adapter enabled");
-        Assert.Contains(T06bContract.Settings.MockEnabled, exception.ToString(), StringComparison.Ordinal);
+        Assert.Contains(ConnectContract.Settings.MockEnabled, exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain(_db.Passwords.App, exception.ToString(), StringComparison.Ordinal);
     }
 
@@ -69,8 +69,8 @@ public sealed class MockAdapterGatingTests
     public async Task TimeoutNotShorterThanTheLeaseRefusesTheStart(string option)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
-        settings.Add(T06bContract.Settings.Runtime + ":LeaseDuration", "00:05:00");
-        settings.Add(T06bContract.Settings.Runtime + ":" + option, "00:05:00");
+        settings.Add(ConnectContract.Settings.Runtime + ":LeaseDuration", "00:05:00");
+        settings.Add(ConnectContract.Settings.Runtime + ":" + option, "00:05:00");
         await using var host = new CrmHost(_db.App(), settings: settings);
 
         var exception = await host.StartRefusalAsync();
@@ -91,7 +91,7 @@ public sealed class MockAdapterGatingTests
         settings.Add("environment", environment);
         if (flag is not null)
         {
-            settings.Add(T06bContract.Settings.MockEnabled, flag);
+            settings.Add(ConnectContract.Settings.MockEnabled, flag);
         }
 
         return new CrmHost(_db.App(), settings: settings);

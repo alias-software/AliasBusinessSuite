@@ -52,7 +52,7 @@ public sealed class SyncAccountRulesTests
 
         Assert.Equal("succeeded", run.Status);
         var account = await h.LinkedAccountAsync(connection, "C0009");
-        Assert.Equal(stored, (await T05.AccountAsync(_db.App(), account))!.CountryCode);
+        Assert.Equal(stored, (await AccountsApi.AccountAsync(_db.App(), account))!.CountryCode);
     }
 
     [Fact(DisplayName = "AT-M1-04 T05 L-4 the CRM port keeps its reason code for a code of 31 U+20000 code points")]

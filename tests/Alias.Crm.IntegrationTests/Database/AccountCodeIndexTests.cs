@@ -51,15 +51,15 @@ public sealed class AccountCodeIndexTests
         }
 
         await Sql.ExecAsync(_db.Admin(Database), "ANALYZE crm.accounts");
-        var user = await AuthData.UserAsync(app, (company, await T05.SalesRepRoleAsync(app)));
+        var user = await AuthData.UserAsync(app, (company, await AccountsApi.SalesRepRoleAsync(app)));
         using var capture = new DatabaseQueryCapture(Database, "casefold");
         await using var host = new CrmHost(app);
         using var client = host.NewClient();
         await client.StartSessionAsync(user);
 
-        using (var created = await T05.CreateAsync(client, company, T05.Body().With("code", "new-api")))
+        using (var created = await AccountsApi.CreateAsync(client, company, AccountsApi.Body().With("code", "new-api")))
         {
-            (await T05.AssertCreatedAsync(created)).Body.Dispose();
+            (await AccountsApi.AssertCreatedAsync(created)).Body.Dispose();
         }
 
         var api = Assert.Single(capture.Take());
@@ -83,7 +83,7 @@ public sealed class AccountCodeIndexTests
     private static async Task<AccountUpsertOutcome> UpsertAsync(CrmHost host, string app, Guid company, string code)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        using var scope = T04Data.Scope(host, company);
+        using var scope = AuditData.Scope(host, company);
         await using var connection = new NpgsqlConnection(app);
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -98,7 +98,7 @@ public sealed class AccountCodeIndexTests
                 new AccountFieldValue(AccountField.Name, "Client ERP", FieldOwner.Erp),
                 new AccountFieldValue(AccountField.Code, code, FieldOwner.Erp)
             });
-        var result = await T06b.Service<IAccountUpsertPort>(scope).UpsertAsync(request, transaction, cancellationToken);
+        var result = await ConnectApi.Service<IAccountUpsertPort>(scope).UpsertAsync(request, transaction, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result.Outcome;
     }

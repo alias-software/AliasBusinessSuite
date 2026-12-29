@@ -44,15 +44,15 @@ public sealed class AntiforgeryTests
         switch (tokenCase)
         {
             case TokenCase.Missing:
-                response = await adminClient.SendAsync(HttpMethod.Post, T03Contract.RevokeSessions(target.Id), company: company, antiforgery: false);
+                response = await adminClient.SendAsync(HttpMethod.Post, AuthContract.RevokeSessions(target.Id), company: company, antiforgery: false);
                 break;
             case TokenCase.Garbage:
                 response = await adminClient.SendAsync(
-                    HttpMethod.Post, T03Contract.RevokeSessions(target.Id), company: company, antiforgeryToken: "CfDJ8-forged-token");
+                    HttpMethod.Post, AuthContract.RevokeSessions(target.Id), company: company, antiforgeryToken: "CfDJ8-forged-token");
                 break;
             case TokenCase.OtherUsersToken:
                 response = await adminClient.SendAsync(
-                    HttpMethod.Post, T03Contract.RevokeSessions(target.Id), company: company, antiforgeryToken: targetClient.AntiforgeryToken);
+                    HttpMethod.Post, AuthContract.RevokeSessions(target.Id), company: company, antiforgeryToken: targetClient.AntiforgeryToken);
                 break;
             default:
                 // Valid request token, but the antiforgery cookie it pairs with is not sent (session cookie only).
@@ -62,7 +62,7 @@ public sealed class AntiforgeryTests
                     cookieless.KeepOnlyLoginCookies();
                     Assert.True(cookieless.Cookies.Count > 0, "the session cookie must remain");
                     Assert.True(cookieless.Cookies.Count < adminClient.Cookies.Count, "the antiforgery cookie must be dropped");
-                    response = await cookieless.SendAsync(HttpMethod.Post, T03Contract.RevokeSessions(target.Id), company: company);
+                    response = await cookieless.SendAsync(HttpMethod.Post, AuthContract.RevokeSessions(target.Id), company: company);
                 }
 
                 break;
@@ -70,7 +70,7 @@ public sealed class AntiforgeryTests
 
         using (response)
         {
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.AntiforgeryInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.AntiforgeryInvalid);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), target.Id));
@@ -105,13 +105,13 @@ public sealed class AntiforgeryTests
         switch (tokenCase)
         {
             case TokenCase.Missing:
-                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgery: false);
+                response = await client.SendAsync(HttpMethod.Post, AuthContract.Logout, antiforgery: false);
                 break;
             case TokenCase.Garbage:
-                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgeryToken: "CfDJ8-forged-token");
+                response = await client.SendAsync(HttpMethod.Post, AuthContract.Logout, antiforgeryToken: "CfDJ8-forged-token");
                 break;
             case TokenCase.OtherUsersToken:
-                response = await client.SendAsync(HttpMethod.Post, T03Contract.Logout, antiforgeryToken: otherClient.AntiforgeryToken);
+                response = await client.SendAsync(HttpMethod.Post, AuthContract.Logout, antiforgeryToken: otherClient.AntiforgeryToken);
                 break;
             default:
                 // Valid request token of this session, but the antiforgery cookie it pairs with is not sent.
@@ -121,7 +121,7 @@ public sealed class AntiforgeryTests
                     cookieless.KeepOnlyLoginCookies();
                     Assert.True(cookieless.Cookies.Count > 0, "the session cookie must remain");
                     Assert.True(cookieless.Cookies.Count < client.Cookies.Count, "the antiforgery cookie must be dropped");
-                    response = await cookieless.SendAsync(HttpMethod.Post, T03Contract.Logout);
+                    response = await cookieless.SendAsync(HttpMethod.Post, AuthContract.Logout);
                 }
 
                 break;
@@ -129,7 +129,7 @@ public sealed class AntiforgeryTests
 
         using (response)
         {
-            using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.AntiforgeryInvalid);
+            using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.AntiforgeryInvalid);
         }
 
         Assert.Equal(stampBefore, await AuthData.SecurityStampAsync(_db.App(), user.Id));
@@ -156,9 +156,9 @@ public sealed class AntiforgeryTests
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
 
-        using var response = await client.SendAsync(HttpMethod.Get, T03Contract.Antiforgery);
+        using var response = await client.SendAsync(HttpMethod.Get, AuthContract.Antiforgery);
 
-        using var problem = await Api.AssertProblemAsync(response, T03Contract.Problems.Unauthenticated);
+        using var problem = await Api.AssertProblemAsync(response, AuthContract.Problems.Unauthenticated);
     }
 
     /// <summary>Logout audit rows of the user, any outcome.</summary>
@@ -166,7 +166,7 @@ public sealed class AntiforgeryTests
         await Sql.ScalarAsync<long>(
             _db.Admin(),
             "SELECT count(*) FROM core.audit_events WHERE action = @action AND (actor_id = @user OR lower(object_id) = lower(@user::text))",
-            ("action", T03Contract.LogoutAuditAction),
+            ("action", AuthContract.LogoutAuditAction),
             ("user", userId));
 
     private async Task<(Guid Company, TestUser Admin, TestUser Target)> AdminAndTargetAsync()

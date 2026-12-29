@@ -34,7 +34,7 @@ public sealed class WebAppTests
 
         var anonymous = AnonymousEndpoints(host.Services.GetRequiredService<EndpointDataSource>().Endpoints);
 
-        Assert.Equal(T09aContract.AnonymousEndpoints, anonymous);
+        Assert.Equal(WebContract.AnonymousEndpoints, anonymous);
     }
 
     [Fact(DisplayName = "AT-M1-02 the anonymous endpoint check reports a short-circuited endpoint without authorization metadata")]
@@ -72,7 +72,7 @@ public sealed class WebAppTests
         Assert.Equal("text/html; charset=utf-8", response.Content.Headers.ContentType?.ToString());
         Assert.Contains(WebBuild.EntryMarker, await BodyAsync(response), StringComparison.Ordinal);
         Assert.Equal("no-store", Header(response, "Cache-Control"));
-        Assert.Equal(T09aContract.PageCsp, Header(response, "Content-Security-Policy"));
+        Assert.Equal(WebContract.PageCsp, Header(response, "Content-Security-Policy"));
         Assert.Equal(HttpStatusCode.OK, head.StatusCode);
         Assert.Empty(await BodyAsync(head));
     }
@@ -130,7 +130,7 @@ public sealed class WebAppTests
 
         var body = await BodyAsync(response);
         Assert.True(response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized, $"{(int)response.StatusCode}: {body}");
-        Assert.Equal(T03Contract.ProblemJson, response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(AuthContract.ProblemJson, response.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain("secret-marker", body, StringComparison.Ordinal);
         Assert.Equal("no-store", Header(response, "Cache-Control"));
     }
@@ -165,8 +165,8 @@ public sealed class WebAppTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        Assert.Equal(T03Contract.ProblemJson, denied.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(T03Contract.ProblemJson, forbidden.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(AuthContract.ProblemJson, denied.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(AuthContract.ProblemJson, forbidden.Content.Headers.ContentType?.MediaType);
         Assert.DoesNotContain(WebBuild.EntryMarker, await BodyAsync(denied) + await BodyAsync(forbidden), StringComparison.Ordinal);
     }
 

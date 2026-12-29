@@ -43,9 +43,9 @@ internal sealed record AccountRow(
     int NameCodePoints);
 
 /// <summary>A started host, a signed-in client with its antiforgery token, the user and the active company.</summary>
-internal sealed class T05Session : IAsyncDisposable
+internal sealed class ApiSession : IAsyncDisposable
 {
-    public T05Session(CrmHost host, ApiClient client, TestUser user, Guid company)
+    public ApiSession(CrmHost host, ApiClient client, TestUser user, Guid company)
     {
         Host = host;
         Client = client;
@@ -69,7 +69,7 @@ internal sealed class T05Session : IAsyncDisposable
 }
 
 /// <summary>Synthetic data, requests and assertions shared by the T05 tests. SQL text is always a literal.</summary>
-internal static class T05
+internal static class AccountsApi
 {
     /// <summary>U+20000 (CJK Extension B): one code point, two UTF-16 units (T06a R4-L1, lead decision 5).</summary>
     public const string Astral = "\U00020000";
@@ -81,12 +81,12 @@ internal static class T05
 
     /// <summary>A role with the SalesRep permissions (read + create).</summary>
     public static Task<Guid> SalesRepRoleAsync(string app) =>
-        AuthData.RoleAsync(app, T05Contract.ReadPermission, T05Contract.CreatePermission);
+        AuthData.RoleAsync(app, AccountsContract.ReadPermission, AccountsContract.CreatePermission);
 
-    public static Task<Guid> ReadOnlyRoleAsync(string app) => AuthData.RoleAsync(app, T05Contract.ReadPermission);
+    public static Task<Guid> ReadOnlyRoleAsync(string app) => AuthData.RoleAsync(app, AccountsContract.ReadPermission);
 
     /// <summary>A fresh company, a SalesRep in it, a host and a signed-in client (antiforgery token fetched).</summary>
-    public static async Task<T05Session> SalesRepAsync(
+    public static async Task<ApiSession> SalesRepAsync(
         PostgresFixture db,
         Action<IServiceCollection>? testServices = null,
         IReadOnlyDictionary<string, string>? settings = null)
@@ -98,7 +98,7 @@ internal static class T05
         var host = new CrmHost(db.App(), testServices, settings);
         var client = host.NewClient();
         await client.StartSessionAsync(user);
-        return new T05Session(host, client, user, company);
+        return new ApiSession(host, client, user, company);
     }
 
     /// <summary>A valid create body with a unique name and the given extra members.</summary>
@@ -143,12 +143,12 @@ internal static class T05
         var all = new List<KeyValuePair<string, string>>(headers ?? Array.Empty<KeyValuePair<string, string>>());
         if (idempotencyKey is not null)
         {
-            all.Add(new KeyValuePair<string, string>(T05Contract.IdempotencyHeader, idempotencyKey));
+            all.Add(new KeyValuePair<string, string>(AccountsContract.IdempotencyHeader, idempotencyKey));
         }
 
         return client.SendContentAsync(
             HttpMethod.Post,
-            T05Contract.Accounts,
+            AccountsContract.Accounts,
             new StringContent(json, Encoding.UTF8, mediaType),
             company,
             antiforgery,
@@ -158,13 +158,13 @@ internal static class T05
     public static Task<HttpResponseMessage> GetAsync(ApiClient client, Guid? company, Guid id)
     {
         ArgumentNullException.ThrowIfNull(client);
-        return client.SendAsync(HttpMethod.Get, T05Contract.Account(id), company: company);
+        return client.SendAsync(HttpMethod.Get, AccountsContract.Account(id), company: company);
     }
 
     public static Task<HttpResponseMessage> ListAsync(ApiClient client, Guid? company, string query = "")
     {
         ArgumentNullException.ThrowIfNull(client);
-        return client.SendAsync(HttpMethod.Get, T05Contract.Accounts + query, company: company);
+        return client.SendAsync(HttpMethod.Get, AccountsContract.Accounts + query, company: company);
     }
 
     public static string NewKey() => "t05-" + Guid.NewGuid().ToString("N");
@@ -189,7 +189,7 @@ internal static class T05
     public static async Task<JsonDocument> AssertValidationAsync(HttpResponseMessage response, params FieldError[] expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        var json = await Api.AssertProblemAsync(response, T05Contract.Problems.ValidationFailed);
+        var json = await Api.AssertProblemAsync(response, AccountsContract.Problems.ValidationFailed);
         AssertErrorList(json.RootElement, expected);
         return json;
     }
@@ -268,7 +268,7 @@ internal static class T05
             ("company", company),
             ("name", name),
             ("code", code),
-            ("at", T04Data.SyntheticNow));
+            ("at", AuditData.SyntheticNow));
         return accountId;
     }
 
@@ -305,9 +305,9 @@ internal static class T05
         return rows;
     }
 
-    /// <summary>Success rows of <see cref="T05Contract.CreatedAction"/> in a company.</summary>
+    /// <summary>Success rows of <see cref="AccountsContract.CreatedAction"/> in a company.</summary>
     public static Task<List<AuditRow>> CreatedRowsAsync(string admin, Guid company, string? objectId = null) =>
-        T04Data.RowsAsync(admin, T05Contract.CreatedAction, companyId: company, objectId: objectId, outcome: "success");
+        AuditData.RowsAsync(admin, AccountsContract.CreatedAction, companyId: company, objectId: objectId, outcome: "success");
 
     /// <summary>A manual clock at the current second (whole seconds, so PostgreSQL's microseconds compare exactly).</summary>
     public static ManualTimeProvider ClockAtNow()

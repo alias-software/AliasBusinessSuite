@@ -42,11 +42,11 @@ public sealed class DenialFloodControlPoolTests
         var logs = new CapturingLoggerProvider();
         var settings = new Dictionary<string, string>
         {
-            [T04Contract.Settings.PermitLimit] = "2",
-            [T04Contract.Settings.MaxPartitions] = "2",
+            [AuditContract.Settings.PermitLimit] = "2",
+            [AuditContract.Settings.MaxPartitions] = "2",
         };
         await using var host = new CrmHost(_db.App(), services => services.AddSingleton<ILoggerProvider>(logs), settings);
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
 
         // Without an HTTP request the company is part of the key: companies 0-1 fill the anonymous pool, 2-5 share its
@@ -59,8 +59,8 @@ public sealed class DenialFloodControlPoolTests
         await audit.AppendDenialAsync(new AuditEntry(PoolAction, AuditOutcomes.Denied, user, "t04.pool@demo.alias.example", companies[6]));
         await audit.AppendDenialAsync(new AuditEntry(PoolAction, AuditOutcomes.Denied, user, "t04.pool@demo.alias.example", companies[6]));
 
-        Assert.Equal(2, (await T04Data.RowsAsync(_db.Admin(), PoolAction, user, companies[6])).Count);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, user));
+        Assert.Equal(2, (await AuditData.RowsAsync(_db.Admin(), PoolAction, user, companies[6])).Count);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.DenialsThrottledAction, user));
         Assert.Contains(logs.Entries, e => e.StartsWith("Warning AuditDenialFloodOverflow ", StringComparison.Ordinal) && e.Contains("anonymous", StringComparison.Ordinal));
     }
 
@@ -68,7 +68,7 @@ public sealed class DenialFloodControlPoolTests
     public async Task AnonymousIpv6KeysUseTheSlash32()
     {
         var name = $"t04.inconnu.{Guid.CreateVersion7():N}@demo.alias.example";
-        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [T04Contract.Settings.PermitLimit] = "3" });
+        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [AuditContract.Settings.PermitLimit] = "3" });
         using var first = IpClient.For(host, IPAddress.Parse("2001:db8:97a::5"));
         using var second = IpClient.For(host, IPAddress.Parse("2001:db8:97b::5"));
 
@@ -81,9 +81,9 @@ public sealed class DenialFloodControlPoolTests
             }
         }
 
-        Assert.Equal(3, (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97a::")).Count);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97b::"));
-        var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, clientIp: "2001:db8:97b::"));
+        Assert.Equal(3, (await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97a::")).Count);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "2001:db8:97b::"));
+        var throttled = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.DenialsThrottledAction, clientIp: "2001:db8:97b::"));
         Assert.Null(throttled.ActorId);
     }
 
@@ -109,7 +109,7 @@ public sealed class DenialFloodControlPoolTests
         }
 
         // Each junk name's first denial is written (a real attempt each); the victim's three attempts too.
-        var networkRows = await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.97.3.0");
+        var networkRows = await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: "10.97.3.0");
         Assert.Equal(12, networkRows.Count(r => r.ObjectId is null));
         Assert.Equal(3, networkRows.Count(r => r.ObjectId == victim.Id.ToString("D")));
     }
@@ -136,7 +136,7 @@ public sealed class DenialFloodControlPoolTests
     /// </summary>
     private async Task<int> FloodThenRepeatAsync(string ip, string userName)
     {
-        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [T04Contract.Settings.PermitLimit] = "3" });
+        await using var host = new CrmHost(_db.App(), settings: new Dictionary<string, string> { [AuditContract.Settings.PermitLimit] = "3" });
         using var http = IpClient.For(host, IPAddress.Parse(ip));
         for (var i = 0; i < 4; i++)
         {
@@ -151,7 +151,7 @@ public sealed class DenialFloodControlPoolTests
         }
 
         var network = ClientIpTruncationOf(ip);
-        return (await T04Data.RowsAsync(_db.Admin(), T04Contract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: network)).Count;
+        return (await AuditData.RowsAsync(_db.Admin(), AuditContract.LoginAction, outcome: AuditOutcomes.Denied, clientIp: network)).Count;
     }
 
     private static string ClientIpTruncationOf(string ipv4) => ipv4[..ipv4.LastIndexOf('.')] + ".0";
@@ -163,10 +163,10 @@ public sealed class DenialFloodControlPoolTests
         var actor = Guid.CreateVersion7();
         var logs = new CapturingLoggerProvider();
         await using var host = new CrmHost(_db.App(), services => services.AddSingleton<ILoggerProvider>(logs));
-        using var scope = T04Data.Scope(host, companyId: null);
+        using var scope = AuditData.Scope(host, companyId: null);
         var audit = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
 
-        for (var i = 0; i < T04Contract.DenialPermitLimit + 5; i++)
+        for (var i = 0; i < AuditContract.DenialPermitLimit + 5; i++)
         {
             await audit.AppendDenialAsync(new AuditEntry(
                 "t04.test.throttle_log",
@@ -182,8 +182,8 @@ public sealed class DenialFloodControlPoolTests
         Assert.StartsWith("Warning ", warning, StringComparison.Ordinal);
         Assert.Contains("t04.test.throttle_log", warning, StringComparison.Ordinal);
         Assert.Contains(actor.ToString(), warning, StringComparison.OrdinalIgnoreCase);
-        var throttled = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.DenialsThrottledAction, actor));
-        Assert.Equal("t04.test.throttle_log", T04Data.ParseObject(throttled.Changes).GetProperty("action").GetString());
-        Assert.False(T04Data.ParseObject(throttled.Changes).TryGetProperty("suppressed", out var suppressed) && suppressed.ValueKind != JsonValueKind.Null);
+        var throttled = Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.DenialsThrottledAction, actor));
+        Assert.Equal("t04.test.throttle_log", AuditData.ParseObject(throttled.Changes).GetProperty("action").GetString());
+        Assert.False(AuditData.ParseObject(throttled.Changes).TryGetProperty("suppressed", out var suppressed) && suppressed.ValueKind != JsonValueKind.Null);
     }
 }

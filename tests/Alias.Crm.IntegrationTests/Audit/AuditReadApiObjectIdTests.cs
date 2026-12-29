@@ -34,16 +34,16 @@ public sealed class AuditReadApiObjectIdTests
     public async Task ControlOrFormatCharacterIs400(string encodedObjectId)
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
 
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + "?objectId=" + encodedObjectId, company: company);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + "?objectId=" + encodedObjectId, company: company);
 
-        using var problem = await Api.AssertProblemAsync(response, T04Contract.Problems.ObjectIdInvalid);
-        Assert.Empty(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id));
+        using var problem = await Api.AssertProblemAsync(response, AuditContract.Problems.ObjectIdInvalid);
+        Assert.Empty(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id));
     }
 
     [Theory(DisplayName = "AT-M1-18 F-07 an objectId with ordinary non-ASCII text (Arabic, accents, emoji) is accepted")]
@@ -53,15 +53,15 @@ public sealed class AuditReadApiObjectIdTests
     public async Task OrdinaryTextIsAccepted(string encodedObjectId)
     {
         var company = await TestData.CompanyAsync(_db.App());
-        var auditor = await AuthData.RoleAsync(_db.App(), T04Contract.AuditReadPermission);
+        var auditor = await AuthData.RoleAsync(_db.App(), AuditContract.AuditReadPermission);
         var user = await AuthData.UserAsync(_db.App(), (company, auditor));
         await using var host = new CrmHost(_db.App());
         using var client = host.NewClient();
         await client.LoginOkAsync(user);
 
-        using var response = await client.SendAsync(HttpMethod.Get, T04Contract.AuditEvents + "?objectId=" + encodedObjectId, company: company);
+        using var response = await client.SendAsync(HttpMethod.Get, AuditContract.AuditEvents + "?objectId=" + encodedObjectId, company: company);
 
         using var ok = await Api.AssertOkJsonAsync(response);
-        Assert.Single(await T04Data.RowsAsync(_db.Admin(), T04Contract.AuditReadAction, user.Id));
+        Assert.Single(await AuditData.RowsAsync(_db.Admin(), AuditContract.AuditReadAction, user.Id));
     }
 }

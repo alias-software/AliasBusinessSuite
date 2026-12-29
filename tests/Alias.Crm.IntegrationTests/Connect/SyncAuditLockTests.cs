@@ -21,11 +21,11 @@ public sealed class SyncAuditLockTests
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-19 a run started over HTTP does not block a table lock on the audit log, and completes with its audit row")]
     public async Task RunDoesNotLockTheAuditLog()
     {
-        await using var s = await T06bSession.StartAsync(_db, T06b.HeldCalls);
+        await using var s = await ConnectSession.StartAsync(_db, ConnectApi.HeldCalls);
         var connection = await s.ConnectionAsync();
         var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         s.Erp.Faults.HoldCalls[1] = hold.Task;
-        var request = s.StartRunAsync(connection, T06b.NewKey());
+        var request = s.StartRunAsync(connection, ConnectApi.NewKey());
         try
         {
             await s.WaitForErpCallAsync(1, request);
@@ -41,9 +41,9 @@ public sealed class SyncAuditLockTests
 
         using var response = await request.WaitAsync(TestContext.Current.CancellationToken);
 
-        var (run, _) = await T06b.AssertRunCreatedAsync(response);
-        Assert.Equal("succeeded", T06b.Status(run));
-        var started = Assert.Single(await T04Data.RowsAsync(_db.Admin(), T06bContract.StartedAction, companyId: s.Company));
-        Assert.Equal(T06b.Id(run).ToString("D"), started.ObjectId);
+        var (run, _) = await ConnectApi.AssertRunCreatedAsync(response);
+        Assert.Equal("succeeded", ConnectApi.Status(run));
+        var started = Assert.Single(await AuditData.RowsAsync(_db.Admin(), ConnectContract.StartedAction, companyId: s.Company));
+        Assert.Equal(ConnectApi.Id(run).ToString("D"), started.ObjectId);
     }
 }

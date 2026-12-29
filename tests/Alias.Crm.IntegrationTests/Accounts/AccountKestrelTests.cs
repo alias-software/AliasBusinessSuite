@@ -24,32 +24,32 @@ public sealed class AccountKestrelTests
     public async Task EmptyIdempotencyKeyIs400(string headerLine)
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         await using var kestrel = LoopbackKestrel.Start(_db.App());
-        var json = JsonSerializer.Serialize(T05.Body());
+        var json = JsonSerializer.Serialize(AccountsApi.Body());
 
         using (var response = await kestrel.ExchangeAsync(kestrel.CreateRequest(s, json, headerLine)))
         {
-            using var problem = await T05.AssertValidationAsync(
+            using var problem = await AccountsApi.AssertValidationAsync(
                 response,
-                new FieldError(T05Contract.IdempotencyHeader, T05Contract.FieldKeys.IdempotencyKey));
+                new FieldError(AccountsContract.IdempotencyHeader, AccountsContract.FieldKeys.IdempotencyKey));
         }
 
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
 
         // Control: only the empty header made the difference.
         using var without = await kestrel.ExchangeAsync(kestrel.CreateRequest(s, json));
-        (await T05.AssertCreatedAsync(without)).Body.Dispose();
+        (await AccountsApi.AssertCreatedAsync(without)).Body.Dispose();
     }
 
     [Fact(Timeout = 120_000, DisplayName = "AT-M1-20 a client that disconnects during a create leaves no account, audit row or record; the same key then gives 201")]
     public async Task DisconnectDuringCreateReleasesTheKey()
     {
-        await using var s = await T05.SalesRepAsync(_db);
+        await using var s = await AccountsApi.SalesRepAsync(_db);
         await using var kestrel = LoopbackKestrel.Start(_db.App());
-        var key = T05.NewKey();
-        var json = JsonSerializer.Serialize(T05.Body("Client parti").With("code", "GONE-1"));
-        var request = kestrel.CreateRequest(s, json, T05Contract.IdempotencyHeader + ": " + key);
+        var key = AccountsApi.NewKey();
+        var json = JsonSerializer.Serialize(AccountsApi.Body("Client parti").With("code", "GONE-1"));
+        var request = kestrel.CreateRequest(s, json, AccountsContract.IdempotencyHeader + ": " + key);
 
         // An uncommitted account with the same code blocks the create after it has claimed the key.
         await using var other = new NpgsqlConnection(_db.App());
@@ -77,14 +77,14 @@ public sealed class AccountKestrelTests
         // The abort cancels the statement while the blocker still holds the code: nothing waits on it any more.
         await WaitForBlockedBackendsAsync(other.ProcessID, blocked: false);
         await transaction.RollbackAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(0, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Empty(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
-        Assert.Empty(await T05.IdempotencyRowsAsync(_db.Admin(), key));
+        Assert.Equal(0, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Empty(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
+        Assert.Empty(await AccountsApi.IdempotencyRowsAsync(_db.Admin(), key));
 
         using var retry = await kestrel.ExchangeAsync(request);
-        (await T05.AssertCreatedAsync(retry)).Body.Dispose();
-        Assert.Equal(1, await T05.AccountCountAsync(_db.App(), s.Company));
-        Assert.Single(await T05.CreatedRowsAsync(_db.Admin(), s.Company));
+        (await AccountsApi.AssertCreatedAsync(retry)).Body.Dispose();
+        Assert.Equal(1, await AccountsApi.AccountCountAsync(_db.App(), s.Company));
+        Assert.Single(await AccountsApi.CreatedRowsAsync(_db.Admin(), s.Company));
     }
 
     private async Task WaitForBlockedBackendsAsync(int blocker, bool blocked)
