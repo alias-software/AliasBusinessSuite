@@ -5,8 +5,8 @@
 - Runbook for the owner: [DEMO.md](../../runbooks/DEMO.md).
 
 ## Open points for the lead
-1. **Merge condition of the PR:** move the runtime image to the 10.0.16 digest named under "Trivy", on or after 2026-12-29, then build, scan and run the demo again.
-2. **9 HIGH vulnerabilities in the image** (below). The fix is point 1; until 2026-12-29 it is too young for the two-week rule.
+1. ~~Merge condition: runtime image 10.0.16~~ Done on 2026-12-29, see "Update to .NET 10.0.16".
+2. ~~9 HIGH vulnerabilities in the image~~ Closed by point 1: 0 HIGH, 0 CRITICAL.
 3. **The licence policy refuses the base image's Ubuntu packages** (below). An owner decision before an image goes to a customer.
 
 ## What was built
@@ -81,6 +81,27 @@ Everything was stopped and removed after the checks, including the built images.
 
 Checks: demo tests 15 passed, 1 skipped (file modes, Linux only); Release build 0 warnings; format clean; both scripts parse. Demo run with start, audit, sync twice, stop, status and reset. The images were not scanned again (same base images). The demo is stopped and reset.
 
+## Update to .NET 10.0.16 (2026-12-29, lead)
+Moved together: runtime image, SDK image, `global.json` and `ci.yml` (SDK 10.0.405), `DOTNET_RUNTIME_MIN` (10.0.16), `dotnet-ef` (10.0.16).
+- .NET 10.0.16 was released on 2026-12-08 and the runtime image was built on 2026-12-15: both are at least 14 days old.
+- **The SDK image is now `10.0.405-alpine3.24`** (built 2026-12-08). The `-noble` image was rebuilt on 2026-12-24, inside the 14 days. The SDK image only builds, the output is portable, and the shipped image is still Ubuntu with ICU.
+
+| Check (Windows 11, Docker 29.9.3) | Result |
+|---|---|
+| Trivy 0.76.2, vulnerabilities and secrets, `host` and `demo-tools` | each: 0 CRITICAL, 0 HIGH, 27 MEDIUM, 0 secrets. The PostgreSQL image was not changed or scanned again |
+| Runtime in the image | 10.0.16; account 1654:1654 |
+| Locked restore, Release build, format | 0 warnings, 0 errors; format exit 0 |
+| Full .NET suite | 1506 tests: 1502 passed, 0 failed, 4 skipped (Linux only) |
+| Semgrep C# | 0 errors, 0 findings |
+| Demo start (images just built) | 17 s |
+| Scenario through the API, certificate verified | sign-in 204; lists 54 (42 and 12 from the sync) and 2; read-only create 403; other company 403; sign-out 204, then 401 |
+| ICU | code sent decomposed (7 characters) stored composed (6); the same code composed: 409 |
+| Sync, twice; audit | 12 created, then 0; read-only user refused; events present |
+| Stop, start again | the created account is still there |
+| Reset | 0 demo containers and volumes left |
+
+Not repeated: the browsers, the write attempt as the host account, the start without a build cache.
+
 ### Backlog
 - **L-3:** build the image in CI from a clean checkout and compare its files with an expected list.
 - **L-4:** CI gate for the image (proposal 1).
@@ -100,7 +121,7 @@ Checks: demo tests 15 passed, 1 skipped (file modes, Linux only); Release build 
 
 ## Proposals
 1. **CI gate `container image`:** build the image, scan it with the pinned Trivy, fail on HIGH and CRITICAL, repeat the write attempt and the ICU check. It should start after open points 2 and 3, or it is red from the first day.
-2. Move the base image, `DOTNET_RUNTIME_MIN` and the SDK to 10.0.16 / 10.0.405 together on or after 2026-12-29.
+2. ~~Move the base image, `DOTNET_RUNTIME_MIN` and the SDK together~~ Done on 2026-12-29.
 3. A newer PostgreSQL image for the tests and the demo together.
 4. Let the host read an ERP credential from a file. Then no secret is left in the environment (needs a decision on ADR-0014 and T06b).
 5. The host should refuse to start without ICU, so that a wrong base image cannot store un-normalised codes.
