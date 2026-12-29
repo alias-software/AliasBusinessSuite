@@ -1,5 +1,5 @@
 import { useLocale } from "@alias/i18n";
-import { act, screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { expectNoSeriousA11yViolations } from "../test/axe";
@@ -9,6 +9,7 @@ import { CompanySwitcher } from "./CompanySwitcher";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "./Dialog";
 import { Drawer, DrawerContent, DrawerTrigger } from "./Drawer";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { mainContentId } from "./main-content";
 import { ToastProvider } from "./Toast";
 import { useToast } from "./toast-context";
 
@@ -102,6 +103,61 @@ describe("Drawer", () => {
     const drawer = screen.getByRole("dialog");
     expect(drawer.className).toMatch(/\bstart-0\b/);
     expect(screen.getByRole("button", { name: "إغلاق اللوحة" })).toBeTruthy();
+  });
+});
+
+describe("Drawer focus on close, when the opener cannot take it back (T09d R3-1)", () => {
+  function Page({ disabled = false }: { readonly disabled?: boolean }) {
+    return (
+      <>
+        <Drawer>
+          <DrawerTrigger asChild>
+            <Button disabled={disabled}>Menu</Button>
+          </DrawerTrigger>
+          <DrawerContent title="Menu">
+            <input aria-label="Nom" />
+          </DrawerContent>
+        </Drawer>
+        <main id={mainContentId} tabIndex={-1} />
+      </>
+    );
+  }
+
+  async function openMenu() {
+    const user = userEvent.setup();
+    const { rerender } = renderWithI18n(<Page />);
+    const opener = screen.getByRole("button", { name: "Menu" });
+    await user.click(opener);
+    await screen.findByRole("dialog", { name: "Menu" });
+    return { user, opener, rerender };
+  }
+
+  it("returns to the opener when it can take the focus", async () => {
+    const { user, opener } = await openMenu();
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(opener);
+    });
+  });
+
+  it("goes to the page's content when the opener is disabled", async () => {
+    const { user, rerender } = await openMenu();
+    rerender(<Page disabled />);
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("main"));
+    });
+  });
+
+  it("goes to the page's content when the opener is hidden", async () => {
+    const { user, opener } = await openMenu();
+    // jsdom has no layout: a browser ignores focus() on an element without a box, so the double does the same.
+    const focus = vi.spyOn(opener, "focus").mockImplementation(() => undefined);
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("main"));
+    });
+    expect(focus).toHaveBeenCalled();
   });
 });
 

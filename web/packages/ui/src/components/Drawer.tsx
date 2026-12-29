@@ -46,7 +46,7 @@ const sideClasses: Record<DrawerSide, string> = {
  * opens from the right in French/English and from the left in Arabic. Full width on mobile. A zellige strip
  * marks its top edge (Médina). When it closes, focus returns to the element that had it when the sheet
  * opened (a list link that changed the route, not only a `DrawerTrigger`), so keyboard users keep their place. If that
- * element is gone, focus goes to the page's content.
+ * element is gone, hidden or disabled, focus goes to the page's content.
  */
 export function DrawerContent({
   title,
@@ -76,10 +76,12 @@ export function DrawerContent({
     if (element instanceof HTMLElement && element !== document.body && element.isConnected) {
       event.preventDefault();
       element.focus();
-    } else if (focusMainContent()) {
-      // The opener is gone (a row or a button of a list loaded again), or the sheet was opened by its address.
-      event.preventDefault();
+      if (document.activeElement === element) return;
+      // Still there but hidden (the menu button after a tablet is turned) or disabled: it did not take the focus,
+      // which would fall to the page body (T09d R3-1).
     }
+    // Also when the opener is gone (a row or a button of a list loaded again), or the sheet was opened by its address.
+    if (focusMainContent()) event.preventDefault();
   };
   return (
     <DialogPrimitive.Portal>
