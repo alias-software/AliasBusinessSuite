@@ -427,6 +427,12 @@
           - gitleaks, Trivy (2) and SBOM do not work in a linked worktree. Run at f4d1c25 in a fresh clone: both Trivy gates and SBOM pass; gitleaks is clean for the branch. With all local refs it reports the two known commits of `backup/m1-04-pre-rewrite`, which is not on GitHub.
           - .NET: 1502 passed, 0 failed, 4 skipped; web: 963 passed.
         - Not proven yet: the workflow on GitHub, and round 1 of the suite on Linux.
+        - **2026-12-29:** rebased on the updated demo package (906261f, with the document fixes CR-29 and CR-30). `pnpm e2e` on .NET 10.0.16: 64 of 64, exit 0. Not pushed; the PR opens after #36.
+      - **Demo package, 2026-12-29: PR #36 open** (7cf9f41). All .NET pins moved together: SDK 10.0.405, runtime 10.0.16, runtime image `10.0.16-noble-chiseled-extra`.
+        - **Decision (lead):** the SDK image is the Alpine variant, because `-noble` was rebuilt on 2026-12-24, inside the 14 days. It only builds; the shipped image stays Ubuntu with ICU.
+        - Trivy on both ALIAS images: 0 CRITICAL, 0 HIGH (was 9), 27 MEDIUM. Full .NET suite: 1502 passed, 0 failed, 4 skipped. Format, Semgrep and gitleaks clean. Demo run complete, then reset.
+        - Code review of the update: APPROVE WITH NITS. GitHub checks were still running when this was written.
+        - Still open: PostgreSQL image (1 CRITICAL, 70 HIGH on 2026-12-26; not changed), GPL/LGPL decision before an image goes to a customer.
         - **Lead decision (REVIEW-GATES):** `continue-on-error` is allowed on the browser installation step only, because the `e2e` gate itself fails when a browser is missing.
         - GitHub already requires approval for the workflow runs of all external contributors (read with the API on 2026-12-27).
       - **Demo branch, full .NET suite** (lead, b7b7d79 on eda93b2): 1506 tests, 1502 passed, 0 failed, 4 skipped on Windows (3 file links, 1 Unix file modes; they must run on Linux CI); format clean. To be repeated with 10.0.16.
