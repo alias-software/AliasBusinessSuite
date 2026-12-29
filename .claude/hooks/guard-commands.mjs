@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // PreToolUse hook for Bash|PowerShell.
 // deny = never allowed for agents; ask = destructive, secret-touching or outward-facing: the human confirms each time.
+// Plain (non-force) `git push` is not asked: the owner authorized pushes on 2026-12-06 / 2026-12-22, and `main` is
+// protected server-side by the `protect-main` ruleset. See the push allow-list below: anything else still asks.
 // Pattern-based defence in depth only — permissions, reviews and CI scanners remain the primary controls.
 const raw = await new Promise((resolve) => {
   let d = "";
@@ -67,12 +69,13 @@ if (RECURSIVE_DELETE.test(cmd)) {
 }
 
 const ask = [
-  [g(String.raw`push\b[^\n]*(?:\s--force\b|\s-f\b|\s--force-with-lease\b|\s\+\S)`), "force push"],
-  [g(String.raw`push\b`), "push to a remote (outward-facing)"],
+  [g(String.raw`push\b[^\n]*(?:\s--force(?![-\w])|\s-f\b|\s--force-with-lease=|\s\+\S)`), "force push"],
   [g(String.raw`reset\s+--hard\b`), "git reset --hard discards work"],
   [g(String.raw`clean\s+-[a-z]*f`), "git clean deletes untracked files"],
   [g(String.raw`(?:branch\s+-D|checkout\s+--\s|restore\s+--source|stash\s+(?:drop|clear)|filter-branch|filter-repo)`), "discards branch, stash or file changes / rewrites history"],
-  [g(String.raw`remote\s+(?:add|set-url)\b`), "changes git remotes"],
+  // Broad detection (any git spelling or global options before the subcommand); false positives only prompt.
+  [/git[\s\S]*\bremote\b[\s\S]*\b(?:add|set-url|rename|set-branches)\b/i, "changes git remotes"],
+  [/git[\s\S]*\bconfig\b[\s\S]*\b(?:(?:remote|url|branch|push|include|includeIf|credential)\.\S|core\.(?:sshCommand|hooksPath|askPass|gitProxy)\b)/i, "git config write that can change push destination, credentials or hooks"],
   [/\bDROP\s+(?:DATABASE|SCHEMA|TABLE)\b|\bTRUNCATE\b/i, "destructive SQL"],
   [/\bdotnet\s+ef\s+database\s+drop\b/i, "drops a database"],
   [/\b(?:npm|pnpm|yarn)\s+(?:publish|login|adduser)\b|\bdotnet\s+nuget\s+push\b/i, "publishing a package (outward-facing)"],
@@ -84,6 +87,48 @@ const ask = [
   [/\b(?:setx|\[Environment\]::SetEnvironmentVariable)\b|\bSet-ItemProperty\b[^\n]*HK(?:LM|CU):/i, "changes machine/user environment or registry"],
 ];
 for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — human confirmation required`);
+
+// Push allow-list: broad detection, narrow approval, fail closed. If the raw command names git (git, git.exe,
+// quoted) and the word push or send-pack anywhere, it asks unless ALL of these hold:
+//   - no quotes, backticks, backslashes, $ expansion, parentheses or newlines anywhere in the command
+//     (no quote-aware parsing is attempted: any of these simply asks);
+//   - no GIT_* environment assignment;
+//   - after removing redirections (targets stop at shell metacharacters), every ;/&/|-separated segment that
+//     contains push or send-pack is exactly: git [-C <plain-dir>] push [-q|--quiet|-u|--set-upstream|-v|--verbose]...
+//     origin <branch>, with <branch> a plain name, not main/master/HEAD, not refs/... or heads/..., no "..".
+//     A force push is silent only with BOTH --force-with-lease and --force-if-includes (a bare lease is no protection
+//     after a fetch, which moves the remote-tracking ref it compares against; --force-if-includes also requires the
+//     remote tip to be in the local branch's reflog) and only to an agent branch prefix (m1/, ci/, chore/, ...).
+//     Owner 2026-12-22: rebasing working branches onto main needs it. --force, -f, --force-with-lease=<ref>,
+//     +refspec, a lease alone and any force to main/master still ask.
+// False positives (e.g. the word push in a commit message on the same command line) only produce a prompt.
+const AGENT_BRANCH = /^(?:m\d+|ci|chore|fix|feat|docs|test)\/[A-Za-z0-9][\w.\/-]*$/;
+const MENTIONS_PUSH = /git[\s\S]*\b(?:push|send-pack)\b/i;
+if (MENTIONS_PUSH.test(cmd)) {
+  const ASK_PUSH = "push outside the allow-list; only an unquoted `git [-C dir] push [-q|-u|-v] origin <branch>` for a non-main branch is silent — human confirmation required";
+  if (/["'`\\$()\r\n]/.test(cmd)) out("ask", ASK_PUSH + " (quoting, expansion or line breaks present)");
+  if (/\bGIT_[A-Z0-9_]+\s*=/i.test(cmd)) out("ask", "push with a GIT_* environment variable — human confirmation required");
+  const T = String.raw`[^\s;&|<>()]+`;
+  const stripped = cmd
+    .replace(/\d*>&\d+/g, " ")
+    .replace(new RegExp(String.raw`&>>?\s*` + T, "g"), " ")
+    .replace(new RegExp(String.raw`\d*>>?\s*` + T, "g"), " ")
+    .replace(new RegExp(String.raw`\d*<\s*` + T, "g"), " ");
+  const SAFE_PUSH =
+    /^\s*git(?:\s+-C\s+[A-Za-z0-9_.\/:-]+)?\s+push(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s+origin\s+([A-Za-z0-9][\w.\/-]*)(?:\s+(?:-q|--quiet|-u|--set-upstream|-v|--verbose|--force-with-lease|--force-if-includes))*\s*$/;
+  for (const seg of stripped.split(/[;&|]/)) {
+    if (!/\b(?:push|send-pack)\b/i.test(seg)) continue;
+    const m = SAFE_PUSH.exec(seg);
+    const branch = m?.[1] ?? "";
+    if (!m || /^(?:main|master|HEAD)$/i.test(branch) || /^(?:refs|heads)\//i.test(branch) || branch.includes(".."))
+      out("ask", ASK_PUSH);
+    const lease = /\s--force-with-lease\b/.test(seg), includes = /\s--force-if-includes\b/.test(seg);
+    if (lease || includes) {
+      if (!(lease && includes)) out("ask", "force push needs both --force-with-lease and --force-if-includes to be silent — human confirmation required");
+      if (!AGENT_BRANCH.test(branch)) out("ask", "force push to a branch outside the agent prefixes (m1/, m2/, ci/, chore/, fix/, feat/, docs/, test/) — human confirmation required");
+    }
+  }
+}
 
 if (UPLOAD_TOOL.test(cmd)) out("ask", "file transfer tool (outward-facing) — human confirmation required");
 if (UPLOAD_FLAGS.test(cmd) && NON_LOCAL_URL.test(cmd)) out("ask", "sends data to a non-local URL — human confirmation required");
