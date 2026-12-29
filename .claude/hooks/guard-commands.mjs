@@ -89,14 +89,22 @@ const ask = [
   [/\bdocker\s+(?:push|login|system\s+prune|volume\s+(?:rm|prune))\b/i, "outward-facing or destructive docker command"],
   [/\bgh(?:\.exe)?["']?\s+(?:repo\s+(?:delete|archive|rename|edit)|release\s+(?:create|delete)|secret\s+(?:set|delete)|auth\s+(?:logout|refresh|token))\b|\bgh(?:\.exe)?["']?\s+api\b[^\n]*(?:-X|--method)\s*(?:DELETE|PUT|PATCH|POST)\b/i, "GitHub repository/settings change, release or secret operation"],
   // Fields or a body turn `gh api` into a POST, and GraphQL can change anything
-  [/\bgh(?:\.exe)?["']?\s+api\b[\s\S]*(?:\sgraphql\b|\s-[a-zA-Z]*[fF]|\s--(?:raw-)?field\b|\s--input\b)/, "gh api call that can write"],
+  [/\bgh(?:\.exe)?["']?\s+api\b[\s\S]*(?:\bgraphql\b|\s-[a-zA-Z]*[fF]|\s--(?:raw-)?field\b|\s--input\b|\s-[a-zA-Z]*X(?!\s*GET(?:\s|$))|\s--method(?!(?:=|\s+)GET(?:\s|$)))/, "gh api call that can write"],
   // The word after git (and its options) must be a plain subcommand: pu\sh, "push" or $p would hide a push
-  [/(?:^|[\s;&|(])git(?:\.exe)?(?:\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)|(?!-[Cc]\s)--?[A-Za-z][\w-]*(?:=\S+)?))*\s+(?=\S*[\\$`"'])[^\s-]\S*/, "git subcommand is quoted, escaped or a variable"],
+  [/(?:^|[\s;&|(\/\\"'])git(?:\.exe)?["']?(?:\s+(?:(?:-c|--(?:git-dir|work-tree|namespace|exec-path|config-env))\s+(?:"[^"]*"|'[^']*'|\S+)|(?!-c\s)--?[A-Za-z][\w-]*(?:=\S+)?))*\s+(?=\S*[\\$`"'])[^\s-]\S*/i, "git subcommand is quoted, escaped or a variable"],
   [/\b(?:prod|production)\b[^\n]*(?:Host=|Server=|postgres(?:ql)?:\/\/)|(?:Host=|Server=|postgres(?:ql)?:\/\/)[^\n]*\b(?:prod|production)\b/i, "command references a production-looking database"],
   [SECRET_PATH, "command touches a protected secret file or credential store"],
   [/\b(?:setx|\[Environment\]::SetEnvironmentVariable)\b|\bSet-ItemProperty\b[^\n]*HK(?:LM|CU):/i, "changes machine/user environment or registry"],
 ];
 for (const [re, reason] of ask) if (re.test(cmd)) out("ask", `${reason} — human confirmation required`);
+
+// gh in a command position: only these plain subcommands are silent, so an escaped or quoted word, an alias or an
+// extension asks. Limit of this whole file: it reads text. It stops mistakes and ordinary spellings, not someone who
+// hides a command on purpose (for example in a script file).
+const GH_SILENT =
+  /^\s+(?:(?:-R|--repo)(?:=|\s+)[\w.\/-]+\s+)?(?:pr\s+(?:-R\s+[\w.\/-]+\s+)?(?:view|list|checks|diff|status|create|edit|comment|ready|close|reopen)|run\s+(?:view|list|watch|rerun|cancel|download)|issue\s+(?:view|list|create|edit|comment|close|reopen)|(?:repo|release|workflow|ruleset|label)\s+(?:view|list|check)|auth\s+status|search\s+[a-z]+|api|version|--version|help|--help)(?=[\s;&|)]|$)/;
+for (const m of cmd.matchAll(/(?:^|[;&|(\n`])\s*(?:[A-Za-z_]\w*=\S*\s+)*(?:&\s*)?["']?(?:[^\s"';&|]*[\\\/])?gh(?:\.exe)?["']?(?=\s)/gi))
+  if (!GH_SILENT.test(cmd.slice(m.index + m[0].length))) out("ask", "gh command outside the list of routine commands — human confirmation required");
 
 // Push allow-list: broad detection, narrow approval, fail closed. If the raw command names git (git, git.exe,
 // quoted) and the word push or send-pack anywhere, it asks unless ALL of these hold:

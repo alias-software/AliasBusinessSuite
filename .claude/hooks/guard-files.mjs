@@ -42,7 +42,9 @@ if (protectedPatterns.some((re) => re.test(base)) || /\/(secrets|private-keys|si
 }
 
 // Git's own settings and hooks decide where a push goes and what runs with it
-if (/(?:^|\/)\.git[. ]*\/(?:.*\/)?(?:config(?:\.worktree)?|hooks\/.*|info\/.*)$/i.test(norm) || base === ".gitconfig") {
+// (Windows ignores letter case, trailing dots and spaces; ":" and "~1" are other names for the same file.)
+const parts = norm.toLowerCase().split("/").map((s) => s.replace(/:.*$/, "").replace(/[. ]+$/, ""));
+if (parts.some((s) => s === ".git" || /^git~\d/.test(s)) || parts.at(-1) === ".gitconfig" || parts.slice(-2).join("/") === "git/config") {
   block(`'${filePath}' is Git configuration. Use git commands, or ask the human.`);
 }
 
