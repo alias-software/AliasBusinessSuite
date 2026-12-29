@@ -238,7 +238,7 @@ export function demoData(): Required<Pick<FakeApiOptions, "companies" | "users" 
 
 // ---------------------------------------------------------------------------------------------------------
 // Problem message keys (top-level `messageKey`, dotted snake_case, canonical on the server). The T03 ones are
-// copied from tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs (`Problems`); the CRM ones are T05
+// copied from tests/Alias.Crm.IntegrationTests/Auth/AuthContract.cs (`Problems`); the CRM ones are T05
 // assumptions until the accounts API exists. The client never branches on them (it maps by slug).
 
 export const fakeProblemMessageKeys = {

@@ -152,7 +152,7 @@ describe("fake CRM API (dev/test only)", () => {
   });
 });
 
-// The fake answers like the T03 host (T03Contract.cs `Problems`): slug, top-level messageKey and traceId.
+// The fake answers like the T03 host (AuthContract.cs `Problems`): slug, top-level messageKey and traceId.
 describe("fake CRM API — T03 problem contract", () => {
   const atlas = demoCompanies.atlas.id;
   const oasis = demoCompanies.oasis.id;

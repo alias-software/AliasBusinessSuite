@@ -42,32 +42,6 @@ internal sealed record AccountRow(
     Guid? UpdatedBy,
     int NameCodePoints);
 
-/// <summary>A started host, a signed-in client with its antiforgery token, the user and the active company.</summary>
-internal sealed class ApiSession : IAsyncDisposable
-{
-    public ApiSession(CrmHost host, ApiClient client, TestUser user, Guid company)
-    {
-        Host = host;
-        Client = client;
-        User = user;
-        Company = company;
-    }
-
-    public CrmHost Host { get; }
-
-    public ApiClient Client { get; }
-
-    public TestUser User { get; }
-
-    public Guid Company { get; }
-
-    public async ValueTask DisposeAsync()
-    {
-        Client.Dispose();
-        await Host.DisposeAsync();
-    }
-}
-
 /// <summary>Synthetic data, requests and assertions shared by the T05 tests. SQL text is always a literal.</summary>
 internal static class AccountsApi
 {
@@ -86,20 +60,11 @@ internal static class AccountsApi
     public static Task<Guid> ReadOnlyRoleAsync(string app) => AuthData.RoleAsync(app, AccountsContract.ReadPermission);
 
     /// <summary>A fresh company, a SalesRep in it, a host and a signed-in client (antiforgery token fetched).</summary>
-    public static async Task<ApiSession> SalesRepAsync(
+    public static Task<ApiSession> SalesRepAsync(
         PostgresFixture db,
         Action<IServiceCollection>? testServices = null,
-        IReadOnlyDictionary<string, string>? settings = null)
-    {
-        ArgumentNullException.ThrowIfNull(db);
-        var company = await TestData.CompanyAsync(db.App());
-        var role = await SalesRepRoleAsync(db.App());
-        var user = await AuthData.UserAsync(db.App(), (company, role));
-        var host = new CrmHost(db.App(), testServices, settings);
-        var client = host.NewClient();
-        await client.StartSessionAsync(user);
-        return new ApiSession(host, client, user, company);
-    }
+        IReadOnlyDictionary<string, string>? settings = null) =>
+        ApiSession.StartAsync(db, [AccountsContract.ReadPermission, AccountsContract.CreatePermission], testServices, settings);
 
     /// <summary>A valid create body with a unique name and the given extra members.</summary>
     public static Dictionary<string, object?> Body(string? name = null)

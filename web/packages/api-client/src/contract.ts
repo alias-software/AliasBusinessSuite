@@ -147,7 +147,7 @@ export interface Page<T> {
  * The client maps problems by slug only; the server's `messageKey` (dotted snake_case, e.g.
  * `company.header_invalid`) is canonical on the server side but the UI does not branch on it.
  *
- * T03 host (`tests/Alias.Crm.IntegrationTests/Auth/T03Contract.cs`): invalid-credentials 401, validation-failed
+ * T03 host (`tests/Alias.Crm.IntegrationTests/Auth/AuthContract.cs`): invalid-credentials 401, validation-failed
  * 400 (login body), unsupported-media-type 415, unauthenticated 401, forbidden 403 (permission or company),
  * company-header-invalid 400, antiforgery-invalid 400, rate-limited 429 (Retry-After), not-found 404. Framework
  * problems (status-code pages, exception handler): bad-request, unauthenticated, forbidden, not-found,
